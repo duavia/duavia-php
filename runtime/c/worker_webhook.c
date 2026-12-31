@@ -72,9 +72,11 @@ static const char *substitute(const char *path,const char *id){
 J w_webhook(Channel *p,J route,J job,J settings,J mapping){
     J event=w_decode(job,"body"),data=get(event,"data"),args=NULL;
     bool callback=get(job,"request_id")!=NULL,modifying=S(event,"operation","update");
-    J headers=O("Idempotency-Key",get(job,callback?"request_id":"event_id"),"IXL-Correlation-Id",get(event,"correlation_id"));
+    J headers=O("IXL-Correlation-Id",get(event,"correlation_id"));
     const char *url=V(route,callback?"callback":"destination"),*method="POST",*mime="application/json";
     const char *kind=V(mapping,"connector"),*alias=V(data,"id"),*body=V(job,"body");
+    if(!eq(kind,"salesforce"))
+        put(headers,"Idempotency-Key",get(job,callback?"request_id":"event_id"));
     size_t size=strlen(body);
     J key=worker_secret(route,*kind?kind:"outbound");
     const char *secret=V(key,"value");

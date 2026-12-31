@@ -103,8 +103,9 @@ def send(db, job, settings, mapping=None):
     try:
         target, ip = resolve(url)
         path = (target.path or "/") + ("?" + target.query if target.query else "")
-        headers = {"Host": target.netloc, "Idempotency-Key": job["event_id"] or job["request_id"],
-                   "IXL-Correlation-Id": job["correlation"]}
+        headers = {"Host": target.netloc, "IXL-Correlation-Id": job["correlation"]}
+        if connector != "salesforce":
+            headers["Idempotency-Key"] = job["event_id"] or job["request_id"]
         if content_type:
             headers["Content-Type"] = content_type
         if token:

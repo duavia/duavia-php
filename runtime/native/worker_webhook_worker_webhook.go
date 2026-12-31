@@ -16,9 +16,12 @@ func (s *Server) workerWebhook(ctx context.Context, p *workerPipe, route, job, s
 		id, address = str(job["request_id"]), str(route["callback"])
 	}
 	method, body, mime := "POST", []byte(str(job["body"])), "application/json"
-	headers := M{"Idempotency-Key": id, "IXL-Correlation-Id": event["correlation_id"]}
+	headers := M{"IXL-Correlation-Id": event["correlation_id"]}
 	kind := "outbound"
 	contact := workerContact{key: str(mapping["connector"]), op: str(event["operation"])}
+	if contact.key != "salesforce" {
+		headers["Idempotency-Key"] = id
+	}
 	limit := 0
 	if contact.key != "" {
 		kind = contact.key

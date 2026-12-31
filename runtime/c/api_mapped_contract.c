@@ -72,6 +72,7 @@ void apiMappedHook(J spec,const char *name,J columns,J mapping,J rule){
         const char *connector=val(mapping,"connector");
         if(*connector){
             put(op,"x-connector",txt(connector));
+            if(eq(connector,"salesforce"))json_object_object_del(op,"parameters");
             J media=get(get(body,"content"),"application/json"),data=get(media,"schema"),scheme=NULL;
             J props=get(data,"properties");
             if(!get(data,"required"))put(data,"required",arr());

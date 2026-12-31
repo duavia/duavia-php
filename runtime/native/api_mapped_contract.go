@@ -106,6 +106,9 @@ func (a *apiSpec) mappedHook(name string, fields map[string]M, mapping, rule M) 
 		op["requestBody"] = body
 		if key := str(mapping["connector"]); key != "" {
 			op["x-connector"] = key
+			if key == "salesforce" {
+				delete(op, "parameters")
+			}
 			mime := obj(obj(body["content"])["application/json"])
 			data := obj(mime["schema"])
 			var scheme M

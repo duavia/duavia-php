@@ -85,6 +85,8 @@ def outbound(api, shape, mapping):
         connector = mapping.get("connector")
         if connector:
             description["x-connector"] = connector
+            if connector == "salesforce":
+                del description["parameters"]
             media = description["requestBody"]["content"]["application/json"]
             if connector == "sap" and mapping["operation"] == "create":
                 media["schema"]["properties"]["BusinessPartnerCategory"] = {"const": "2"}
