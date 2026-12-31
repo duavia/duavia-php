@@ -1,0 +1,9 @@
+Duavia
+Copyright Duavia contributors
+https://github.com/duavia/duavia
+
+This distribution uses the React and TypeScript toolchain for the local administration interface and Lucide icons.
+The runtime uses Python, FastAPI, Uvicorn, PyMySQL, python-mysql-replication, cryptography, WebAuthn, HTTP Message Signatures, boto3 and urllib3.
+The container includes Nginx and PHP-FPM with the MySQL PDO driver.
+
+Third-party components retain their respective copyrights and licenses. The distribution workflow produces platform-specific SPDX inventories and licenses.csv. Preserve applicable third-party license texts, notices and source obligations when redistributing the package.

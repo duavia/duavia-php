@@ -1,0 +1,55 @@
+{
+  "title": "Compatibilidad",
+  "slug": "compatibilidad",
+  "intro": "Duavia funciona como Information eXchange Layer (IXL) para aplicaciones monolíticas. Asigna los campos una sola vez y elige un formato y una ruta para cada sentido.",
+  "headings": [
+    "Patrones de integración",
+    "Sistemas y formatos",
+    "Estándares sectoriales"
+  ],
+  "groups": [
+    "Modelo de datos",
+    "Captura de cambios",
+    "Entrega de mensajes"
+  ],
+  "concepts": {
+    "canonical": "Define un único objeto público a partir de las tablas existentes. Cada conexión solo ve los campos que tiene permiso para consultar.",
+    "message": "Arrastra cada campo hasta su nombre externo. Un mismo objeto puede llegar en XML y salir en MessagePack.",
+    "cdc": "Un servicio en Python sigue los cambios confirmados en el registro binario de MySQL. Nunca recorre las tablas de la aplicación en busca de actualizaciones.",
+    "outbox": "Un disparador guarda el evento en la misma transacción que el cambio. Si se revierte la transacción, se anulan ambos.",
+    "events": "Un usuario con el rol Admin puede iniciar una única exportación inicial por cada combinación de ámbito de datos, conexión y objeto. A partir de ahí, los cambios se transmiten como eventos.",
+    "pubsub": "Publica en Amazon SNS, entrega a través de Amazon SQS o envía directamente por HTTPS. Cada destino tiene sus propios permisos.",
+    "idempotent": "Inbox reconoce los reintentos. Si repites la misma clave y el mismo contenido, recuperas la solicitud original sin repetir la escritura.",
+    "correlation": "Sigue un cambio desde la recepción hasta la entrega mediante el identificador de correlación. Los reintentos conservan el identificador de entrega.",
+    "dead": "Las entregas fallidas quedan visibles para que puedas revisarlas y reintentarlas. Las rutas de AWS pueden usar colas dedicadas a los mensajes no entregados."
+  },
+  "systems": [
+    "Base de datos de origen",
+    "API REST",
+    "Formatos de mensaje",
+    "Mensajería",
+    "Clientes HTTP",
+    "Despliegue"
+  ],
+  "details": [
+    "MySQL 8.4 con InnoDB, registro binario en modo ROW e imágenes de fila FULL. El monolito puede estar escrito en cualquier lenguaje de programación. Duavia almacena sus tablas técnicas en la misma base de datos.",
+    "Configura las asignaciones de entrada y salida en Admin. Recibe solicitudes POST y envía POST, PUT, PATCH o DELETE por HTTPS con autenticación Bearer. Los webhooks nativos usan mensajes firmados.",
+    "Elige un formato para cada sentido. Los registros asignados admiten objetos anidados y campos escalares. En XML, cada elemento hijo puede aparecer una sola vez bajo el mismo padre. El formato binario es MessagePack.",
+    "Temas y colas estándar. SNS puede publicar directamente o enviar mensajes a SQS. Un proceso de SQS puede entregarlos a un destino HTTPS con asignación de campos. Los mensajes de AWS se encapsulan en JSON.",
+    "Estas herramientas pueden llamar a API HTTP. Configura la URL de Duavia, la autenticación, las cabeceras y los campos de datos. Cada flujo de trabajo depende de su propio contrato.",
+    "Ejecuta Duavia de forma nativa en Linux o usa Docker Compose. El panel de Admin muestra la actividad en tiempo real mediante SSE a través de Nginx y PHP."
+  ],
+  "sectors": [
+    "Seguros",
+    "Salud",
+    "Pagos",
+    "Logística",
+    "Educación",
+    "Facturación"
+  ],
+  "sectorText": "El sector por sí solo no determina la compatibilidad. Compara los puntos de acceso, la autenticación, los campos obligatorios y las reglas de validación del socio. Duavia incluye un editor visual para asignar campos cuando los contratos REST son compatibles. Aún no se ha verificado la compatibilidad completa con los siguientes estándares.",
+  "industry": "Requiere contrato",
+  "included": "Incluido",
+  "conditional": "Según la configuración",
+  "docs": "Documentación"
+}

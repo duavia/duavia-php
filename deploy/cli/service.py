@@ -1,0 +1,167 @@
+import os
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+from host import BASE, CLI, DEPLOY, MASTER, ROOT, STATE, VENV, available, fail, store, wheel
+
+UNIT = (Path("/etc/systemd/system") if ROOT else Path.home() / ".config/systemd/user") / "duavia.service"
+CONTROL = ["systemctl"] + ([] if ROOT else ["--user"])
+PID = BASE / "pid"
+PYTHON = VENV / "bin/python"
+
+
+def run(*cmd, **kwargs):
+    return subprocess.run(cmd, check=True, **kwargs)
+
+
+def compose_command(*args):
+    return ["docker", "compose", "-f", str(BASE / "compose.yaml"), *args]
+
+
+def compose(*args, **kwargs):
+    return run(*compose_command(*args), cwd=BASE, **kwargs)
+
+
+def systemd():
+    if not available("systemctl") or not Path("/run/systemd/system").is_dir():
+        return False
+    return subprocess.run(CONTROL + ["show-environment"], stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def prepare(mode, owner, upgrade=False):
+    if mode == "docker":
+        network = os.getenv("DUAVIA_NETWORK")
+        if network:
+            if not re.fullmatch(r"[a-zA-Z0-9._-]+", network):
+                fail("missing", "DUAVIA_NETWORK")
+            store(BASE / ".env", "DUAVIA_NETWORK=" + network + "\nDUAVIA_EXTERNAL_NETWORK=true\n")
+        with zipfile.ZipFile(CLI) as package:
+            store(BASE / "compose.yaml", package.read("compose.yaml"))
+        if upgrade or not DEPLOY.exists():
+            compose("pull")
+    elif not DEPLOY.exists() or upgrade:
+        python = os.getenv("DUAVIA_PYTHON", sys.executable)
+        previous = os.umask(0o022)
+        try:
+            run(python, "-m", "venv", str(VENV))
+            name, content = wheel()
+            with tempfile.TemporaryDirectory(dir=BASE) as folder:
+                package = Path(folder) / name
+                store(package, content)
+                run(str(PYTHON), "-m", "pip", "install", "--prefer-binary", "--disable-pip-version-check",
+                    "--force-reinstall", str(package))
+        finally:
+            os.umask(previous)
+    if mode == "native" and systemd():
+        UNIT.parent.mkdir(parents=True, exist_ok=True)
+        if UNIT.exists() and ("WorkingDirectory=" + str(BASE) + "\n") not in UNIT.read_text():
+            fail("private", UNIT)
+        user = f"User={owner[0]}\nGroup={owner[1]}" if ROOT else ""
+        store(UNIT, f"""[Unit]
+Description=Duavia
+After=network-online.target
+[Service]
+Type=simple
+{user}
+WorkingDirectory={BASE}
+Environment=DUAVIA_HOME={STATE}
+Environment=DUAVIA_MASTER={MASTER}
+Environment=DUAVIA_BIND=127.0.0.1
+Environment="PATH={os.environ['PATH']}"
+ExecStart={PYTHON} -m duavia
+Restart=on-failure
+TimeoutStopSec=90
+UMask=0077
+NoNewPrivileges=true
+[Install]
+WantedBy={'multi-user.target' if ROOT else 'default.target'}
+""", mode=0o644)
+        run(*CONTROL, "daemon-reload")
+    store(DEPLOY, mode)
+
+
+def portable_pid():
+    if not PID.exists():
+        return None
+    pid = int(PID.read_text())
+    path = Path("/proc") / str(pid) / "cmdline"
+    if not path.exists():
+        return None
+    if path.read_bytes().split(b"\0")[:3] != [os.fsencode(PYTHON), b"-m", b"duavia"]:
+        fail("private", path)
+    return pid
+
+
+def native_options(owner):
+    def drop():
+        if ROOT:
+            os.setgroups([])
+            os.setgid(owner[1])
+            os.setuid(owner[0])
+
+    env = dict(os.environ, DUAVIA_MASTER=str(MASTER), DUAVIA_HOME=str(STATE), DUAVIA_BIND="127.0.0.1")
+    return dict(env=env, preexec_fn=drop)
+
+
+def start(mode, owner, recreate=False):
+    if mode == "docker":
+        compose("up", "-d", "--pull", "never", *(["--force-recreate"] if recreate else []))
+    elif systemd():
+        run(*CONTROL, "enable", "--now", UNIT.name)
+    elif not portable_pid():
+        with (BASE / "service.log").open("ab") as log:
+            process = subprocess.Popen([str(PYTHON), "-m", "duavia"], cwd=BASE, stdin=subprocess.DEVNULL,
+                                       stdout=log, stderr=log, start_new_session=True, **native_options(owner))
+        store(PID, str(process.pid))
+
+
+def stop(mode, remove=False, disable=False):
+    if mode == "docker":
+        compose("down" if remove else "stop")
+    elif systemd():
+        if remove or disable:
+            run(*CONTROL, "disable", "--now", UNIT.name)
+        else:
+            run(*CONTROL, "stop", UNIT.name)
+        if remove:
+            UNIT.unlink()
+            run(*CONTROL, "daemon-reload")
+    else:
+        pid = portable_pid()
+        if pid:
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(90):
+                if not Path("/proc", str(pid)).exists():
+                    break
+                time.sleep(1)
+            else:
+                fail("busy", str(pid))
+        PID.unlink(missing_ok=True)
+    if remove:
+        DEPLOY.unlink()
+
+
+def secrets_setup(owner):
+    if not MASTER.is_file():
+        if (STATE / "config").exists():
+            fail("missing", MASTER)
+        store(MASTER, secrets.token_bytes(32), owner, 0o400)
+    if MASTER.stat().st_size != 32:
+        fail("invalid", MASTER)
+    if not (STATE / "cli").is_file():
+        store(STATE / "cli", secrets.token_urlsafe(48), owner)
+    if not (STATE / "server.crt").is_file():
+        with tempfile.TemporaryDirectory(dir=BASE) as folder:
+            cert, key = Path(folder) / "server.crt", Path(folder) / "server.key"
+            run("openssl", "req", "-new", "-x509", "-nodes", "-days", "3650", "-newkey", "ec",
+                "-pkeyopt", "ec_paramgen_curve:prime256v1", "-subj", "/CN=localhost", "-addext",
+                "subjectAltName=DNS:localhost,IP:127.0.0.1", "-keyout", str(key), "-out", str(cert))
+            store(STATE / "server.key", key.read_bytes(), owner)
+            store(STATE / "server.crt", cert.read_bytes(), owner, 0o644)

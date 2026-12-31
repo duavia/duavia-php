@@ -1,0 +1,136 @@
+name: Duavia distribution
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: duavia-distribution
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  package:
+    if: github.repository == 'duavia/duavia' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56
+        id: syft
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: runtime/pyproject.toml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: admin/package.json
+      - name: Assemble multi-platform image
+        run: |
+          New-Item -ItemType Directory -Path output/distribution -Force
+          docker buildx build --platform linux/amd64,linux/arm64 --file deploy/Dockerfile `
+            --label org.opencontainers.image.source=https://github.com/duavia/duavia `
+            --label "org.opencontainers.image.revision=$env:GITHUB_SHA" `
+            --metadata-file output/metadata.json --output type=oci,dest=output/image.tar .
+      - name: Build the native runtime and embed it in the installer
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm --prefix admin install --prefer-offline --no-audit --no-fund
+          npm --prefix admin run build
+          Copy-Item -Recurse -LiteralPath admin/dist -Destination runtime/duavia/static
+          Copy-Item -Recurse -LiteralPath contracts -Destination runtime/duavia/contracts
+          Copy-Item -Recurse -LiteralPath runtime/sql -Destination runtime/duavia/sql
+          python -m pip install build
+          python -m build --wheel runtime
+          Copy-Item -Path runtime/dist/duavia*.whl -Destination deploy/cli/
+      - name: Package the installer with the immutable image reference
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $digest = (Get-Content -Raw -LiteralPath output/metadata.json | ConvertFrom-Json).'containerimage.digest'
+          if (!$digest) { throw 'Image digest missing' }
+          $image = "ghcr.io/duavia/duavia@$digest"
+          $compose = Get-Content -LiteralPath deploy/compose.yaml -Raw
+          $compose.Replace('ghcr.io/duavia/duavia:main', $image) | Set-Content -LiteralPath output/distribution/compose.yaml -NoNewline
+          Copy-Item -LiteralPath output/distribution/compose.yaml -Destination deploy/cli/compose.yaml
+          python -m zipapp deploy/cli -p '/usr/bin/env python3' -o output/distribution/duavia
+          Copy-Item -LiteralPath LICENSE,NOTICE -Destination output/distribution
+          @{ revision = $env:GITHUB_SHA; image = $image; digest = $digest } | ConvertTo-Json | Set-Content output/distribution/build.json
+      - name: Collect component licenses and software bills of materials
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $output = 'output/distribution'
+          & $env:SYFT scan dir:. --exclude './output/**' -o "spdx-json=$output/source.spdx.json"
+          foreach ($architecture in 'amd64','arm64') {
+            & $env:SYFT scan oci-archive:output/image.tar --platform "linux/$architecture" -o "spdx-json=$output/$architecture.spdx.json"
+          }
+          $rows = foreach ($inventory in Get-ChildItem -LiteralPath $output -Filter '*.spdx.json') {
+            $packages = (Get-Content -LiteralPath $inventory.FullName -Raw | ConvertFrom-Json -AsHashtable).packages
+            foreach ($package in $packages) {
+              [pscustomobject]@{
+                inventory = $inventory.Name
+                component = $package.name
+                version = $package.versionInfo
+                declared = $package.licenseDeclared
+                concluded = $package.licenseConcluded
+              }
+            }
+          }
+          $rows | Sort-Object inventory,component,version | Export-Csv -NoTypeInformation -Path "$output/licenses.csv"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: distribution-input
+          path: output/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  publish:
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: distribution-input
+          path: output
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Sign CLI and metadata, publish image and installation files
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = Get-Content -Raw -LiteralPath output/distribution/build.json | ConvertFrom-Json
+          Set-Location -LiteralPath output/distribution
+          foreach ($file in 'duavia','compose.yaml','build.json') {
+            cosign sign-blob --yes --bundle "$file.sigstore.json" $file
+          }
+          oras cp --from-oci-layout "../image.tar@$($build.digest)" ghcr.io/duavia/duavia:main
+          $files = @(Get-ChildItem -File -Name | Sort-Object)
+          oras push ghcr.io/duavia/distribution:main --artifact-type application/vnd.duavia.distribution.v1 `
+            --annotation org.opencontainers.image.source=https://github.com/duavia/duavia `
+            --annotation "org.opencontainers.image.revision=$env:GITHUB_SHA" @files
+          "Image $($build.image) from $env:GITHUB_SHA" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
+          $distribution = oras resolve ghcr.io/duavia/distribution:main
+          "Installer ghcr.io/duavia/distribution@$distribution" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY

@@ -1,0 +1,191 @@
+{
+  "install": [
+    {
+      "title": "Prepare the host",
+      "text": "Use Linux with OpenSSL, Python 3.8 or newer for the CLI, 1 GiB of free space and port 8080 free on loopback. Native mode needs Python 3.11+, venv, ensurepip, Nginx, PHP 8.2 FPM, OpenSSL and PDO MySQL. The database must be MySQL 8.4 with InnoDB, ROW binlogging and FULL row images."
+    },
+    {
+      "title": "Verify the installer",
+      "text": "Public GHCR distribution awaits approval. Once published, use ORAS and Cosign in a clean directory. Check the signature against the exact GitHub workflow identity below. Stop on any mismatch.",
+      "code": "oras pull ghcr.io/duavia/distribution:main\ncosign verify-blob --bundle duavia.sigstore.json \\\n  --certificate-identity https://github.com/duavia/duavia/.github/workflows/image.yml@refs/heads/main \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia"
+    },
+    {
+      "title": "Choose the deployment",
+      "text": "The signed CLI includes Compose and the native Python wheel. It selects Docker Compose v2 on amd64 or arm64 when available. Choose --native or --docker explicitly to override detection. Keep /opt/duavia/master separate from the state directory.",
+      "code": "sudo install -m 0755 duavia /usr/local/bin/duavia\nsudo duavia install"
+    },
+    {
+      "title": "Open local setup",
+      "text": "Compare the certificate fingerprint with the terminal. Enter the single-use token within 15 minutes. Rerun install if it expires before completion. Choose your language, final HTTPS administration hostname and certificate.",
+      "code": "https://localhost:8080/setup"
+    },
+    {
+      "title": "Connect to MySQL",
+      "text": "Enter the database, port and trusted CA. Use the private host address or the database service name on the shared Docker network. Configure separate accounts for migrations, runtime, replication and writes. Reserve a unique replication server ID. Investigate every reported conflict.",
+      "code": "sudo duavia doctor\nsudo duavia plan"
+    },
+    {
+      "title": "Inspect the database changes",
+      "text": "Pause source writes. The initial plan adds ixl_ tables and export triggers in the existing database. Review privileges and name collisions before confirming. Establish the initial binlog position before allowing writes. Only an Admin can start the initial export of existing records.",
+      "code": "sudo duavia apply\nsudo duavia status"
+    },
+    {
+      "title": "Enroll the first administrator",
+      "text": "Route /admin to the private administration host and restrict the external API host to /api/. Keep /setup on loopback. Enter the enrollment authorization at the final origin, register a WebAuthn passkey and store the recovery key offline.",
+      "code": "/admin"
+    },
+    {
+      "title": "Make the first exchange",
+      "text": "Open Objects and map customer. An administrator reviews and applies the plan. Authorize a connection, select fields separately for reads, writes and publication, then inspect its contract and follow a change in the dashboard.",
+      "code": "GET /api/openapi.json"
+    }
+  ],
+  "example": [
+    {
+      "title": "Choose the root",
+      "text": "This example assumes existing tables. In Object Designer choose customers as the root, customer as the public key and the pair tenant_id, id as the stable key. The connection supplies the tenant.",
+      "code": "customers (tenant_id, id, name, city_id)\ncities    (tenant_id, id, name)"
+    },
+    {
+      "title": "Link the city",
+      "text": "Define city separately. Link customers to one optional city with both matching columns. Require uniqueness on cities(tenant_id, id) and a reverse index on customers(tenant_id, city_id, id). A customer without a city remains visible.",
+      "code": "customers.tenant_id = cities.tenant_id\ncustomers.city_id   = cities.id\nLEFT JOIN"
+    },
+    {
+      "title": "Publish four fields",
+      "text": "Give id and cityId opaque per-connection aliases. Make name mandatory on creation. Allow updates to cityId with expectedOnChange. Leave cityName read-only and deletion disabled. Confirm the application permits direct writes before approving DDL.",
+      "code": "id       ← customers.id\nname     ← customers.name\ncityId   ← customers.city_id\ncityName ← cities.name"
+    },
+    {
+      "title": "Move one customer",
+      "text": "Use the city's public alias for this connection. The old alias protects against competing updates. Send the authenticated request with a new idempotency key and follow the returned status URL.",
+      "code": "PATCH /api/objects/customer/cus_K82pM\nContent-Type: application/json\nIdempotency-Key: change-city-001\n\n{\n  \"expected\": { \"cityId\": \"cty_C61nV\" },\n  \"data\": { \"cityId\": \"cty_R43aQ\" }\n}"
+    },
+    {
+      "title": "Protect the shared record",
+      "text": "This rejected example tries to rename a city for every customer. The field has no write mapping. Submit a new request using cityId to change just this customer’s reference.",
+      "code": "PATCH /api/objects/customer/cus_K82pM\nContent-Type: application/json\nIdempotency-Key: change-city-002\n\n{ \"data\": { \"cityName\": \"Brașov\" } }"
+    }
+  ],
+  "api": [
+    {
+      "title": "Discover permitted operations",
+      "text": "Authenticate over HTTPS with the connection bearer credential. Examples omit credentials. Inspect the generated OpenAPI 3.1.1 document. Page through at most 200 items using next_cursor with the same connection, filters and order.",
+      "code": "GET /api/openapi.json\nGET /api/objects/customer?limit=20\nGET /api/objects/customer/cus_K82pM"
+    },
+    {
+      "title": "Filter and sort",
+      "text": "Encode filters and sort separately as JSON query parameters. Use only declared fields. Combine predicates using and or or. The example shows both parameter values before encoding.",
+      "code": "{\n  \"filters\": { \"field\": \"name\", \"op\": \"eq\", \"value\": \"Atelier\" },\n  \"sort\": [{ \"field\": \"name\", \"desc\": false }]\n}"
+    },
+    {
+      "title": "Create or update",
+      "text": "Supply a fresh Idempotency-Key for each command. Repeat the same key and payload on retry. Changed content under that key returns 409. PATCH preserves omitted fields. Explicit null clears a nullable value.",
+      "code": "POST /api/objects/customer\nContent-Type: application/json\nIdempotency-Key: create-customer-001\n\n{ \"data\": { \"name\": \"Atelier\" } }"
+    },
+    {
+      "title": "Recognize acceptance",
+      "text": "A 202 confirms the request is stored in Inbox. Wait for Retry-After before reading Location. A callback can also report the final result.",
+      "code": "HTTP/1.1 202 Accepted\nLocation: /api/requests/req_F26bK\nRetry-After: 3\n\n{ \"request_id\": \"req_F26bK\", \"status\": \"pending\" }"
+    },
+    {
+      "title": "Read the outcome",
+      "text": "An applied result follows commit. For conflict, reread the resource and send a new command. For rejected, fix the indicated permission or field. HTTP 200 on this route indicates that the status lookup succeeded.",
+      "code": "GET /api/requests/req_F26bK\n\n{\n  \"request_id\": \"req_F26bK\",\n  \"status\": \"applied\",\n  \"external_id\": \"cus_K82pM\"\n}"
+    },
+    {
+      "title": "Read the initial export",
+      "text": "An external integration can only read its own authorized exports with GET. Find the batch_id in the list, then inspect capture status, delivery counts and items. Integrations cannot start or schedule exports.",
+      "code": "GET /api/exports\nGET /api/exports/{batch_id}\nGET /api/exports/{batch_id}/items"
+    },
+    {
+      "title": "Verify webhook deliveries",
+      "text": "Sign the method, target URI, content digest and event_id as Idempotency-Key under RFC 9421. Include signer ID, creation time, expiry and a new nonce on each attempt. Preserve the same delivery_id when retrying.",
+      "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
+    },
+    {
+      "title": "Map an external REST API",
+      "text": "As an Admin, open REST API on the connection. Choose the object, direction, operation and format. Paste JSON or XML to extract names locally, then drag profile.displayName onto name. Set the XML root separately. Enter MessagePack paths manually. Duavia handles the mapping internally."
+    },
+    {
+      "title": "Receive a mapped document",
+      "text": "POST create, update or delete with the connection bearer and Idempotency-Key. Map id for updates and deletes. Put required prior values in IXL-Expected as Base64url-encoded JSON with Duavia field names. Write permissions still apply. HTTP 202 confirms receipt.",
+      "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
+    },
+    {
+      "title": "Deliver to the recipient",
+      "text": "Set the outbound bearer and HTTPS base URL without a query. Map each operation, including export if needed. Read and publication grants must cover the fields. Use POST, PUT or PATCH. For deletion use POST or a bodyless DELETE with {id}. SNS and SQS keep JSON. Duavia maps the final HTTPS request after SQS.",
+      "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
+    },
+    {
+      "title": "Document limits",
+      "text": "Send one uncompressed object up to 1 MiB. Use unique paths up to 16 levels and 512 characters, without arrays. XML requires distinct child names. Binary requests must contain a MessagePack map with string keys. Arbitrary binary files are unsupported.",
+      "code": "application/json\napplication/xml\napplication/msgpack"
+    }
+  ],
+  "operator": [
+    {
+      "title": "Trace a change",
+      "text": "Select the scope. Follow correlation_id from Inbox to Outbox and deliveries. Check the event, destination, attempts and next retry. Dashboard updates arrive through SSE. HTTP 2xx confirms endpoint acceptance.",
+      "code": "sudo duavia status"
+    },
+    {
+      "title": "Pause processing",
+      "text": "Pausing stops new work and survives restarts. Source triggers keep recording changes. Monitor disk use and binlog retention. At 80% investigate growth. At 90% stop new exports and coordinate more capacity or a pause in source writes.",
+      "code": "sudo duavia pause"
+    },
+    {
+      "title": "Retry a delivery",
+      "text": "Correct the credential, endpoint or permission first. Replay the stored body with its original identifiers. A failed delivery blocks later changes to the same record for that recipient. Record a reason if you abandon it. Check SNS and SQS dead-letter queues separately."
+    },
+    {
+      "title": "Recover interrupted DDL",
+      "text": "Stop affected writes. Compare the journal with installed definitions. For a renamed source column, remap it without changing its public alias. Review the new plan. Resume pending steps or restore prior definitions before reopening the flow.",
+      "code": "sudo duavia plan\nsudo duavia apply"
+    },
+    {
+      "title": "Restore a consistent snapshot",
+      "text": "Run backup while source writes are stopped and save a matching monolith backup. Keep the master key separately. Restore only during recovery, replacing the path shown. Keep processing paused until mappings, queues and both CDC records agree.",
+      "code": "sudo duavia backup\nsudo duavia restore /path/to/backup"
+    },
+    {
+      "title": "Resolve a missing binlog",
+      "text": "Restore the required segment and verify source identity. Reconcile unplanned captures and effects already accepted externally. The current source view cannot recreate past deletions. Confirm reconciliation in Admin before resuming.",
+      "code": "sudo duavia resume"
+    },
+    {
+      "title": "Rotate credentials",
+      "text": "Issue a replacement credential on the same connection, switch the peer and revoke the old key. Retain the previous encryption key until dependent snapshots are migrated. Keep deduplication longer than the longest replay window."
+    },
+    {
+      "title": "Upgrade or uninstall",
+      "text": "These are independent operations. Before upgrading, verify the new distribution and take a backup. Before uninstalling, stop writes and inspect the managed triggers. Preserve messages, configuration, tables and the separate master key.",
+      "code": "sudo duavia upgrade\nsudo duavia uninstall"
+    }
+  ],
+  "how": [
+    {
+      "title": "One installation per monolith",
+      "text": "Duavia is an open source Information eXchange Layer (IXL) for monolithic applications. People choose relationships, fields and write rules. Duavia generates SQL projections, triggers and an API in the existing database. The website receives no installation data."
+    },
+    {
+      "title": "Outbound flow",
+      "text": "Triggers save each change inside the source transaction. After commit, CDC reads the MySQL binary log. The dotted path carries only the event identifier. The solid path reads the saved projection from the event view and sends it to authorized recipients.",
+      "code": "customers → TRIGGER → ixl_outbox\nCOMMIT → MySQL ROW → CDC\nCDC ··· event_id ···▶ Publisher\nixl_outbox → ixl_evt_customer → Publisher\nPublisher → HTTPS\nPublisher → SNS\nPublisher → SQS → HTTPS\nPublisher → SNS → SQS → HTTPS"
+    },
+    {
+      "title": "Inbound flow",
+      "text": "Duavia checks credentials and permissions before acknowledging the durable Inbox entry. The second transaction resolves external references, writes permitted columns and records the outcome with the captures. A rollback leaves the source unchanged.",
+      "code": "HTTPS → /api/ → ixl_inbox → COMMIT → 202\nixl_inbox → DML → ixl_outbox → applied\nCOMMIT → GET /api/requests/{request_id}"
+    },
+    {
+      "title": "Initial synchronization",
+      "text": "Only an Admin can start the export manually, once per scope, connection and object. Duavia copies up to 500 records per transaction. After an interruption the same batch resumes at its last committed cursor. CDC delivers subsequent changes.",
+      "code": "ixl_src_customer → ixl_export_items\nTRIGGER → ixl_outbox → CDC"
+    },
+    {
+      "title": "Isolation and ordering",
+      "text": "Connections have separate aliases and permissions. Changes skip the originating connection. A delivery may arrive more than once. Recipients deduplicate by event_id and identify related operations by correlation_id."
+    }
+  ]
+}

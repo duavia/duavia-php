@@ -1,0 +1,55 @@
+{
+  "title": "Compatibility",
+  "slug": "compatibility",
+  "intro": "Duavia is an Information eXchange Layer (IXL) for monolithic applications. Map the fields once, then choose a format and a route for each direction.",
+  "headings": [
+    "Integration patterns",
+    "Systems and formats",
+    "Industry standards"
+  ],
+  "groups": [
+    "Data model",
+    "Change capture",
+    "Message delivery"
+  ],
+  "concepts": {
+    "canonical": "Define one public object over your existing tables. Each connection sees only the fields it can access.",
+    "message": "Drag fields onto their external names. The same object can arrive as XML and leave as MessagePack.",
+    "cdc": "A Python service follows committed changes in the MySQL binary log. It never scans application tables for updates.",
+    "outbox": "A trigger saves the event in the same transaction as the change. A rollback cancels both.",
+    "events": "An Admin can start one initial export per scope, connection and object. From then on, changes travel as events.",
+    "pubsub": "Publish to Amazon SNS, deliver through Amazon SQS or send directly to HTTPS. Each destination has its own permissions.",
+    "idempotent": "The Inbox recognizes retries. The same key and payload return the original request without repeating the write.",
+    "correlation": "Follow a change from receipt to delivery using a correlation ID. A retry retains the delivery ID.",
+    "dead": "Failed deliveries stay visible for review and replay. AWS routes can use dedicated dead-letter queues."
+  },
+  "systems": [
+    "Source database",
+    "REST API",
+    "Message formats",
+    "Messaging",
+    "HTTP clients",
+    "Deployment"
+  ],
+  "details": [
+    "MySQL 8.4 with InnoDB, ROW logging and FULL row images. The monolith can use any programming language. Duavia stores its technical tables in the same database.",
+    "Map the input and output in Admin. Receive POST requests and send POST, PUT, PATCH or DELETE over HTTPS with Bearer authentication. Native webhooks use signed messages.",
+    "Select one format for each direction. Mapped records support nested objects and scalar fields. XML uses single child elements. The binary format is MessagePack.",
+    "Standard topics and queues. SNS can publish directly or feed SQS. An SQS worker can deliver to a mapped HTTPS destination. AWS envelopes use JSON.",
+    "These tools can call HTTP APIs. Configure the Duavia URL, authentication, headers and data fields. Each workflow depends on its own contract.",
+    "Run natively on Linux or use Docker Compose. The Admin dashboard streams activity over SSE through Nginx and PHP."
+  ],
+  "sectors": [
+    "Insurance",
+    "Healthcare",
+    "Payments",
+    "Logistics",
+    "Education",
+    "Invoicing"
+  ],
+  "sectorText": "The industry name alone does not determine compatibility. Compare the partner’s endpoints, authentication, required fields and validation rules. Duavia includes visual mapping for matching REST contracts. Full support for the standards below has not been verified.",
+  "industry": "Contract required",
+  "included": "Included",
+  "conditional": "By configuration",
+  "docs": "Documentation"
+}

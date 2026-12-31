@@ -1,0 +1,109 @@
+import {ReactNode,useCallback,useEffect,useRef,useState,createContext,useContext} from "react"
+import {X,LoaderCircle,ChevronDown,ChevronUp,Check} from "lucide-react"
+import {Client,Row} from "./api"
+import {useLocale} from "./language"
+import {Ordered} from "./Drag"
+
+export interface Workspace {
+  api: Client
+  scope: string
+  has: (role:string, global?:boolean)=>boolean
+  prefs: Row
+  prefer: (view:string,settings:Row)=>void
+  open: (view:string,filter?:Row)=>void
+  reload: ()=>void
+}
+export const Context=createContext<Workspace|null>(null)
+export const useWorkspace=()=>useContext(Context)!
+
+export function useLoad<T=Row>(method:string,input:Row={}){
+  const {api}=useWorkspace()
+  const {error}=useLocale()
+  const [data,set]=useState<T>(),[issue,warn]=useState(''),[revision,change]=useState(0)
+  const args=JSON.stringify(input)
+  useEffect(()=>{
+    let current=true
+    warn('');set(undefined)
+    api<T>(method,JSON.parse(args)).then(value=>{if(current)set(value)},e=>{if(current)warn(error(e))})
+    return ()=>{current=false}
+  },[method,args,api,revision])
+  const refresh=useCallback(()=>change(i=>i+1),[])
+  const state=issue?<p role="alert">{issue}</p>:!data?<LoaderCircle className="spin"/>:null
+  return {data,state,refresh}
+}
+
+export function useAction(){
+  const {error}=useLocale()
+  const [busy,wait]=useState(false),[issue,warn]=useState('')
+  const execute=async(task:()=>Promise<void>)=>{
+    if(busy)return
+    wait(true);warn('')
+    try{await task()}catch(e){warn(error(e))}finally{wait(false)}
+  }
+  return {busy,execute,alert:issue?<p role="alert">{issue}</p>:null}
+}
+
+export function Dialog({title,close,children,wide=false}:{title:string,close:()=>void,children:ReactNode,wide?:boolean}){
+  const ref=useRef<HTMLDialogElement>(null)
+  const {t}=useLocale()
+  useEffect(()=>{const d=ref.current!;d.showModal();return ()=>d.close()},[])
+  return <dialog ref={ref} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();close()}}>
+    <header className="row"><h2>{title}</h2><button className="icon plain" aria-label={t('close')} onClick={close}><X/></button></header>
+    <div className="dialogBody">{children}</div>
+  </dialog>
+}
+
+export function Header({title,children}:{title:string,children?:ReactNode}){
+  return <header className="row headline"><h1>{title}</h1><div className="actions">{children}</div></header>
+}
+
+export function CheckBox({name,value,onChange,disabled=false}:{name:string,value:boolean,onChange:(value:boolean)=>void,disabled?:boolean}){
+  return <label className="check"><input type="checkbox" checked={!!value} disabled={disabled} onChange={e=>onChange(e.target.checked)}/>{name}</label>
+}
+
+export function Select({name,values,value,change,optional=false,disabled=false}:{
+  name:string,values:(string|string[])[],value?:string,change:(name:string)=>void,optional?:boolean,disabled?:boolean
+}){
+  return <label>{name}<select required={!optional} disabled={disabled} value={value??''} onChange={e=>change(e.target.value)}>
+    <option value="" disabled={!optional}>·</option>
+    {values.map(item=>{const [key,label]=Array.isArray(item)?item:[item,item]
+      return <option key={key} value={key}>{label}</option>})}
+  </select></label>
+}
+
+export function Reorder({items,change,controls}:{items:string[],change:(list:string[])=>void,controls?:(key:string)=>ReactNode}){
+  const {t}=useLocale()
+  function move(i:number,by:number){
+    const copy=[...items];copy.splice(i+by,0,...copy.splice(i,1));change(copy)
+  }
+  return <div>{items.map((key,i)=><Ordered key={key} index={i} count={items.length} move={(from,to)=>move(from,to-from)}>
+    <div className="row orderLine">
+    {controls?controls(key):<span>{t(key)}</span>}
+    <div className="pair">
+      <button className="icon" type="button" disabled={i===0} aria-label={t('up')+' '+t(key)} onClick={()=>move(i,-1)}><ChevronUp/></button>
+      <button className="icon" type="button" disabled={i===items.length-1} aria-label={t('down')+' '+t(key)} onClick={()=>move(i,1)}><ChevronDown/></button>
+    </div>
+  </div></Ordered>)}</div>
+}
+
+export function Save({busy,label='save'}:{busy:boolean,label?:string}){
+  const {t}=useLocale()
+  return <div className="actions"><button type="submit" className="primary" disabled={busy}>
+    {busy?<LoaderCircle className="spin"/>:<Check/>}{t(label)}</button></div>
+}
+
+export function Badge({status}:{status:string}){
+  const {t}=useLocale()
+  return <span className="status" data-state={status}>{t(status)}</span>
+}
+
+export function display(key:string,value:unknown,lang:string,t:(key:string)=>string,row?:Row):ReactNode {
+  if(value==null)return '·'
+  if(key==='channel')return value==='https'?'HTTPS':row?.topic_arn?row.queue_url?'SNS → SQS':'Amazon SNS':'Amazon SQS'
+  if(key==='status')return <Badge status={String(value)}/>
+  if(['changes','relay'].includes(key)||typeof value==='boolean')return t(value?'yes':'no')
+  if(typeof value==='number')return value.toLocaleString(lang)
+  if(typeof value==='object')return JSON.stringify(value)
+  if(key.endsWith('_at')||key==='valid_from')return new Date(String(value)).toLocaleString(lang)
+  return ['direction','operation','kind','result'].includes(key)?t(String(value)):String(value)
+}

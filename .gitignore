@@ -1,0 +1,13 @@
+/.ops/
+/.ijfw/
+/ijfw/
+/website/
+node_modules/
+dist/
+target/
+.astro/
+.wrangler/
+.env
+*.key
+*.pem
+*.log

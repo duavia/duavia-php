@@ -1,0 +1,100 @@
+# Installing and operating Duavia
+
+## Select a host
+
+Start with the [signed distribution](distribution.md). Publication of a ready-to-install package is a separate maintainer operation. Use the same verified CLI file and installation identity throughout the life of an installation.
+
+`duavia doctor` uses the Linux operating system identification files, kernel and CPU architecture, free storage and local executable paths. It checks access to the Docker daemon and Compose. Host setup uses no distribution package manager. Prepare system dependencies through the operating system's own supported channels.
+
+| Mode | Host requirements |
+| --- | --- |
+| Both | Linux, Python 3.8+ for the CLI, OpenSSL with certificate SAN support, an interactive terminal, a private installation directory, port 8080 free on loopback and at least 1 GiB free before installation. Plan separate capacity for queues, backups and binlogs. |
+| Docker | A reachable Docker engine with Compose v2 on amd64 or arm64, access to the pinned image and a private route to MySQL. The container runs with an unprivileged UID. |
+| Native | Python 3.11+ with `venv` and `ensurepip`, Nginx, PHP-FPM with OpenSSL and PDO MySQL, and access to packages compatible with the host architecture. Set `DUAVIA_PYTHON` to the Python executable if needed. |
+| Backup | The Docker path uses an ephemeral MySQL 8.4 client. Native hosts need compatible `mysqldump` and `mysql` executables. Both require the MySQL CA file and a dedicated backup or restoration account. |
+
+`duavia install` prefers a usable Docker deployment and otherwise selects native mode. Use `duavia install --native` on hosts with rootless Docker. An explicit `--docker` or `--native` selection fixes the mode for the installation. Use `--lang` with `en`, `ro`, `de`, `fr`, `es` or `it` to override host language detection.
+
+Root installations default to `/opt/duavia`. User installations default to `$XDG_DATA_HOME/duavia` or `~/.local/share/duavia`. `DUAVIA_DIR` selects a dedicated absolute path. Keep it short enough for local Unix sockets. Use a dedicated non-root service UID and GID through `DUAVIA_UID` and `DUAVIA_GID` on root-managed installations. Keep these environment variables consistent on subsequent commands. Protect the file `master` separately from the `state` directory. Losing that 32-byte key makes the saved configuration unreadable.
+
+Native mode creates a private virtual environment and uses a system or user systemd unit when the appropriate service manager is available. Otherwise it launches a detached process. For that mode, arrange startup through the host's supervisor and use `duavia resume` only when processing should resume. A user systemd service needs an active user manager after logout.
+
+## Prepare MySQL
+
+Use one existing MySQL 8.4 database, InnoDB source tables, row-based binary logging, full row images and a unique replication server ID. Keep binary logs for longer than the longest expected outage plus recovery time. Require TLS with a CA that validates the configured MySQL hostname. Use a private DNS name or private network. On Docker, `DUAVIA_NETWORK` selects an existing network. `host.docker.internal` resolves to the configured host gateway. Keep the database port private.
+
+Separate the MySQL identities and scope grants to the installation. The compiler checks the privileges required by each plan. An account used as a trigger definer must remain valid while the triggers run.
+
+If the installation account lacks `SUPER`, the MySQL administrator must enable `log_bin_trust_function_creators=1` for trigger creation. Duavia checks this setting during installation and migration. It leaves the global setting under the database administrator’s control.
+
+| Identity | Responsibilities |
+| --- | --- |
+| Install | Create technical tables and views, show definitions, operate managed triggers, read source metadata and required source rows, and write migration journals. Supply credentials at setup and again for migrations. |
+| Runtime | Read authorized source projections and their underlying tables, manage technical tables and queues, save offsets, and hold the installation lock. |
+| DML | Execute only approved source writes, lock relevant rows, resolve identities, maintain context and causality, update Inbox and queue callbacks in the same transaction. |
+| CDC | Read the binary log with replication client and replication stream privileges. Reserve a replication ID distinct from the source and other consumers. |
+
+Where table-level grants depend on creation of technical objects, the administrator can supply those grants after the initial DDL and resume installation. Duavia never grants privileges automatically. Coordinate direct source writes and application rules with the monolith owner before approving changes.
+
+## Complete setup
+
+1. Run `duavia install`. Compare the TLS fingerprint with the local terminal and open `https://localhost:8080/setup`. Enter the one-time token within 15 minutes. An incomplete installation can issue a replacement by running the same command again.
+2. Enter distinct HTTPS origins for administration and integration traffic. Supply the certificate chain and matching private key for the administration host. Specify the database, CA, four MySQL identities and replication ID.
+3. Review the proposed DDL and resolve every conflict. Apply it in the browser or use `duavia plan` and `duavia apply` while the initial setup session remains available. The process retains migration credentials only during that session. After a restart, submit them again.
+4. Configure the external TLS reverse proxy using [the routing template](../deploy/nginx.conf.template). Supply the two DNS hosts, API certificate and key, installation directory and permitted administration CIDR. Substitute only the template variables prefixed `DUAVIA_` so Nginx variables remain intact. Allow only `/api/` at the integration host and `/admin` and its resources at the private administration host. Keep `/setup` and CLI requests local. Disable buffering for the event stream.
+5. Open `/admin` at the configured origin. Enter the enrollment authorization there and register a passkey. If it expires before the first account is registered, repeat `duavia install` in the same private directory to replace it. Store the recovery key offline and enroll a second administrator. Finish with `duavia status`. Check exclusivity, CDC state and the reported database.
+
+## Define the first exchange
+
+The **Admin** governs scopes, connections, permissions, credentials and DDL approval. A **Designer** maps objects, relationships and identifiers. An **Operator** handles processing, deliveries, pause and recovery. An **Auditor** has read access to authorized history. Check the active scope before every change.
+
+In Object Designer, pick a root with a stable unique key. For tenant data, include the tenant column in every relevant relationship. Define referenced objects before exposing their mapped identifiers. A collection with an independent identity needs its own object. Owned extension tables need a unique one-to-one foreign key back to the root. Automatic cascading changes cannot be captured reliably by MySQL row triggers.
+
+Save the draft, inspect its public fields, SQL and propagation cost, then have the Admin approve the plan while source writes are quiescent. Configure each destination separately. Choose direct HTTPS, Amazon SNS, Amazon SQS or SNS feeding SQS. Both SQS routes forward messages to an HTTPS endpoint. A successful SNS-only publish confirms transport to the topic. Reading, exporting, writing and automatic publication each need explicit grants.
+
+Only an Admin can start the initial export manually in Admin Center. Select the data scope, connection and object. Check the authorized fields and destination before starting. Each combination allows one initial export. Duavia never schedules exports, and an external integration can only [read its own authorized batches](../contracts/README.md#read-the-initial-export) using GET.
+
+Duavia captures up to 500 records per transaction and saves the cursor with the records. After an interruption, resolve the cause and resume processing. Capture continues under the original `batch_id` at the last committed cursor. Check delivery counts separately after capture completes. CDC supplies subsequent changes.
+
+### Map an external REST API
+
+1. As an Admin, open the connection in the correct scope and select **REST API**. Add one mapping per active object, direction and operation. Grant the relevant operations, fields and record filters separately.
+2. Choose JSON, XML or MessagePack. Paste a representative JSON or XML document to extract names locally in the browser, then drag paths onto Duavia fields. You can also enter paths such as `profile.displayName` manually. Enter MessagePack paths directly. For XML, specify the root separately.
+3. Give the sender its connection bearer credential and the displayed inbound POST route. For outbound delivery, save the recipient’s bearer credential, HTTPS base URL, method and relative path. Include `{id}` as a whole segment when the recipient expects the connection’s external identifier.
+4. Configure every outbound operation the recipient needs, including `export` before an initial sync. Once an object has an outbound mapping on this connection, Duavia skips unmapped operations for that object. Resolve pending deliveries before editing a route or mapping. A changed destination or mapping blocks replay of the saved delivery.
+
+Duavia handles [supported document shapes and methods](../contracts/README.md#visual-rest-mapping) internally. SNS and SQS keep the standard JSON event. On routes through SQS the worker maps the final HTTPS request. An SNS-only route publishes the original event.
+
+## Recover operations
+
+- **Partial DDL**. Keep the affected object and external source writes suspended. Inspect the last step in `ixl_ddl_steps`. Preserve both the last applied definition and the requested definition. Restore the original schema from the coordinated backup if the desired change cannot be completed. For a compatible retry, regenerate the plan and apply only pending steps. Never mark a failed step as complete manually.
+- **Source migration**. Stop affected writers, save the last processed position and pause the object. Refresh schema metadata, update the mapping while retaining public names, and approve the revised plan. Reconcile all writes during the interruption before allowing delivery.
+- **Delivery failure**. Trace the correlation ID across Inbox, Outbox and delivery attempts. Check the destination, current permissions and last HTTP outcome. Replay the original delivery or record a reason for abandonment. A destination must tolerate retries of an already accepted message.
+- **CDC interruption**. Retain the current offsets and schema history together. If the required binlog is missing, restore the necessary logs and reconcile source effects and outstanding captures. Verify the source UUID and recorded position before using the Operator reconciliation action and `duavia resume`. The current source view cannot reconstruct past deletions.
+- **Capacity**. Investigate the 80% warning. At 90% stop new exports, clear authorized backlogs, increase capacity or coordinate a halt to source writes. Preserve unconfirmed messages and installed triggers.
+
+## Backup, restore and rotation
+
+Coordinate a consistent backup of the application database before using `duavia backup`. Quiesce source writers and administrative changes. Supply the matching database target, backup credentials and CA when prompted. The CLI pauses processing, captures the managed tables in one MySQL snapshot, copies the protected configuration and certificates, and records the installation schema and file authentication values. Treat the entire backup directory as confidential. Put it in encrypted offline storage with separate key custody. Save the original CLI and exact runtime distribution alongside the recovery record.
+
+Restore the coordinated application snapshot and the original master key first. With the installation running locally and all source writers stopped, execute `duavia restore <backup-directory>`. The CLI checks the backup, key, schema, host and database before replacing the managed tables. Restore stays paused. Review the saved source definitions, restored sessions, external aliases, deduplication, checkpoint and deliveries already accepted by recipients. Revoke stale sessions. Reconcile before resuming.
+
+Rotate integration credentials by issuing the replacement for the same connection, switching the peer and revoking the old credential. Preserve the connection identity and mappings.
+
+### Rotate the storage key
+
+Use the matching CLI and installed runtime on the original host. Both native and Docker installations use the same commands. Schedule downtime for the whole installation. Keep MySQL available and on the same primary, with durable commits and space for binary logs. Block external API requests, administrator changes and source writes. Stop other instances and suspend any external supervisor that could restart Duavia. Drain work in progress.
+
+1. Run `duavia pause` and `duavia status`. Confirm that processing is paused, the database is reachable and the instance holds exclusive access. Leave processing paused.
+2. Coordinate the monolith snapshot and run `duavia backup`. Store the backup and a matching copy of the private state files offline. Keep the current 32-byte `master` under separate protected custody. Record which key belongs to each backup. Never paste key bytes into a terminal or a ticket.
+3. Run `duavia rotate-key` and type `rotate-key` to confirm. The CLI stops the service and disables its managed restart during the change. The offline worker takes the same MySQL lock as the service and checks the source UUID. It authenticates existing values, revokes all administrator sessions, re-encrypts credentials in batches of 100 and verifies saved values. It also re-encrypts the configuration, metadata, installation records, pending enrollment, plans and reviews. AES-256-GCM authenticates the key identifier on new values. The previous unlabelled format remains readable with its original key.
+4. The CLI switches `master` only after successful readback and restarts the service paused. Docker recreates the container to mount the new key. Check `duavia status`, sign in again and check the `rotate-key` audit entry in the default scope. Restart paginated requests that held encrypted cursors. The operation preserves API credentials, passkeys, recovery verifiers, TLS files, queue state and mappings.
+5. Protect a copy of the new key separately and take a fresh backup. Retain each earlier key until every dependent backup has expired or been replaced. Reconcile outstanding work, then run `duavia resume` and restore traffic and supervision.
+
+If interrupted with `rotation` present in the installation directory, protect it like `master`. It holds the pending key. Keep both files in place and the deployment isolated. Repair storage, connectivity or lock ownership and repeat `duavia rotate-key`. The worker authenticates both already converted and outstanding values. The CLI blocks other operations until the switch completes. Never start a second worker manually or exchange just one key file. If either key or the encrypted data is lost, recover the coordinated pre-rotation snapshot, original private state and corresponding key together on an isolated installation, then reconcile before resuming.
+
+### Upgrade or remove an installation
+
+For an upgrade, verify the new signed installer first. Keep the old distribution and recovery material. Run `duavia upgrade`, review the plan and confirm the migration. On failure keep processing paused and restore the matching package, source schema, configuration and queues as a unit.
+
+For removal, stop source writes and capture a final backup. `duavia uninstall` asks for confirmation and migration credentials. The process removes verified Duavia triggers and stops the service. Source tables, queues, local state and the independent master key remain. Resolve any partial removal before resuming source writes.

@@ -1,0 +1,191 @@
+{
+  "install": [
+    {
+      "title": "Prepara il server",
+      "text": "Servono Linux, OpenSSL, Python 3.8 o successivo per la CLI, 1 GiB libero e la porta locale 8080 disponibile. La modalità nativa richiede Python 3.11+, venv, ensurepip, Nginx, PHP 8.2 FPM, OpenSSL e PDO MySQL. Usa MySQL 8.4 con InnoDB, log binario ROW e immagini delle righe FULL."
+    },
+    {
+      "title": "Verifica il programma di installazione",
+      "text": "La pubblicazione su GHCR è in attesa di autorizzazione. Una volta disponibile, usa ORAS e Cosign in una cartella vuota. Controlla la firma con l’esatta identità del flusso GitHub indicata qui sotto. In caso di discordanza interrompi la procedura.",
+      "code": "oras pull ghcr.io/duavia/distribution:main\ncosign verify-blob --bundle duavia.sigstore.json \\\n  --certificate-identity https://github.com/duavia/duavia/.github/workflows/image.yml@refs/heads/main \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia"
+    },
+    {
+      "title": "Scegli la modalità",
+      "text": "La CLI firmata contiene Compose e il pacchetto Python nativo. Su amd64 o arm64 seleziona Docker Compose v2 quando disponibile. Con --native o --docker puoi imporre una modalità. Conserva /opt/duavia/master separatamente dalla cartella state.",
+      "code": "sudo install -m 0755 duavia /usr/local/bin/duavia\nsudo duavia install"
+    },
+    {
+      "title": "Apri la configurazione locale",
+      "text": "Confronta l’impronta del certificato con quella nel terminale. Inserisci il token monouso entro 15 minuti. Se scade prima del completamento, ripeti install. Scegli lingua, dominio HTTPS di amministrazione e certificato.",
+      "code": "https://localhost:8080/setup"
+    },
+    {
+      "title": "Collega MySQL",
+      "text": "Inserisci database, porta e certificato dell’autorità. Usa l’indirizzo privato del server o il nome del servizio MySQL nella rete Docker condivisa. Separa gli account per migrazione, servizio, replica e scrittura. Riserva un ID di replica univoco e risolvi i conflitti.",
+      "code": "sudo duavia doctor\nsudo duavia plan"
+    },
+    {
+      "title": "Esamina le modifiche",
+      "text": "Sospendi le scritture all’origine. Il piano iniziale aggiunge tabelle ixl_ e trigger di esportazione al database esistente. Verifica permessi e conflitti tra nomi. Stabilisci la posizione iniziale del log prima di riaprire le scritture. Solo un amministratore può avviare l’esportazione iniziale dei dati esistenti.",
+      "code": "sudo duavia apply\nsudo duavia status"
+    },
+    {
+      "title": "Registra il primo amministratore",
+      "text": "Riserva /admin al dominio privato di amministrazione e limita il dominio esterno a /api/. Mantieni /setup in locale. Inserisci l’autorizzazione sul dominio definitivo, registra una passkey WebAuthn e conserva la chiave di recupero offline.",
+      "code": "/admin"
+    },
+    {
+      "title": "Esegui il primo scambio",
+      "text": "In Oggetti definisci customer. Un amministratore verifica e applica il piano. Autorizza una connessione e scegli separatamente i campi per lettura, scrittura e pubblicazione. Consulta il contratto e segui una modifica nella dashboard.",
+      "code": "GET /api/openapi.json"
+    }
+  ],
+  "example": [
+    {
+      "title": "Scegli la tabella principale",
+      "text": "L’esempio presuppone che le tabelle esistano già. In Object Designer scegli customers come radice, customer come chiave pubblica e la coppia tenant_id, id come chiave stabile. La connessione determina l’organizzazione.",
+      "code": "customers (tenant_id, id, name, city_id)\ncities    (tenant_id, id, name)"
+    },
+    {
+      "title": "Collega la città",
+      "text": "Definisci city separatamente. Collega ogni cliente a una città facoltativa tramite entrambe le colonne. Servono un vincolo di unicità su cities(tenant_id, id) e un indice inverso su customers(tenant_id, city_id, id). I clienti senza città restano visibili.",
+      "code": "customers.tenant_id = cities.tenant_id\ncustomers.city_id   = cities.id\nLEFT JOIN"
+    },
+    {
+      "title": "Pubblica quattro campi",
+      "text": "Assegna alias opachi a id e cityId per ogni connessione. Richiedi name alla creazione. Proteggi le modifiche di cityId con expectedOnChange. Mantieni cityName in sola lettura e la cancellazione disattivata. Verifica che l’applicazione consenta scritture dirette prima di approvare il DDL.",
+      "code": "id       ← customers.id\nname     ← customers.name\ncityId   ← customers.city_id\ncityName ← cities.name"
+    },
+    {
+      "title": "Cambia città a un cliente",
+      "text": "Usa l’alias pubblico della città per questa connessione. L’alias precedente protegge dalle modifiche concorrenti. Invia la richiesta autenticata con una nuova chiave di idempotenza e consulta l’URL di stato ricevuto.",
+      "code": "PATCH /api/objects/customer/cus_K82pM\nContent-Type: application/json\nIdempotency-Key: change-city-001\n\n{\n  \"expected\": { \"cityId\": \"cty_C61nV\" },\n  \"data\": { \"cityId\": \"cty_R43aQ\" }\n}"
+    },
+    {
+      "title": "Proteggi il dato condiviso",
+      "text": "Questa richiesta rinominerebbe la città per tutti i clienti. Duavia la respinge perché il campo non ha una destinazione di scrittura. Invia una nuova richiesta con cityId per cambiare solo il riferimento del cliente.",
+      "code": "PATCH /api/objects/customer/cus_K82pM\nContent-Type: application/json\nIdempotency-Key: change-city-002\n\n{ \"data\": { \"cityName\": \"Brașov\" } }"
+    }
+  ],
+  "api": [
+    {
+      "title": "Scopri le operazioni consentite",
+      "text": "Usa HTTPS e la credenziale Bearer della connessione. Gli esempi omettono le credenziali. Consulta il documento OpenAPI 3.1.1 generato. Leggi fino a 200 elementi per pagina e usa next_cursor con la stessa connessione, gli stessi filtri e lo stesso ordine.",
+      "code": "GET /api/openapi.json\nGET /api/objects/customer?limit=20\nGET /api/objects/customer/cus_K82pM"
+    },
+    {
+      "title": "Filtra e ordina",
+      "text": "Codifica filters e sort separatamente come parametri JSON nell’URL. Usa solo i campi autorizzati. Combina le condizioni con and e or. L’esempio mostra entrambi i valori prima della codifica.",
+      "code": "{\n  \"filters\": { \"field\": \"name\", \"op\": \"eq\", \"value\": \"Atelier\" },\n  \"sort\": [{ \"field\": \"name\", \"desc\": false }]\n}"
+    },
+    {
+      "title": "Crea o modifica",
+      "text": "Usa una nuova Idempotency-Key per ogni comando. Per riprovare, conserva chiave e contenuto. Cambiare il contenuto con la stessa chiave produce 409. PATCH conserva i campi omessi. Un null esplicito svuota il valore quando consentito.",
+      "code": "POST /api/objects/customer\nContent-Type: application/json\nIdempotency-Key: create-customer-001\n\n{ \"data\": { \"name\": \"Atelier\" } }"
+    },
+    {
+      "title": "Riconosci la ricezione",
+      "text": "Il codice 202 conferma il salvataggio della richiesta in Inbox. Attendi il tempo specificato da Retry-After prima di consultare Location. Puoi ricevere il risultato finale anche tramite callback.",
+      "code": "HTTP/1.1 202 Accepted\nLocation: /api/requests/req_F26bK\nRetry-After: 3\n\n{ \"request_id\": \"req_F26bK\", \"status\": \"pending\" }"
+    },
+    {
+      "title": "Leggi il risultato",
+      "text": "Lo stato applied segue il commit. In caso di conflict, rileggi l’oggetto e invia un nuovo comando. Per rejected, correggi il permesso o il campo indicato. HTTP 200 conferma la consultazione dello stato.",
+      "code": "GET /api/requests/req_F26bK\n\n{\n  \"request_id\": \"req_F26bK\",\n  \"status\": \"applied\",\n  \"external_id\": \"cus_K82pM\"\n}"
+    },
+    {
+      "title": "Consulta l’esportazione iniziale",
+      "text": "Un’integrazione esterna può consultare tramite GET solo le proprie esportazioni autorizzate. Individua il batch_id nell’elenco per vedere lo stato di acquisizione, i conteggi delle consegne e i record. Le integrazioni non possono avviare né pianificare esportazioni.",
+      "code": "GET /api/exports\nGET /api/exports/{batch_id}\nGET /api/exports/{batch_id}/items"
+    },
+    {
+      "title": "Verifica i webhook",
+      "text": "Firma metodo, URI di destinazione, impronta del corpo ed event_id come Idempotency-Key secondo RFC 9421. Includi ID del firmatario, creazione, scadenza e un nonce nuovo a ogni tentativo. Mantieni lo stesso delivery_id quando riprovi.",
+      "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
+    },
+    {
+      "title": "Mappa un’API REST esterna",
+      "text": "Con il ruolo Admin, apri REST API nella connessione. Scegli oggetto, direzione, operazione e formato. Incolla JSON o XML per estrarre i nomi nel browser e trascina profile.displayName su name. Imposta separatamente la radice XML. Inserisci a mano i percorsi MessagePack. Duavia gestisce internamente la conversione."
+    },
+    {
+      "title": "Ricevi un documento esterno",
+      "text": "Invia create, update o delete tramite POST con il token Bearer della connessione e Idempotency-Key. Mappa id per le modifiche e le eliminazioni. Includi i valori precedenti richiesti in IXL-Expected come JSON codificato in Base64url con i nomi dei campi Duavia. Restano validi i permessi di scrittura. HTTP 202 conferma la ricezione.",
+      "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
+    },
+    {
+      "title": "Invia al destinatario",
+      "text": "Configura il token Bearer del destinatario e l’URL HTTPS di base senza parametri. Mappa ogni operazione, inclusa export se necessaria. I campi richiedono permessi di lettura e pubblicazione. Usa POST, PUT o PATCH. Per eliminare scegli POST oppure DELETE con {id} e senza corpo. SNS e SQS mantengono il JSON. Dopo SQS, Duavia converte la richiesta HTTPS finale.",
+      "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
+    },
+    {
+      "title": "Limiti del documento",
+      "text": "Invia un oggetto non compresso fino a 1 MiB. Usa percorsi univoci fino a 16 livelli e 512 caratteri, senza array. In XML gli elementi con lo stesso padre devono avere nomi distinti. Il formato binario ammesso è una mappa MessagePack con chiavi di testo. I file binari arbitrari non sono supportati.",
+      "code": "application/json\napplication/xml\napplication/msgpack"
+    }
+  ],
+  "operator": [
+    {
+      "title": "Segui una modifica",
+      "text": "Seleziona l’ambito dei dati. Segui correlation_id da Inbox a Outbox e alle consegne. Controlla evento, destinatario, tentativi e prossimo invio. La dashboard riceve aggiornamenti tramite SSE. HTTP 2xx conferma l’accettazione a destinazione.",
+      "code": "sudo duavia status"
+    },
+    {
+      "title": "Sospendi l’elaborazione",
+      "text": "La pausa persiste dopo il riavvio. I trigger continuano a registrare le modifiche. Controlla il disco e la conservazione del log binario. All’80% individua la causa della crescita. Al 90% sospendi le nuove esportazioni e pianifica spazio aggiuntivo o una pausa delle scritture.",
+      "code": "sudo duavia pause"
+    },
+    {
+      "title": "Ripeti una consegna",
+      "text": "Correggi credenziale, destinazione o permesso. Reinvia il corpo originale con gli stessi identificatori. Una consegna fallita blocca le modifiche successive dello stesso record per quel destinatario. Motiva eventuali abbandoni. Controlla separatamente le code degli errori SNS e SQS."
+    },
+    {
+      "title": "Riprendi una migrazione interrotta",
+      "text": "Sospendi le scritture interessate. Confronta il registro con le definizioni installate. Se una colonna cambia nome, aggiorna la mappatura conservando l’alias pubblico. Esamina il piano e completa i passaggi mancanti o ripristina le definizioni precedenti.",
+      "code": "sudo duavia plan\nsudo duavia apply"
+    },
+    {
+      "title": "Ripristina una copia coerente",
+      "text": "Sospendi le scritture e salva insieme Duavia e il monolite. Conserva separatamente la chiave principale. Usa restore solo per il recupero, sostituendo il percorso indicato. Mantieni la pausa fino alla verifica di mappature, code, posizione CDC e cronologia dello schema.",
+      "code": "sudo duavia backup\nsudo duavia restore /path/to/backup"
+    },
+    {
+      "title": "Recupera un segmento mancante",
+      "text": "Ripristina il segmento del log binario e verifica l’origine. Riconcilia gli eventi ancora da pianificare e gli effetti già accettati all’esterno. La vista attuale dell’origine non ricostruisce le cancellazioni passate. Conferma la riconciliazione in Admin prima di riprendere.",
+      "code": "sudo duavia resume"
+    },
+    {
+      "title": "Ruota le credenziali",
+      "text": "Emetti una nuova credenziale per la stessa connessione, configura il sistema remoto e revoca quella precedente. Conserva la vecchia chiave di cifratura fino alla migrazione delle copie dipendenti. La deduplicazione deve coprire il periodo di ritrasmissione più lungo."
+    },
+    {
+      "title": "Aggiorna o disinstalla",
+      "text": "I comandi sono indipendenti. Prima di aggiornare, verifica la nuova distribuzione e crea una copia. Prima di disinstallare, ferma le scritture e controlla i trigger gestiti. Conserva messaggi, configurazione, tabelle e chiave principale.",
+      "code": "sudo duavia upgrade\nsudo duavia uninstall"
+    }
+  ],
+  "how": [
+    {
+      "title": "Un’installazione per monolite",
+      "text": "Duavia è uno strato open source per lo scambio di informazioni tra applicazioni monolitiche e sistemi esterni. Scegli relazioni, campi e regole di scrittura. Duavia genera proiezioni SQL, trigger e un’API per il database esistente. Il sito non riceve i dati dell’installazione."
+    },
+    {
+      "title": "Flusso in uscita",
+      "text": "I trigger salvano ogni modifica nella transazione di origine. Dopo il commit, CDC legge il log binario MySQL. La linea tratteggiata trasporta solo l’identificatore dell’evento. La linea continua mostra il percorso dei dati salvati dalla vista ai destinatari autorizzati.",
+      "code": "customers → TRIGGER → ixl_outbox\nCOMMIT → MySQL ROW → CDC\nCDC ··· event_id ···▶ Pubblicatore\nixl_outbox → ixl_evt_customer → Pubblicatore\nPubblicatore → HTTPS\nPubblicatore → SNS\nPubblicatore → SQS → HTTPS\nPubblicatore → SNS → SQS → HTTPS"
+    },
+    {
+      "title": "Flusso in entrata",
+      "text": "Duavia verifica i permessi prima di confermare la registrazione in Inbox. La seconda transazione risolve i riferimenti esterni, scrive le colonne consentite e registra il risultato insieme agli eventi. Il rollback lascia l’origine invariata.",
+      "code": "HTTPS → /api/ → ixl_inbox → COMMIT → 202\nixl_inbox → DML → ixl_outbox → applied\nCOMMIT → GET /api/requests/{request_id}"
+    },
+    {
+      "title": "Sincronizzazione iniziale",
+      "text": "Solo chi ha il ruolo Admin può avviare manualmente l’esportazione, una volta per ogni combinazione di ambito dei dati, connessione e oggetto. Duavia copia fino a 500 record per transazione. Dopo un’interruzione, lo stesso lotto riprende dall’ultimo cursore confermato. CDC trasmette le modifiche successive.",
+      "code": "ixl_src_customer → ixl_export_items\nTRIGGER → ixl_outbox → CDC"
+    },
+    {
+      "title": "Isolamento e ordine",
+      "text": "Ogni connessione ha i propri alias e permessi. Le modifiche non tornano alla connessione di origine. Un evento può arrivare più volte. Il destinatario elimina i duplicati tramite event_id e raggruppa le operazioni correlate tramite correlation_id."
+    }
+  ]
+}

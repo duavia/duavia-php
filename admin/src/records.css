@@ -1,0 +1,23 @@
+.records{padding:0;overflow:hidden}
+.toolbar{padding:12px 17px;color:var(--muted);font-size:.92rem}
+.tablePane{max-height:calc(100dvh - 372px);min-height:48px;overflow:auto;scrollbar-width:thin}
+.tablePane:focus-visible{outline-offset:-3px}
+table{width:100%;border-spacing:0;border-collapse:separate;font-size:.925rem;text-align:left}
+th{position:sticky;top:0;background:#f4f7fc;z-index:1}
+td,th{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line);color:#293b5c}
+td{height:52px;padding:8px 14px}
+th button,th button:hover{justify-content:flex-start;background:none;padding:13px;border:0;color:var(--muted);font-size:.83rem}
+th.tailCell{font-size:.82rem;font-weight:550;z-index:2}
+tbody tr{cursor:pointer;background:white}
+tbody tr:hover{background:#f8faff}
+tbody tr[data-started=true]{background:var(--soft);box-shadow:inset 3px 0 var(--accent)}
+.tailCell{position:sticky;right:0;text-align:center;padding:3px 8px;box-shadow:-1px 0 var(--line)}
+td.tailCell{background:inherit}
+.records .quiet{text-align:center;padding:48px 0}
+.orderLine input[type=range]{width:118px}
+.detail{margin:0;display:grid;grid-template-columns: minmax(100px,32%) 1fr}
+dt,dd{margin:0;border-bottom:1px solid var(--line);padding:10px 0;overflow-wrap:anywhere;min-width:0;font-size:.92rem}
+dt{color:var(--muted);padding-right:10px}
+dd{font-variant-numeric:tabular-nums}
+.dialogBody .actions{position:sticky;bottom:0;background:white;z-index:1;padding:10px 0}
+@media(max-height:620px){.tablePane{max-height:55vh}}

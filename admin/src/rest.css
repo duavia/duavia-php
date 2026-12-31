@@ -1,0 +1,22 @@
+.restRule{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,1.3fr) 17px;text-align:left;gap:12px;padding:17px}
+.restRule small,.restEndpoint small{display:block;color:var(--muted);font-weight:450;margin-top:5px}
+.restRule>svg{color:var(--accent)}
+.restRule span,.restRule code,.restUrl,.restEndpoint code{overflow-wrap:anywhere}
+.restEndpoint,.restSample{border:1px solid var(--line);border-radius:11px;background:var(--paper);padding:16px}
+.restEndpoint code{color:#143cac}
+.restPath{display:grid;grid-template-columns:128px minmax(0,1fr) auto;align-items:end;gap:10px}
+.restPath button{min-height:43px}
+.restFields .row{flex-wrap:wrap}
+.restFields .palette{position:sticky;top:78px;align-self:start}
+.restFields .dropArea>[data-over=true] input,.restFields .dropArea>[data-over=true] button{outline:2px solid var(--accent);background:var(--soft)}
+.restFields .dropArea button{width:100%;text-align:left}
+.restFields[data-direction=outbound] .transfer{transform:rotate(180deg)}
+.restFields .dropArea input:placeholder-shown{border-style:dashed}
+@media(max-width:680px){
+  .restRule{grid-template-columns:24px 1fr 17px}
+  .restRule code{grid-column:2/-1;grid-row:2}
+  .restPath{grid-template-columns:1fr auto}
+  .restPath label:first-child{grid-column:1/-1}
+  .restFields .board{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}
+  .restFields .dropArea input{padding:9px 5px}
+}

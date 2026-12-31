@@ -1,0 +1,18 @@
+.transports{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.transports button{display:flex;flex-direction:column;min-height:110px;gap:12px;border-radius:12px;color:var(--muted)}
+.transports button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--soft);color:var(--accent)}
+.transports button svg{height:25px;width:25px}
+.awsSteps,.awsSummary{display:flex;align-items:center;gap:18px;flex-wrap:wrap;font-size:.88rem;color:var(--muted)}
+.awsSteps span{display:inline-flex;align-items:center;gap:6px}
+.awsSteps [aria-current]{color:var(--accent);font-weight:620}
+.awsSteps b{display:grid;place-items:center;width:22px;height:22px;background:#edf1f8;border-radius:100%}
+.awsSteps [aria-current] b{color:white;background:var(--accent)}
+.awsBox,.awsSummary{padding:18px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.awsBox svg,.awsSummary svg{color:var(--accent);width:19px}
+.awsSummary strong{font-size:1.04rem;color:var(--text);overflow-wrap:anywhere}
+.awsSummary span{margin-left:auto}
+@media(max-width:620px){
+  .transports{grid-template-columns:repeat(2,1fr)}
+  .transports button{min-height:90px}
+  .awsSteps{gap:7px}.awsSteps span:not([aria-current]){display:none}
+}

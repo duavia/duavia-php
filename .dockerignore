@@ -1,0 +1,13 @@
+**
+!admin/
+!admin/**
+!locales/
+!locales/admin/
+!locales/admin/**
+!runtime/
+!runtime/**
+!contracts/
+!contracts/**
+**/node_modules
+**/dist
+**/__pycache__

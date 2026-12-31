@@ -1,0 +1,55 @@
+{
+  "title": "Kompatibilität",
+  "slug": "kompatibilitaet",
+  "intro": "Duavia ist ein Information eXchange Layer (IXL) für monolithische Anwendungen. Ordnen Sie die Felder einmal zu und wählen Sie dann für jede Richtung das Format und den Übertragungsweg.",
+  "headings": [
+    "Integrationsmuster",
+    "Systeme und Formate",
+    "Branchenstandards"
+  ],
+  "groups": [
+    "Datenmodell",
+    "Änderungserfassung",
+    "Nachrichtenzustellung"
+  ],
+  "concepts": {
+    "canonical": "Definieren Sie auf Basis Ihrer bestehenden Tabellen ein öffentliches Objekt. Jede Verbindung sieht nur die für sie freigegebenen Felder.",
+    "message": "Ziehen Sie die Felder auf die entsprechenden externen Feldnamen. Dasselbe Objekt kann als XML eingehen und als MessagePack versendet werden.",
+    "cdc": "Ein Python-Dienst liest bestätigte Änderungen aus dem MySQL-Binärprotokoll. Die Anwendungstabellen durchsucht er dafür nicht.",
+    "outbox": "Ein Trigger speichert das Ereignis in derselben Transaktion wie die Änderung. Ein Rollback macht beides rückgängig.",
+    "events": "Ein Admin kann für jede Kombination aus Geltungsbereich, Verbindung und Objekt einmalig einen Erstexport starten. Danach werden Änderungen als Ereignisse übertragen.",
+    "pubsub": "Veröffentlichen Sie Nachrichten über Amazon SNS, stellen Sie sie über Amazon SQS zu oder senden Sie sie direkt per HTTPS. Für jedes Ziel gelten eigene Berechtigungen.",
+    "idempotent": "Die Inbox erkennt wiederholte Anfragen. Bei gleichem Schlüssel und identischen Nutzdaten gibt sie die ursprüngliche Anfrage zurück, ohne den Schreibvorgang zu wiederholen.",
+    "correlation": "Verfolgen Sie eine Änderung anhand der Korrelations-ID vom Eingang bis zur Zustellung. Bei einem erneuten Versuch bleibt die Zustellungs-ID erhalten.",
+    "dead": "Fehlgeschlagene Zustellungen bleiben sichtbar und lassen sich prüfen und erneut ausführen. Für AWS können Sie eigene Dead-Letter-Queues einrichten."
+  },
+  "systems": [
+    "Quelldatenbank",
+    "REST-API",
+    "Nachrichtenformate",
+    "Nachrichtendienste",
+    "HTTP-Clients",
+    "Bereitstellung"
+  ],
+  "details": [
+    "MySQL 8.4 mit InnoDB, zeilenbasierter Protokollierung (ROW) und vollständigen Zeilenabbildern (FULL). Die monolithische Anwendung kann in jeder Programmiersprache geschrieben sein. Duavia legt seine technischen Tabellen in derselben Datenbank an.",
+    "Ordnen Sie im Admin-Bereich die Felder für Ein- und Ausgabe zu. Empfangen Sie POST-Anfragen und senden Sie POST, PUT, PATCH oder DELETE über HTTPS mit Bearer-Authentifizierung. Die integrierten Webhooks verwenden signierte Nachrichten.",
+    "Wählen Sie für jede Richtung ein Format. Die Feldzuordnung unterstützt verschachtelte Objekte und skalare Felder. Bei XML kommt jedes untergeordnete Element nur einmal vor. Als Binärformat dient MessagePack.",
+    "Unterstützt werden Standard-Themen und Standard-Warteschlangen. SNS kann Nachrichten direkt veröffentlichen oder an SQS weiterleiten. Ein SQS-Worker kann sie an ein HTTPS-Ziel mit Feldzuordnung zustellen. Die AWS-Nachrichtenhüllen verwenden JSON.",
+    "Mit diesen Werkzeugen können Sie HTTP-APIs aufrufen. Konfigurieren Sie die Duavia-URL, die Authentifizierung, die HTTP-Header und die Datenfelder. Für jeden Ablauf gilt der jeweilige Schnittstellenvertrag.",
+    "Betreiben Sie Duavia direkt unter Linux oder mit Docker Compose. Das Admin-Dashboard zeigt die laufenden Aktivitäten per SSE über Nginx und PHP an."
+  ],
+  "sectors": [
+    "Versicherungen",
+    "Gesundheitswesen",
+    "Zahlungsverkehr",
+    "Logistik",
+    "Bildung",
+    "Rechnungsstellung"
+  ],
+  "sectorText": "Die Branche allein sagt wenig über die Kompatibilität aus. Vergleichen Sie die Endpunkte, die Authentifizierung, die Pflichtfelder und die Validierungsregeln des Partners. Für kompatible REST-Schnittstellen bietet Duavia eine visuelle Feldzuordnung. Die vollständige Unterstützung der folgenden Standards wurde bisher nicht überprüft.",
+  "industry": "Schnittstellenvertrag erforderlich",
+  "included": "Enthalten",
+  "conditional": "Je nach Konfiguration",
+  "docs": "Dokumentation"
+}

@@ -1,0 +1,76 @@
+import {useState,useRef} from "react"
+import {ArrowRight,ArrowLeft,Check,ShieldCheck,Database,FileKey,Users,FileCode2} from "lucide-react"
+import {Entry,Secret} from "./Entry"
+import {useLocale} from "./language"
+import {client,Row} from "./api"
+
+const steps=['bootstrap','domains','database','accounts','plan']
+const accounts=['install','runtime','dml','cdc']
+const fields=[
+  ['token'],
+  ['adminOrigin','apiOrigin','certificate','privateKey'],
+  ['host','port','database','serverId','mysqlCa'],
+  accounts.flatMap(a=>[a+'.user',a+'.password'])
+]
+const icons=[ShieldCheck,FileKey,Database,Users,FileCode2]
+
+export function Setup(){
+  const {lang,t,error}=useLocale()
+  const [step,go]=useState(0),[busy,wait]=useState(false),[issue,warn]=useState('')
+  const [ddl,plan]=useState<string[]>([]),[enrollment,complete]=useState('')
+  const values=useRef<Row>({port:'3306'})
+  const read=(key:string)=>values.current[key]||''
+  const Icon=icons[step]
+  async function next(){
+    warn('')
+    if(step<3) {go(step+1);return}
+    const data:Row={language:lang}
+    for(const key of fields.flat()){
+      const [group,param]=key.split('.')
+      if(param)(data[group]??={})[param]=read(key)
+      else data[key]=['serverId','port'].includes(key)?Number(read(key)):read(key)
+    }
+    wait(true)
+    try{
+      if(step===3){
+        await client()('setup/doctor',data)
+        plan((await client()('setup/plan',data)).ddl)
+        go(4)
+      }else{
+        const result=await client()('setup/apply',data)
+        values.current={adminOrigin:data.adminOrigin}
+        complete(result.enrollment)
+      }
+    }catch(e){warn(error(e))}
+    finally{wait(false)}
+  }
+  return <Entry steps={!enrollment&&<div className="progress" aria-label={t('setup')}>
+    {steps.map((s,i)=><i key={s} className={i<=step?'done':''} aria-current={i===step?'step':undefined}/>)}
+  </div>}>
+    {enrollment?<div className="form">
+      <div className="pair success"><Check/>{t('ready')}</div>
+      <Secret title="invite" value={enrollment}/>
+      <a className="primary" href={read('adminOrigin')+'/admin'}>Admin Center <ArrowRight/></a>
+    </div>:<form className="form" key={step} onSubmit={e=>{e.preventDefault();next()}}>
+      <span className="eyebrow"><Icon size={18}/>{t('setup')} · 0{step+1} / 05</span><h1>{t(steps[step])}</h1>
+      {step===4?<pre tabIndex={0}>{ddl.join(';\n\n')}</pre>:<div className={step===3?'grid2':'form'}>
+        {fields[step].map((key,i)=>{
+          const [name,kind]=key.split('.')
+          const secret=key==='token'||kind==='password'
+          const type=secret?'password':key.endsWith('Origin')?'url':['port','serverId'].includes(key)?'number':'text'
+          const props={required:name!=='mysqlCa',defaultValue:read(key),autoFocus:i===0,autoComplete:'off',spellCheck:false,
+            onChange:(e:{target:{value:string}})=>{values.current[key]=e.target.value}}
+          const label=['dml','cdc'].includes(name)?name.toUpperCase():name==='serverId'?'CDC Server ID':t(name)
+          return <label key={key}>{label}{kind?' · '+t(kind==='user'?'login':kind):''}
+            {['certificate','privateKey','mysqlCa'].includes(name)?<textarea {...props} placeholder="PEM" rows={3}/>:
+              <input {...props} type={type} min={1} max={key==='port'?65535:4294967295}
+                pattern={type==='url'?'https://[^/]+':undefined} placeholder={type==='url'?'https://':undefined}/>}
+          </label>
+        })}
+      </div>}
+      {issue&&<p role="alert">{issue}</p>}
+      <div className="actions">{step>0&&<button type="button" disabled={busy} onClick={()=>{go(step-1);warn('')}}><ArrowLeft/>{t('back')}</button>}
+        <button className="primary" disabled={busy}>{t(busy?'waiting':step===4?'apply':step===3?'inspect':'next')}<ArrowRight/></button></div>
+    </form>}
+  </Entry>
+}

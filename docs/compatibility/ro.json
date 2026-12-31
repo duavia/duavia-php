@@ -1,0 +1,55 @@
+{
+  "title": "Compatibilitate",
+  "slug": "compatibilitate",
+  "intro": "Duavia este un Information eXchange Layer (IXL) pentru aplicații monolitice. Mapezi câmpurile o singură dată și alegi formatul și destinația pentru fiecare sens.",
+  "headings": [
+    "Concepte de integrare",
+    "Sisteme și formate",
+    "Standarde de industrie"
+  ],
+  "groups": [
+    "Modelul de date",
+    "Captura modificărilor",
+    "Livrarea mesajelor"
+  ],
+  "concepts": {
+    "canonical": "Definești un singur obiect public peste tabelele existente. Fiecare conexiune vede doar câmpurile la care are acces.",
+    "message": "Tragi câmpurile peste denumirile folosite de partener. Același obiect poate intra ca XML și ieși ca MessagePack.",
+    "cdc": "Serviciul Python urmărește schimbările confirmate în jurnalul binar MySQL. Tabelele aplicației nu sunt interogate periodic.",
+    "outbox": "Un trigger salvează evenimentul în aceeași tranzacție cu modificarea. Un rollback le anulează pe amândouă.",
+    "events": "Adminul poate porni o singură dată exportul inițial pentru fiecare domeniu, conexiune și obiect. Apoi circulă doar evenimentele de modificare.",
+    "pubsub": "Poți publica prin Amazon SNS, livra prin Amazon SQS sau trimite direct prin HTTPS. Fiecare destinație are propriile permisiuni.",
+    "idempotent": "Inbox recunoaște reîncercările. Aceeași cheie cu același conținut întoarce cererea inițială fără să repete scrierea.",
+    "correlation": "Urmărești o schimbare de la primire până la livrare prin ID-ul de corelare. O reîncercare păstrează ID-ul livrării.",
+    "dead": "Livrările eșuate rămân vizibile pentru verificare și reluare. În AWS poți folosi cozi separate pentru mesajele nelivrate."
+  },
+  "systems": [
+    "Baza de date sursă",
+    "API REST",
+    "Formate de date",
+    "Mesagerie",
+    "Clienți HTTP",
+    "Instalare"
+  ],
+  "details": [
+    "MySQL 8.4 cu InnoDB, jurnal binar ROW și imagine completă a rândului (FULL). Aplicația poate fi scrisă în orice limbaj. Duavia păstrează tabelele tehnice în aceeași bază.",
+    "Configurezi intrarea și ieșirea din Admin. Primești POST și trimiți POST, PUT, PATCH sau DELETE prin HTTPS cu autentificare Bearer. Webhookurile native folosesc mesaje semnate.",
+    "Alegi câte un format pentru fiecare sens. Mapezi obiecte imbricate și valori simple. XML folosește elemente unice în fiecare nod. Formatul binar este MessagePack.",
+    "Folosești subiecte și cozi standard. SNS publică direct sau către SQS. Din SQS poți livra prin HTTPS cu maparea aleasă. Mesajele transportate prin AWS sunt JSON.",
+    "Aceste instrumente pot apela API-uri HTTP. Configurezi adresa Duavia, autentificarea, antetele și câmpurile conform contractului fiecărei integrări.",
+    "Rulezi nativ pe Linux sau cu Docker Compose. Panoul Admin primește activitatea prin SSE, cu Nginx și PHP."
+  ],
+  "sectors": [
+    "Asigurări",
+    "Sănătate",
+    "Plăți",
+    "Logistică",
+    "Educație",
+    "Facturare"
+  ],
+  "sectorText": "Compatibilitatea depinde de adresele API, autentificare, câmpurile obligatorii și regulile de validare ale partenerului. Duavia include mapare vizuală pentru contractele REST compatibile. Conformitatea integrală cu standardele de mai jos nu este verificată.",
+  "industry": "Depinde de contract",
+  "included": "Inclus",
+  "conditional": "Prin configurare",
+  "docs": "Documentație"
+}

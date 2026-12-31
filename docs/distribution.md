@@ -1,0 +1,34 @@
+# Duavia distribution
+
+Only an authorized maintainer can start the [distribution workflow](https://github.com/duavia/duavia/actions/workflows/image.yml) manually on `main`. Publishing requires prior approval. Repository pushes and pull requests do not publish artifacts.
+
+## Packaging
+
+The read-only job builds one OCI index for Linux on amd64 and arm64 from `deploy/Dockerfile`. The image carries the source revision. The same job builds Admin, embeds the SQL migrations, contracts and static files in a Python wheel, and puts that wheel and the digest-pinned Compose file inside the CLI zip application. This single installer works on both platforms with Python 3.11 or newer.
+
+The job scans source dependencies and each platform image using [Syft](https://oss.anchore.com/docs/guides/sbom/scan-targets/). The distribution includes three SPDX inventories, `licenses.csv`, `LICENSE` and `NOTICE`. Rows reported as `NOASSERTION` or lacking a declared license need a separate license review.
+
+The publishing job receives immutable build artifacts without checking out source code. It signs the CLI, Compose file and build record through [Sigstore](https://docs.sigstore.dev/quickstart/quickstart-cosign/) using the workflow's short-lived GitHub identity. It transfers the image index and installation package to GHCR using [ORAS](https://oras.land/docs/commands/oras_cp/). The workflow summary lists the revision and both registry digests.
+
+An organization owner must enable public visibility for both packages after the first approved publication. Do not treat the commands below as evidence that publication or anonymous access has been confirmed.
+
+## Retrieve and verify
+
+Use a clean directory, ORAS 1.2 or newer and Cosign 3 or newer on the Linux host. To install a specific approved build, replace `:main` on the distribution reference with `@` followed by the distribution digest from the workflow summary.
+
+```sh
+oras pull ghcr.io/duavia/distribution:main
+cosign verify-blob --bundle duavia.sigstore.json \
+  --certificate-identity https://github.com/duavia/duavia/.github/workflows/image.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia
+```
+
+Continue only if Cosign reports successful verification. Repeat the verification for `compose.yaml` and `build.json` using the respective `.sigstore.json` bundles before using those standalone files. The bundles include certificates and transparency evidence. Compare the signed build record with the GitHub run and the image digest referenced by the signed Compose file. The signed CLI already contains its own Compose file.
+
+```sh
+sudo install -m 0755 duavia /usr/local/bin/duavia
+sudo install -d -m 0700 /opt/duavia
+sudo duavia install
+```
+
+The installer must have access to the selected distribution's runtime dependencies during installation. Keep a verified copy of the signed package and the exact image digest for recovery.

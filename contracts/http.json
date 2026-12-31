@@ -1,0 +1,74 @@
+{
+  "securitySchemes": {
+    "bearer": {"type": "http", "scheme": "bearer"}
+  },
+  "schemas": {
+    "Identifier": {"type": "string", "minLength": 1, "maxLength": 96},
+    "ExternalId": {"type": "string", "minLength": 1, "maxLength": 160},
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "detail", "instance", "status"],
+      "properties": {
+        "type": {"type": "string", "format": "uri-reference"},
+        "title": {"type": "string"},
+        "detail": {"type": "string"},
+        "code": {"type": "string"},
+        "instance": {"type": "string", "format": "uri-reference"},
+        "status": {"type": "integer", "minimum": 400, "maximum": 599},
+        "request_id": {"$ref": "#/components/schemas/Identifier"}
+      }
+    },
+    "RequestResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_id", "status"],
+      "properties": {
+        "request_id": {"$ref": "#/components/schemas/Identifier"},
+        "status": {"type": "string", "enum": ["pending", "processing", "applied", "rejected", "conflict"]},
+        "external_id": {"$ref": "#/components/schemas/ExternalId"},
+        "correlation_id": {"$ref": "#/components/schemas/Identifier"},
+        "batch_id": {"$ref": "#/components/schemas/Identifier"},
+        "problem": {"type": "string"}
+      }
+    },
+    "Export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["batch_id", "status"],
+      "properties": {
+        "batch_id": {"$ref": "#/components/schemas/Identifier"},
+        "request_id": {"$ref": "#/components/schemas/Identifier"},
+        "object_key": {"type": "string"},
+        "status": {"type": "string"},
+        "captured": {"type": "integer", "minimum": 0},
+        "accepted": {"type": "integer", "minimum": 0},
+        "published": {"type": "integer", "minimum": 0},
+        "pending": {"type": "integer", "minimum": 0},
+        "failed": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "parameters": {
+    "limit": {"name": "limit", "in": "query", "schema": {"type":"integer","minimum":1,"maximum":200}},
+    "cursor": {"name": "cursor", "in": "query", "schema": {"type":"string","minLength":1}},
+    "external_id": {"name":"external_id","in":"path","required":true,"schema":{"$ref":"#/components/schemas/ExternalId"}},
+    "request_id": {"name":"request_id","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Identifier"}},
+    "batch_id": {"name":"batch_id","in":"path","required":true,"schema":{"$ref":"#/components/schemas/Identifier"}},
+    "Idempotency-Key": {
+      "name": "Idempotency-Key",
+      "description": "Use the same value only for retries of one command. For inbound events use event_id.",
+      "in": "header", "required": true, "schema": {"type":"string","minLength":1,"maxLength":192}
+    },
+    "Content-Digest": {"name":"Content-Digest","in":"header","required":true,"schema":{"type":"string"}},
+    "Signature": {"name":"Signature","in":"header","required":true,"schema":{"type":"string"}},
+    "Signature-Input": {
+      "name":"Signature-Input","in":"header","required":true,"schema":{"type":"string"},
+      "description":"RFC 9421. Cover @method, @target-uri, content-digest and idempotency-key in order. Supply keyid, alg, created, expires and a fresh nonce."
+    }
+  },
+  "headers": {
+    "Location": {"description": "Request status URL", "schema":{"type":"string","format":"uri-reference"}},
+    "Retry-After": {"description": "Delay in seconds", "schema":{"type":"integer","minimum":0}}
+  }
+}

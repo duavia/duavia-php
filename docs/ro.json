@@ -1,0 +1,191 @@
+{
+  "install": [
+    {
+      "title": "Pregătește serverul",
+      "text": "Ai nevoie de Linux, OpenSSL, Python 3.8 sau mai nou pentru CLI, 1 GiB liber și portul local 8080 disponibil. Instalarea nativă cere Python 3.11+, venv, ensurepip, Nginx, PHP 8.2 FPM, OpenSSL și PDO MySQL. Baza trebuie să folosească MySQL 8.4, InnoDB, binlog ROW și imaginile de rând FULL."
+    },
+    {
+      "title": "Verifică installerul",
+      "text": "Publicarea pachetului în GHCR așteaptă aprobarea. După publicare, folosește ORAS și Cosign într-un director gol. Verifică semnătura cu identitatea exactă a fluxului GitHub de mai jos. Oprește instalarea dacă verificarea eșuează.",
+      "code": "oras pull ghcr.io/duavia/distribution:main\ncosign verify-blob --bundle duavia.sigstore.json \\\n  --certificate-identity https://github.com/duavia/duavia/.github/workflows/image.yml@refs/heads/main \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia"
+    },
+    {
+      "title": "Alege modul de instalare",
+      "text": "CLI-ul semnat include configurația Compose și pachetul Python pentru instalare nativă. Pe amd64 sau arm64 selectează automat Docker Compose v2 dacă este disponibil. Poți alege explicit --native sau --docker. Păstrează cheia /opt/duavia/master separat de directorul state.",
+      "code": "sudo install -m 0755 duavia /usr/local/bin/duavia\nsudo duavia install"
+    },
+    {
+      "title": "Deschide configurarea locală",
+      "text": "Compară amprenta certificatului cu cea din terminal. Introdu tokenul de unică folosință în 15 minute. Dacă expiră înainte să termini, rulează din nou install. Alege limba, domeniul HTTPS final pentru administrare și certificatul.",
+      "code": "https://localhost:8080/setup"
+    },
+    {
+      "title": "Conectează baza MySQL",
+      "text": "Introdu baza, portul și certificatul autorității emitente. Folosește adresa privată a gazdei sau numele serviciului MySQL din rețeaua Docker comună. Separă conturile pentru migrare, serviciu, replicare și scriere. Rezervă un ID unic pentru replicare și rezolvă conflictele raportate.",
+      "code": "sudo duavia doctor\nsudo duavia plan"
+    },
+    {
+      "title": "Aprobă modificările bazei",
+      "text": "Oprește scrierile în sursă. Planul inițial adaugă tabelele ixl_ și triggerele pentru export în baza existentă. Verifică permisiunile și eventualele conflicte de nume. Stabilește poziția inițială în binlog înainte să permiți scrierile. Doar un administrator poate porni exportul inițial al datelor existente.",
+      "code": "sudo duavia apply\nsudo duavia status"
+    },
+    {
+      "title": "Înrolează primul administrator",
+      "text": "Expune /admin pe domeniul privat de administrare și limitează domeniul extern la /api/. Păstrează /setup exclusiv local. Introdu autorizarea de înrolare pe domeniul final, înregistrează o cheie de acces WebAuthn și păstrează cheia de recuperare offline.",
+      "code": "/admin"
+    },
+    {
+      "title": "Fă primul schimb",
+      "text": "În Obiecte, definește customer. Administratorul verifică și aplică planul. Autorizează conexiunea, alege separat câmpurile pentru citire, scriere și publicare, apoi consultă contractul și urmărește o modificare în panoul de control.",
+      "code": "GET /api/openapi.json"
+    }
+  ],
+  "example": [
+    {
+      "title": "Alege tabela principală",
+      "text": "Exemplul presupune că tabelele există deja. În Object Designer alege customers drept rădăcină, customer drept cheie publică și perechea tenant_id, id drept cheie stabilă. Conexiunea determină organizația.",
+      "code": "customers (tenant_id, id, name, city_id)\ncities    (tenant_id, id, name)"
+    },
+    {
+      "title": "Leagă orașul",
+      "text": "Definește separat obiectul city. Leagă opțional fiecare client de un singur oraș prin ambele coloane. Ai nevoie de unicitate pe cities(tenant_id, id) și index invers pe customers(tenant_id, city_id, id). Clientul fără oraș rămâne vizibil.",
+      "code": "customers.tenant_id = cities.tenant_id\ncustomers.city_id   = cities.id\nLEFT JOIN"
+    },
+    {
+      "title": "Publică patru câmpuri",
+      "text": "Folosește aliasuri opace pentru id și cityId pe fiecare conexiune. La creare, cere name. La actualizare permite cityId cu expectedOnChange. Lasă cityName doar pentru citire și ștergerea dezactivată. Confirmă că aplicația permite scrierea directă înainte de aprobarea DDL.",
+      "code": "id       ← customers.id\nname     ← customers.name\ncityId   ← customers.city_id\ncityName ← cities.name"
+    },
+    {
+      "title": "Mută un client în alt oraș",
+      "text": "Folosește aliasul public al orașului din această conexiune. Aliasul anterior protejează împotriva actualizărilor concurente. Trimite cererea autentificată cu o cheie nouă de idempotență și urmărește adresa primită pentru stare.",
+      "code": "PATCH /api/objects/customer/cus_K82pM\nContent-Type: application/json\nIdempotency-Key: change-city-001\n\n{\n  \"expected\": { \"cityId\": \"cty_C61nV\" },\n  \"data\": { \"cityId\": \"cty_R43aQ\" }\n}"
+    },
+    {
+      "title": "Protejează localitatea comună",
+      "text": "Cererea de mai jos ar redenumi orașul pentru toți clienții. Duavia o respinge fiindcă acest câmp nu are mapare de scriere. Trimite o cerere nouă cu cityId pentru a modifica doar legătura clientului.",
+      "code": "PATCH /api/objects/customer/cus_K82pM\nContent-Type: application/json\nIdempotency-Key: change-city-002\n\n{ \"data\": { \"cityName\": \"Brașov\" } }"
+    }
+  ],
+  "api": [
+    {
+      "title": "Descoperă operațiile permise",
+      "text": "Folosește HTTPS și credențiala Bearer a conexiunii. Exemplele omit credențialele. Consultă documentul OpenAPI 3.1.1 generat. Citește maximum 200 de elemente pe pagină și trimite next_cursor cu aceeași conexiune, aceleași filtre și aceeași ordine.",
+      "code": "GET /api/openapi.json\nGET /api/objects/customer?limit=20\nGET /api/objects/customer/cus_K82pM"
+    },
+    {
+      "title": "Filtrează și sortează",
+      "text": "Codifică separat valorile filters și sort ca parametri JSON în URL. Alege doar câmpurile aprobate. Grupează condițiile prin operatorii and și or. Exemplul arată cele două valori înainte de codificare.",
+      "code": "{\n  \"filters\": { \"field\": \"name\", \"op\": \"eq\", \"value\": \"Atelier\" },\n  \"sort\": [{ \"field\": \"name\", \"desc\": false }]\n}"
+    },
+    {
+      "title": "Creează sau actualizează",
+      "text": "Folosește o nouă valoare Idempotency-Key la fiecare comandă. La reîncercare păstrează cheia și corpul. Schimbarea conținutului sub aceeași cheie produce 409. PATCH păstrează câmpurile omise. Un null explicit golește câmpul dacă definiția permite.",
+      "code": "POST /api/objects/customer\nContent-Type: application/json\nIdempotency-Key: create-customer-001\n\n{ \"data\": { \"name\": \"Atelier\" } }"
+    },
+    {
+      "title": "Recunoaște confirmarea de primire",
+      "text": "Codul 202 confirmă salvarea în Inbox. Așteaptă intervalul Retry-After înainte să deschizi adresa Location. Poți primi rezultatul final și prin callback.",
+      "code": "HTTP/1.1 202 Accepted\nLocation: /api/requests/req_F26bK\nRetry-After: 3\n\n{ \"request_id\": \"req_F26bK\", \"status\": \"pending\" }"
+    },
+    {
+      "title": "Citește rezultatul",
+      "text": "Starea applied apare după commit. Pentru conflict recitește obiectul și trimite o nouă comandă. Pentru rejected corectează permisiunea sau câmpul indicat. Codul HTTP 200 pe această rută confirmă consultarea stării.",
+      "code": "GET /api/requests/req_F26bK\n\n{\n  \"request_id\": \"req_F26bK\",\n  \"status\": \"applied\",\n  \"external_id\": \"cus_K82pM\"\n}"
+    },
+    {
+      "title": "Consultă exportul inițial",
+      "text": "O integrare externă poate doar să consulte prin GET propriile exporturi autorizate. Identifică batch_id în listă, apoi verifică starea capturii, livrările și înregistrările. Integrările nu pot porni sau programa exporturi.",
+      "code": "GET /api/exports\nGET /api/exports/{batch_id}\nGET /api/exports/{batch_id}/items"
+    },
+    {
+      "title": "Verifică webhookurile",
+      "text": "Conform RFC 9421, semnează metoda, adresa destinației, amprenta corpului și event_id folosit drept Idempotency-Key. Include ID-ul semnatarului, momentul creării, expirarea și un nonce nou la fiecare încercare. La reluare păstrează delivery_id.",
+      "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
+    },
+    {
+      "title": "Mapează un API REST extern",
+      "text": "Cu rolul Admin, deschide REST API în conexiune. Alege obiectul, sensul, operația și formatul. Lipește un document JSON sau XML pentru a extrage local numele, apoi trage profile.displayName peste name. Setează separat rădăcina XML. Pentru MessagePack introdu manual căile. Duavia face conversia intern."
+    },
+    {
+      "title": "Primește un document mapat",
+      "text": "Trimite un POST pentru create, update sau delete cu tokenul Bearer al conexiunii și Idempotency-Key. Mapează id la actualizare și ștergere. Pune valorile anterioare cerute în IXL-Expected ca JSON codificat Base64url, cu numele câmpurilor Duavia. Se aplică permisiunile de scriere. HTTP 202 confirmă primirea.",
+      "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
+    },
+    {
+      "title": "Trimite către destinatar",
+      "text": "Configurează tokenul Bearer al destinatarului și adresa HTTPS de bază fără parametri. Mapează fiecare operație, inclusiv export dacă este necesar. Câmpurile cer drepturi de citire și publicare. Folosește POST, PUT sau PATCH. Pentru ștergere alege POST ori DELETE cu {id} și fără corp. SNS și SQS păstrează JSON. După SQS, Duavia mapează cererea HTTPS finală.",
+      "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
+    },
+    {
+      "title": "Limitele documentului",
+      "text": "Trimite un singur obiect necomprimat de cel mult 1 MiB. Folosește căi unice de maximum 16 niveluri și 512 caractere, fără liste. În XML, elementele de același nivel trebuie să aibă nume distincte în cadrul fiecărui părinte. Formatul binar acceptat este MessagePack cu chei text. Fișierele binare arbitrare nu sunt acceptate.",
+      "code": "application/json\napplication/xml\napplication/msgpack"
+    }
+  ],
+  "operator": [
+    {
+      "title": "Urmărește o schimbare",
+      "text": "Selectează domeniul de date. Urmărește correlation_id din Inbox în Outbox și în livrări. Consultă evenimentul, destinația, încercările și următoarea reluare. Panoul primește actualizări prin SSE. HTTP 2xx confirmă acceptarea la destinație.",
+      "code": "sudo duavia status"
+    },
+    {
+      "title": "Pune procesarea pe pauză",
+      "text": "Pauza se păstrează după repornire. Triggerele continuă să înregistreze modificările. Urmărește spațiul pe disc și retenția binlogului. La 80% verifică sursa creșterii. La 90% oprește exporturile noi și coordonează extinderea spațiului sau oprirea scrierilor.",
+      "code": "sudo duavia pause"
+    },
+    {
+      "title": "Reia o livrare",
+      "text": "Corectează mai întâi credențiala, adresa sau permisiunea. Retrimite corpul original cu aceiași identificatori. O livrare eșuată blochează următoarele modificări ale aceleiași înregistrări pentru destinatar. Motivează abandonul. Verifică separat cozile de erori SNS și SQS."
+    },
+    {
+      "title": "Recuperează o migrare întreruptă",
+      "text": "Oprește scrierile afectate. Compară jurnalul cu definițiile instalate. La redenumirea unei coloane, refă maparea păstrând aliasul public. Verifică planul nou și reia pașii rămași sau restaurează definițiile anterioare înainte de reluare.",
+      "code": "sudo duavia plan\nsudo duavia apply"
+    },
+    {
+      "title": "Restaurează o copie coerentă",
+      "text": "Oprește scrierile și salvează în același interval datele monolitului și copia Duavia. Păstrează cheia principală separat. Folosește restore doar la recuperare, înlocuind calea exemplificată. Menține pauza până verifici mapările, cozile, poziția CDC și istoricul schemei.",
+      "code": "sudo duavia backup\nsudo duavia restore /path/to/backup"
+    },
+    {
+      "title": "Recuperează segmentul binlog",
+      "text": "Restaurează segmentul necesar și verifică identitatea sursei. Reconciliază capturile neplanificate și efectele acceptate extern. Proiecția curentă a sursei nu reconstituie ștergerile anterioare. Confirmă reconcilierea în Admin înainte să reiei procesarea.",
+      "code": "sudo duavia resume"
+    },
+    {
+      "title": "Rotește credențialele",
+      "text": "Emite o credențială nouă pentru aceeași conexiune, configurează partenerul și revocă vechea credențială. Păstrează cheia de criptare anterioară până migrezi copiile dependente. Perioada de deduplicare trebuie să acopere cea mai lungă perioadă de retransmitere."
+    },
+    {
+      "title": "Actualizează sau dezinstalează",
+      "text": "Comenzile sunt independente. Înainte de actualizare, verifică noua distribuție și salvează o copie. Înainte de dezinstalare, oprește scrierile și verifică triggerele gestionate. Păstrează mesajele, configurația, tabelele și cheia separată.",
+      "code": "sudo duavia upgrade\nsudo duavia uninstall"
+    }
+  ],
+  "how": [
+    {
+      "title": "O instalare pentru fiecare monolit",
+      "text": "Duavia este un strat open source pentru schimbul de informații între aplicații monolitice și sisteme externe. Alegi relațiile, câmpurile și regulile de scriere. Duavia generează proiecții SQL, triggere și un API pentru baza existentă. Datele instalării rămân în afara site-ului."
+    },
+    {
+      "title": "Trimiterea datelor",
+      "text": "Triggerele salvează fiecare schimbare în tranzacția sursă. După commit, CDC citește jurnalul binar MySQL. Linia punctată transportă numai identificatorul evenimentului. Linia continuă arată cum publicatorul citește proiecția salvată și o trimite destinatarilor autorizați.",
+      "code": "customers → TRIGGER → ixl_outbox\nCOMMIT → MySQL ROW → CDC\nCDC ··· event_id ···▶ Publicator\nixl_outbox → ixl_evt_customer → Publicator\nPublicator → HTTPS\nPublicator → SNS\nPublicator → SQS → HTTPS\nPublicator → SNS → SQS → HTTPS"
+    },
+    {
+      "title": "Primirea datelor",
+      "text": "Duavia verifică accesul înainte de confirmarea salvării în Inbox. A doua tranzacție rezolvă referințele externe, scrie coloanele permise și înregistrează rezultatul împreună cu capturile. La rollback, sursa rămâne intactă.",
+      "code": "HTTPS → /api/ → ixl_inbox → COMMIT → 202\nixl_inbox → DML → ixl_outbox → applied\nCOMMIT → GET /api/requests/{request_id}"
+    },
+    {
+      "title": "Sincronizare inițială",
+      "text": "Doar un utilizator cu rolul Admin poate porni manual exportul, o singură dată pentru fiecare combinație de domeniu de date, conexiune și obiect. Duavia copiază cel mult 500 de înregistrări pe tranzacție. După o întrerupere, același lot se reia de la ultimul cursor confirmat. CDC transmite modificările ulterioare.",
+      "code": "ixl_src_customer → ixl_export_items\nTRIGGER → ixl_outbox → CDC"
+    },
+    {
+      "title": "Izolarea și ordinea",
+      "text": "Fiecare conexiune are propriile aliasuri și permisiuni. Schimbările nu se întorc către conexiunea de origine. Același mesaj poate ajunge de mai multe ori. Destinatarul elimină duplicatele după event_id și grupează operațiile folosind correlation_id."
+    }
+  ]
+}
