@@ -56,10 +56,13 @@
     "roster": "REST/JSON pour les classes, les notes et les ressources pédagogiques.",
     "peppol": "Factures et avoirs UBL 2.1 avec les règles CEN et Peppol.",
     "health": "Sept types de ressources pour l’assurance santé, dont les garanties, les droits et les demandes de remboursement.",
-    "ixl": "Duavia inclut ses propres événements IXL. Le schéma externe manque.",
-    "ngds": "Importez le schéma JSON de votre paquet ACORD NGDS."
+    "ixl": "Duavia applique le modèle Insurance eXchange Layer en envoyant et en recevant des événements selon son propre schéma JSON.",
+    "insurance": "Profils officiels Duavia",
+    "insuranceText": "18 profils JSON pour les polices, les sinistres, les parties et la souscription.",
+    "ngds": "ACORD NGDS · Import de JSON Schema",
+    "ngdsText": "Importez dans Admin le schéma officiel ACORD au format JSON Schema avec uniquement des références internes."
   },
-  "native": "Format inclus",
+  "native": "Disponible dans Admin",
   "compatible": "Compatible",
   "yes": "Oui",
   "no": "Non",

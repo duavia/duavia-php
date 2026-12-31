@@ -34,7 +34,9 @@ Select the message format independently for each direction. A field profile conv
 | [OneRoster 1.2](https://www.imsglobal.org/spec/oneroster/v1p2) | JSON payloads in the Rostering, Gradebook and Resource REST bindings. | Org, Course, User |
 | [Peppol BIS Billing 3](https://docs.peppol.eu/poacc/billing/3.0/) | UBL 2.1 Invoice and CreditNote XML, CEN and Peppol Schematron rules. Fatal violations block delivery. | One invoice line with standard VAT, EUR or RON |
 
-For [ACORD NGDS](https://www.acord.org/standards-architecture/acord-data-standards/next-generation-digital-standards), import the applicable self-contained JSON Schema from your licensed package, up to 512 KiB. Duavia stores it with the mapping. It validates complete JSON messages locally, without fetching external references. Map arrays as JSON text. The package is not distributed with Duavia.
+Admin includes 18 official Duavia JSON profiles for policies, claims, parties and underwriting submissions. Each profile validates messages locally against its bundled schema.
+
+For a licensed [ACORD NGDS](https://www.acord.org/standards-architecture/acord-data-standards/next-generation-digital-standards) mapping, upload the applicable self-contained JSON Schema from your package, up to 512 KiB. Duavia stores it with the mapping. It validates complete JSON messages locally, without fetching external references. Map arrays as JSON text. The package is not distributed with Duavia.
 
 The IXL option uses the Duavia JSON event with the object's public names, a fixed `id`, event identifiers and `expected` inside the envelope. It uses the bearer-authenticated mapped endpoint. External Insurance eXchange Layer specifications are not bundled.
 

@@ -10,10 +10,12 @@ from referencing import Registry
 from referencing.exceptions import Unresolvable
 
 from .db import Fault
+from .profile_insurance import INSURANCE
 from .shape import require
 
 BASE = dict(label="ACORD NGDS · JSON Schema", media="application/json", fields=(), required=())
 ERROR = "invalid-ngds-schema"
+FORMATS = frozenset(("ngds", *INSURANCE))
 
 
 def read(text):
@@ -81,12 +83,31 @@ def compile_schema(text):
         raise Fault(422, ERROR) from exc
 
 
-def describe(text):
-    require(isinstance(text, str) and len(text.encode("utf-8")) <= 524288, ERROR)
-    validator, kinds, required = compile_schema(text)
+def descriptor(compiled):
+    validator, kinds, required = compiled
     title = validator.schema.get("title")
     label = "ACORD NGDS · " + title[:96] if title else BASE["label"]
     return dict(BASE, label=label, fields=tuple(kinds), required=required)
+
+
+def describe(text):
+    require(isinstance(text, str) and len(text.encode("utf-8")) <= 524288, ERROR)
+    return descriptor(compile_schema(text))
+
+
+@lru_cache(maxsize=len(INSURANCE))
+def bundled(fmt):
+    name, schema = INSURANCE[fmt]
+    compiled = compile_schema(simplejson.dumps(schema))
+    info = descriptor(compiled)
+    info["label"] = f"Duavia · {name} · JSON"
+    return info, compiled
+
+
+def compiled_mapping(mapping):
+    if mapping["format"] == "ngds":
+        return compile_schema(mapping["schema"])
+    return bundled(mapping["format"])[1]
 
 
 def validate(validator, value):
@@ -97,7 +118,7 @@ def validate(validator, value):
 
 
 def encode(mapping, data):
-    validator, kinds, _ = compile_schema(mapping["schema"])
+    validator, kinds, _ = compiled_mapping(mapping)
     for path in mapping["fields"].values():
         parts = path.split(".")
         node = data
@@ -111,7 +132,7 @@ def encode(mapping, data):
 
 
 def decode(mapping, raw):
-    validator, _, _ = compile_schema(mapping["schema"])
+    validator, _, _ = compiled_mapping(mapping)
     data = read(raw.decode("utf-8"))
     require(isinstance(data, dict), "invalid-ngds-document")
     validate(validator, data)

@@ -18,6 +18,12 @@ export function RestFormat({m,profiles,keys,change}:Props){
   const active=useRef(false)
   useEffect(()=>{active.current=true;return ()=>{active.current=false}},[])
   const profile=m.format==='ngds'?m.profile:profiles[m.format]
+  const groups=[
+    {label:t('wholeDocument'),items:Object.entries(profiles).filter(([,p])=>p.document)},
+    {label:t('industryProfiles'),items:Object.entries(profiles).filter(([id,p])=>!p.document&&!id.startsWith('ins'))},
+    {label:'Duavia · Insurance',items:Object.entries(profiles).filter(([id])=>id.startsWith('ins'))
+      .sort(([,a],[,b])=>a.label.localeCompare(b.label))}
+  ]
   function compatible(p:Profile){
     const paths=new Set(p.fields)
     return Object.fromEntries(Object.entries(m.fields).filter(([k,v])=>keys.includes(k)&&paths.has(v)))
@@ -48,9 +54,8 @@ export function RestFormat({m,profiles,keys,change}:Props){
     <label>{t('format')}
       <select required value={m.format} onChange={e=>selectFormat(e.target.value)}>
         {Object.entries(formats).map(([id,name])=><option key={id} value={id}>{t('genericFormat')} · {name}</option>)}
-        {[true,false].map(whole=><optgroup key={String(whole)} label={t(whole?'wholeDocument':'industryProfiles')}>
-          {Object.entries(profiles).filter(([,p])=>!!p.document===whole)
-            .map(([id,p])=><option key={id} value={id}>{p.label}</option>)}
+        {groups.map(({label,items})=><optgroup key={label} label={label}>
+          {items.map(([id,p])=><option key={id} value={id}>{p.label}</option>)}
         </optgroup>)}
       </select>
       {profile&&<small className="muted">{profile.media}</small>}

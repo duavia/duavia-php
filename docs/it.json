@@ -109,7 +109,7 @@
     },
     {
       "title": "Scegli un profilo nativo",
-      "text": "Seleziona un profilo per IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 o Peppol BIS Billing 3. Per ACORD NGDS, l’amministratore carica un file JSON Schema locale con soli riferimenti interni. Se il formato prevede il documento completo, associa document a un campo di testo UTF-8 per conservare tutto il contenuto, inclusi gli elenchi."
+      "text": "Seleziona un profilo per IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 o Peppol BIS Billing 3. Admin include 18 profili JSON ufficiali di Duavia per le assicurazioni. Per ACORD NGDS, importa separatamente lo schema fornito con la licenza in formato JSON Schema con soli riferimenti interni. Se il formato prevede il documento completo, associa document a un campo di testo UTF-8 per conservare tutto il contenuto, inclusi gli elenchi."
     },
     {
       "title": "Ricevi un documento esterno",

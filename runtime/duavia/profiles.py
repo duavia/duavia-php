@@ -6,15 +6,22 @@ from . import standard_documents as documents
 PROFILES = {
     "ixl": dict(label="Duavia IXL · JSON", media="application/json", fields=(), required=("id",)),
     "ngds": profile_ngds.BASE,
+    **dict.fromkeys(profile_ngds.INSURANCE, profile_ngds.BASE),
     **documents.catalog(),
     **profile_fhir.PROFILES, **profile_iso.PROFILES, **profile_epcis.PROFILES,
     **profile_roster.PROFILES, **profile_peppol.PROFILES,
 }
 
 
+def descriptor(fmt):
+    if fmt in profile_ngds.INSURANCE:
+        return profile_ngds.bundled(fmt)[0]
+    return PROFILES[fmt]
+
+
 def catalog():
     return {key: {k: entry[k] for k in ("label", "media", "fields", "required", "document") if k in entry}
-            for key, entry in PROFILES.items()}
+            for key, entry in ((fmt, descriptor(fmt)) for fmt in PROFILES)}
 
 
 def validate_mapping(mapping):
@@ -23,7 +30,7 @@ def validate_mapping(mapping):
     if fmt == "ixl":
         require(fields.get("id") == "id" and all("." not in path for path in fields.values()), "invalid-fields")
         return
-    profile = profile_ngds.describe(mapping.get("schema")) if fmt == "ngds" else PROFILES[fmt]
+    profile = profile_ngds.describe(mapping.get("schema")) if fmt == "ngds" else descriptor(fmt)
     paths = set(fields.values())
     require(paths <= set(profile["fields"]), "invalid-fields")
     if mapping["direction"] == "outbound":
@@ -38,7 +45,7 @@ def check_values(entry, values):
 
 def read(mapping, raw):
     fmt = mapping["format"]
-    if fmt == "ngds":
+    if fmt in profile_ngds.FORMATS:
         values = profile_ngds.decode(mapping, raw)
     elif fmt in documents.STANDARDS:
         values = documents.read(mapping, raw)
@@ -53,7 +60,7 @@ def read(mapping, raw):
 def write(mapping, data):
     try:
         fmt = mapping["format"]
-        if fmt == "ngds":
+        if fmt in profile_ngds.FORMATS:
             return profile_ngds.encode(mapping, data)
         if fmt in documents.STANDARDS:
             return documents.write(fmt, data)

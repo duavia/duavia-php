@@ -56,10 +56,13 @@
     "roster": "REST/JSON pentru clase, note și resurse educaționale.",
     "peppol": "Facturi și note de credit UBL 2.1, cu reguli CEN și Peppol.",
     "health": "Șapte tipuri de resurse pentru asigurări de sănătate, inclusiv planuri, eligibilitate și cereri de decontare.",
-    "ixl": "Duavia include propriile evenimente IXL. Lipsește schema sistemului extern.",
-    "ngds": "Poți importa schema JSON din pachetul ACORD NGDS."
+    "ixl": "Duavia aplică modelul Insurance eXchange Layer prin evenimente trimise și primite în propria schemă JSON.",
+    "insurance": "Profiluri oficiale Duavia",
+    "insuranceText": "18 profiluri JSON pentru polițe, daune, părți și subscriere.",
+    "ngds": "ACORD NGDS · Import JSON Schema",
+    "ngdsText": "Încarci în Admin schema oficială ACORD în format JSON Schema, cu referințe interne."
   },
-  "native": "Format inclus",
+  "native": "Disponibil în Admin",
   "compatible": "Compatibil",
   "yes": "Da",
   "no": "Nu",

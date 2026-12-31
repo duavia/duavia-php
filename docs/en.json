@@ -109,7 +109,7 @@
     },
     {
       "title": "Choose a native profile",
-      "text": "Select a profile for IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 or Peppol BIS Billing 3. For ACORD NGDS, the administrator supplies a local JSON Schema file with internal references only. Where a full document is available, map document to a UTF-8 text field to preserve the entire payload, including lists."
+      "text": "Select a profile for IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 or Peppol BIS Billing 3. Admin includes 18 official Duavia JSON profiles for insurance. For ACORD NGDS, separately import a JSON Schema file from your licensed package with internal references only. Where a full document is available, map document to a UTF-8 text field to preserve the entire payload, including lists."
     },
     {
       "title": "Receive a mapped document",

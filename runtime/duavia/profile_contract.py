@@ -1,5 +1,6 @@
 from .contract_shapes import array, obj
-from .profiles import PROFILES
+from . import profile_ngds
+from .profiles import descriptor
 
 
 def json_model(profile, required):
@@ -45,13 +46,29 @@ def xml_model(model):
     return build(model.schema)
 
 
+def insurance_model(schema, paths):
+    properties = dict(schema["properties"])
+    required = set(schema.get("required", ()))
+    children = {}
+    for path in paths:
+        name, _, rest = path.partition(".")
+        required.add(name)
+        if rest:
+            children.setdefault(name, set()).add(rest)
+    for name, nested in children.items():
+        properties[name] = insurance_model(properties[name], nested)
+    return dict(schema, properties=properties, required=sorted(required))
+
+
 def describe_profile(mapping, fields, required):
     fmt = mapping["format"]
-    profile = PROFILES[fmt]
+    profile = descriptor(fmt)
     required_paths = set(profile["required"])
     if mapping["direction"] == "inbound":
         required_paths.update(fields[k] for k in required)
-    if "model" in profile:
+    if fmt in profile_ngds.INSURANCE:
+        result = insurance_model(profile_ngds.INSURANCE[fmt][1], required_paths)
+    elif "model" in profile:
         if isinstance(profile["model"], dict):
             result = json_model(profile, required_paths)
         else:
