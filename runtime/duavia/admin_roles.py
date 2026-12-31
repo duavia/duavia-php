@@ -7,7 +7,7 @@ from .shape import require
 
 DEFAULTS = dict(max_attempts=8, connect_seconds=5, timeout_seconds=30, lease_seconds=90, retry_seconds=5,
                 retry_cap_seconds=900, parallel_deliveries=8, replay_days=30, dedup_days=90, audit_days=365,
-                backlog_high=10000, backlog_low=5000)
+                backlog_high=10000, backlog_low=5000, api_requests_per_ip=0)
 
 
 def affected(cur):
@@ -106,7 +106,8 @@ def settings(cur):
 
 def save_settings(cur, actor, body):
     actor.require("Admin", True)
-    require(all(type(body.get(k)) is int and 1 <= body[k] <= 2147483647 for k in DEFAULTS), "invalid")
+    require(all(type(body.get(k)) is int and (0 if k == "api_requests_per_ip" else 1) <= body[k] <= 2147483647
+                for k in DEFAULTS), "invalid")
     require(body["backlog_high"] > body["backlog_low"] and body["dedup_days"] >= max(90, body["replay_days"])
             and body["lease_seconds"] >= 60 + body["timeout_seconds"] and body["timeout_seconds"] <= 60
             and body["parallel_deliveries"] <= 32 and body["retry_seconds"] <= body["retry_cap_seconds"], "invalid")

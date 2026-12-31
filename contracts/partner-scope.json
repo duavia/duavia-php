@@ -1,0 +1,18 @@
+{
+  "across": [
+    "all partners",
+    "toți partenerii", "toti partenerii", "tuturor partenerilor",
+    "alle Partner", "allen Partnern", "aller Partner",
+    "tous les partenaires",
+    "tutti i partner",
+    "todos los socios"
+  ],
+  "restricted": [
+    "not", "no", "never", "exclude", "except", "only", "own", "solely",
+    "nu", "fără", "fara", "excepția", "exceptia", "doar", "numai", "proprii", "propriile", "lui", "sale",
+    "nicht", "kein", "keine", "außer", "ausser", "nur", "eigenen",
+    "ne", "pas", "jamais", "sauf", "seulement", "uniquement", "propres",
+    "non", "tranne", "solo", "soltanto", "proprie", "propri",
+    "excepto", "únicamente", "sólo", "propias", "propios"
+  ]
+}

@@ -62,14 +62,16 @@ export function Relations({d,set,tables,references}:ObjectForm){
   </>
 }
 
-export function Fields({d,set,tables}:ObjectForm){
+export function Fields({d,set:save,tables}:ObjectForm){
   const {t}=useLocale()
-  const rows:Row[]=d.fields
+  const internal:Row[]=d.fields.filter((f:Row)=>f.internal)
+  const rows:Row[]=d.fields.filter((f:Row)=>!f.internal)
+  const set=(changes:Row)=>save({...changes,fields:[...changes.fields,...internal]})
   const aliases=useRef(rows.map(f=>f.key))
   const sources=tables.filter(tb=>tb.name===d.root||d.relations.some((r:Row)=>r.table===tb.name)).flatMap(tb=>
     tb.columns.map((c:Row)=>({...c,source:tb.name+'.'+c.name,table:tb.name})))
   const col=sources.filter(c=>{
-    if(c.table===d.root&&d.identity.localKey.includes(c.name))return false
+    if(c.table===d.root&&d.identity.localKey.includes(c.name)||internal.some(f=>f.source===c.source))return false
     return !d.relations.some((r:Row)=>r.on.some(([left,right]:string[])=>
       c.source===right||c.source===left&&(r.owned||!r.object)))
   }).map(c=>c.source)
@@ -155,17 +157,18 @@ export function Operations({d,set}:ObjectForm){
   return <>
     {['read','export','create','update','delete'].map(op=>{
       const rules=ops[op]
+      const fields:Row[]=d.fields.filter((f:Row)=>!f.internal&&(!['create','update'].includes(op)||f.target))
       const groups=['read','export'].includes(op)?['fields','filters','sort']:op==='create'?['fields','required']:
         op==='update'?['fields','expectedOnChange']:['expected']
       return <div className="schema" key={op}>
         <CheckBox name={t(op)} value={!!rules} onChange={v=>change(op,v?{fields:[]}:undefined)}/>
-        {rules&&op!=='delete'&&<Board choices={d.fields.filter((f:Row)=>!['create','update'].includes(op)||f.target).map((f:Row)=>f.key)}
+        {rules&&op!=='delete'&&<Board choices={fields.map(f=>f.key)}
           zones={['@fields']} label={name=>name==='@fields'?t(op):name} from={t('fields')} to={t(op)}
           selected={rules.fields} send={key=>change(op,{...rules,fields:[...rules.fields,key]})}
           remove={key=>change(op,Object.fromEntries(groups.map(k=>[k,(rules[k]||[]).filter((v:string)=>v!==key)])))}/>}
         {rules&&<details><summary>{t(op==='delete'?'expected':'settings')}</summary>
           <div className="grid2">{groups.filter(g=>g!=='fields').map(group=><div key={group}><h3>{t(group)}</h3>
-          {d.fields.filter((f:Row)=>!['create','update'].includes(op)||f.target).map((f:Row)=>{
+          {fields.map(f=>{
             const values=rules[group]||[]
             return <CheckBox key={f.key} name={f.key} value={values.includes(f.key)}
               disabled={group!=='fields'&&group!=='expected'&&!rules.fields.includes(f.key)}

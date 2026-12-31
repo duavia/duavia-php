@@ -1,4 +1,5 @@
 import json
+from .access import evaluate
 from .db import Fault
 from .identities import parse_field
 from .mysql_reads import Reads
@@ -10,6 +11,7 @@ class SourceReads(Reads):
     def __init__(self, source, shape, keys):
         self.shape, self.keys, self.source = shape, keys, source
         self.projection = Projection(source, shape)
+        self.owner_rule = None
         self.bindings, self.order = [], []
         self.base = self.projection.select + " WHERE "
         if self.projection.tenant:
@@ -36,6 +38,9 @@ class SourceReads(Reads):
     def condition(self, expr, depth=0):
         if isinstance(expr, dict) and isinstance(expr.get("field"), str):
             field = self.shape.fields.get(expr["field"], {})
+            if field.get("internal") is True:
+                require(expr.get("op") == "eq" and self.owner_rule is None, "partner-owner")
+                self.owner_rule = expr
             if "mapping" in field and expr.get("op") != "isNull":
                 require(set(expr) == {"field", "op", "value"} and expr["op"] in ("eq", "in"), "invalid-comparison")
                 values = expr["value"] if expr["op"] == "in" else [expr["value"]]
@@ -47,7 +52,7 @@ class SourceReads(Reads):
 
     def decode(self, row):
         scope, data = self.projection.decode(row)
-        if scope != self.keys.scope:
+        if scope != self.keys.scope or self.owner_rule is not None and not evaluate(self.owner_rule, data):
             raise Fault(404, "not-found")
         return data
 

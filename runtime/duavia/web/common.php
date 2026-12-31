@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__.'/vendor/autoload.php';
 
-function fail(int $status, string $code = 'unavailable')
+function fail(int $status, string $code = 'unavailable', int $retryAfter = 3)
 {
     $titles = [400=>'Bad Request',401=>'Unauthorized',403=>'Forbidden',404=>'Not Found',405=>'Method Not Allowed',
         409=>'Conflict',413=>'Content Too Large',415=>'Unsupported Media Type',422=>'Unprocessable Content',
@@ -11,7 +11,7 @@ function fail(int $status, string $code = 'unavailable')
     http_response_code($status);
     header('Content-Type: application/problem+json');
     header('Cache-Control: no-store');
-    if ($status === 429 || $status === 503) header('Retry-After: 3');
+    if ($status === 429 || $status === 503) header('Retry-After: '.$retryAfter);
     echo json_encode(['type'=>'/problems/'.$code,'status'=>$status,'code'=>$code,'title'=>$titles[$status] ?? 'Error',
         'detail'=>str_replace('-',' ',$code),'instance'=>'/api/problems/'.bin2hex(random_bytes(16))]);
     exit;

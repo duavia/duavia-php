@@ -7,6 +7,14 @@ CREATE TABLE ixl_connections (
  sns_dlq VARCHAR(1024),sqs_dlq VARCHAR(1024),backpressure BOOLEAN NOT NULL DEFAULT FALSE,relay BOOLEAN NOT NULL DEFAULT FALSE,status VARCHAR(16) NOT NULL DEFAULT 'active',
  PRIMARY KEY(scope_id,connection_id),UNIQUE(scope_id,connection_key),FOREIGN KEY(scope_id) REFERENCES ixl_scopes(scope_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE TABLE ixl_connection_networks (
+ scope_id VARCHAR(96) NOT NULL,connection_id VARCHAR(96) NOT NULL,network VARCHAR(43) NOT NULL,
+ first_ip VARBINARY(16) NOT NULL,last_ip VARBINARY(16) NOT NULL,
+ PRIMARY KEY(scope_id,connection_id,network),FOREIGN KEY(scope_id,connection_id) REFERENCES ixl_connections(scope_id,connection_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE TABLE ixl_ip_limits (
+ address VARBINARY(16) PRIMARY KEY,minute_id BIGINT UNSIGNED NOT NULL,hits INT UNSIGNED NOT NULL,INDEX(minute_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 CREATE TABLE ixl_credentials (
  scope_id VARCHAR(96) NOT NULL,connection_id VARCHAR(96) NOT NULL,credential_id VARCHAR(96) PRIMARY KEY,
  kind VARCHAR(32) NOT NULL,material TEXT NOT NULL,key_id VARCHAR(96) NOT NULL,status VARCHAR(16) NOT NULL DEFAULT 'active',

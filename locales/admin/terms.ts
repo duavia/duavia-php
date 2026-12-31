@@ -22,6 +22,30 @@ export const terms = {
   "label": ["Label","Etichetă","Bezeichnung","Libellé","Etiqueta","Etichetta"],
   "connection_key": ["Connection","Conexiune","Verbindung","Connexion","Conexión","Connessione"],
   "connection_id": ["Connection ID","ID conexiune","Verbindungs-ID","ID de connexion","ID de conexión","ID connessione"],
+  "api_requests_per_ip": [
+    "API requests per minute per IP","Cereri API pe minut per IP","API-Anfragen pro Minute und IP",
+    "Requêtes API par minute et par IP","Solicitudes de API por minuto y por IP","Richieste API al minuto per IP"
+  ],
+  "restrictApiIp": [
+    "Restrict API access by IP","Restricționează accesul API după IP","API-Zugriff nach IP einschränken",
+    "Limiter l’accès à l’API par IP","Restringir el acceso a la API por IP","Limita l’accesso all’API per IP"
+  ],
+  "allowed_ips": [
+    "Allowed IP addresses and networks","Adrese IP și rețele permise","Zugelassene IP-Adressen und Netzwerke",
+    "Adresses IP et réseaux autorisés","Direcciones IP y redes permitidas","Indirizzi IP e reti consentiti"
+  ],
+  "ipFormats": [
+    "IPv4, IPv6 or CIDR, one per line","IPv4, IPv6 sau CIDR, câte una pe rând","IPv4, IPv6 oder CIDR, ein Eintrag pro Zeile",
+    "IPv4, IPv6 ou CIDR, une entrée par ligne","IPv4, IPv6 o CIDR, una entrada por línea","IPv4, IPv6 o CIDR, una voce per riga"
+  ],
+  "invalid-allowed-ips": [
+    "Enter valid IPv4 or IPv6 addresses or CIDR networks.",
+    "Introdu adrese IPv4 sau IPv6 valide ori rețele în format CIDR.",
+    "Geben Sie gültige IPv4- oder IPv6-Adressen oder Netzwerke in CIDR-Notation ein.",
+    "Saisissez des adresses IPv4 ou IPv6 valides ou des réseaux au format CIDR.",
+    "Introduce direcciones IPv4 o IPv6 válidas o redes en formato CIDR.",
+    "Inserisci indirizzi IPv4 o IPv6 validi oppure reti in formato CIDR."
+  ],
   "actor": ["User","Utilizator","Benutzer","Utilisateur","Usuario","Utente"],
   "operation": ["Operation","Operație","Vorgang","Opération","Operación","Operazione"],
   "resource": ["Resource","Resursă","Ressource","Ressource","Recurso","Risorsa"],

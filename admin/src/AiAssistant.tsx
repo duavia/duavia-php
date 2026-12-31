@@ -4,7 +4,7 @@ import type {Row} from './api'
 import {Dialog,Select,useAction,useLoad,useWorkspace} from './controls'
 import {Board} from './Drag'
 import {useLocale} from './language'
-import {maxTables,proposalDefinition,relatedTables,removeTable,rootChoices} from './proposal'
+import {maxTables,proposalDefinition,relatedTables,removeTable,rootChoices,type Ownership} from './proposal'
 import {AiPreview} from './AiPreview'
 import {PartnerFlow} from './PartnerFlow'
 
@@ -34,8 +34,7 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
   const [manual,setManual]=useState(false)
   const roots=useMemo(()=>rootChoices(tables),[tables])
   const [selected,choose]=useState<string[]>(()=>roots.includes(root)?[root]:[])
-  const [suggestion,preview]=useState<Row>()
-  const [partner,setPartner]=useState('')
+  const [suggestion,preview]=useState<{definition:Row,partner:string,ownership:Ownership}>()
   const step=(next:string)=>{clear();navigate(next)}
   const back=()=>step('aiTitle')
   const configure=(apiKey:string)=>execute(async()=>{
@@ -52,13 +51,11 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
     const {proposal}=await api('aiSuggest',request)
     const definition=proposalDefinition(proposal,tables,manual?selected:[])
     if(references.some(item=>item.key===definition.key))throw new Error('aiDuplicate')
-    if(typeof proposal.partner!=='string')throw new Error('ai-response')
-    setPartner(proposal.partner.trim())
-    preview(definition)
+    preview({definition,partner:proposal.partner,ownership:proposal.ownership})
     step('aiPreview')
   })
   const options=useMemo(()=>manual&&selected.length<maxTables?relatedTables(tables,selected):[],[manual,tables,selected])
-  if(screen==='partnerCredentials'&&suggestion&&partner)return <PartnerFlow partner={partner} definition={suggestion}
+  if(screen==='partnerCredentials'&&suggestion?.partner)return <PartnerFlow {...suggestion}
     back={()=>step('aiPreview')} close={close} finish={finish}/>
   const wide=screen==='aiPreview'||screen==='aiTitle'
   return <Dialog wide={wide} key={screen} title={t(screen)} close={()=>{if(!busy)close()}}>
@@ -120,7 +117,7 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
         </div>
       </div>
     </div>}
-    {screen==='aiPreview'&&suggestion&&<AiPreview definition={suggestion} partner={partner} onBack={back}
-      onAccept={()=>partner?step('partnerCredentials'):accept(suggestion)}/>}
+    {screen==='aiPreview'&&suggestion&&<AiPreview {...suggestion} onBack={back}
+      onAccept={()=>suggestion.partner?step('partnerCredentials'):accept(suggestion.definition)}/>}
   </Dialog>
 }

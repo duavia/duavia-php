@@ -3,6 +3,15 @@ from decimal import Decimal
 from .db import Fault
 
 
+def owner_restricted(fields, rule):
+    if not any(f.get("internal") is True for f in fields):
+        return True
+    while isinstance(rule, dict) and set(rule) == {"and"} and isinstance(rule["and"], list) and len(rule["and"]) == 1:
+        rule = rule["and"][0]
+    return (isinstance(rule, dict) and set(rule) == {"field", "op", "value"} and rule["field"] == "duaviaOwner"
+            and rule["op"] == "eq" and type(rule["value"]) in (str, int) and rule["value"] != "")
+
+
 def evaluate(rule, record, level=0):
     if not rule or level>12:
         return False
@@ -63,6 +72,12 @@ class Access:
             raise Fault(403,'denied')
         return json.loads(row['record_filter']) if row['record_filter'] else None
 
+    def read_filter(self, scope, connection, definition):
+        rule = self.filter(scope, connection, definition["key"], "inbound", "read")
+        if not owner_restricted(definition["fields"], rule):
+            raise Fault(403, "denied")
+        return rule
+
     def matches(self,scope,connection,key,direction,op,data):
         row=self._rule(scope,connection,key,direction,op)
         if not row:
@@ -103,8 +118,8 @@ class Access:
                 raise Fault(403,'filter-denied')
         if filters is not None:
             check(filters)
-        checks=[filters,self.filter(scope,connection,key,'inbound',op)]
+        checks=[filters,self.read_filter(scope,connection,definition)]
         if op=='export':
-            checks.extend([self.filter(scope,connection,key,'inbound','read'),self.filter(scope,connection,key,'outbound',op)])
+            checks.extend([self.filter(scope,connection,key,'inbound',op),self.filter(scope,connection,key,'outbound',op)])
         checks=[v for v in checks if v]
         return {'and':checks} if checks else None

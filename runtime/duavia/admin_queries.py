@@ -2,7 +2,7 @@ import re
 from datetime import datetime, timezone
 
 from .db import Fault
-from . import admin_aws
+from . import admin_aws, admin_networks
 from .shape import require
 
 VIEWS = {
@@ -80,6 +80,8 @@ def records(cur, actor, body):
     sql += "".join(",v." + name for name in names if name not in skip)
     cur.execute(sql + " LIMIT 31 OFFSET %s", (*args, page * 30))
     items = list(cur.fetchall())
+    if view == "connections":
+        admin_networks.attach(cur, actor.scope, items[:30])
     if view == "access":
         names.insert(4, "sessions")
         ids = tuple({r["admin_id"] for r in items})

@@ -90,6 +90,8 @@ def preflight(db):
 def access_after_install(db):
     runtime, dml = Grants(db.sql()), Grants(db.dml())
     runtime.check("ixl_scopes", "SELECT")
+    runtime.check("ixl_connection_networks", "SELECT", "INSERT", "DELETE")
+    runtime.check("ixl_ip_limits", "SELECT", "INSERT", "UPDATE", "DELETE")
     runtime.check("ixl_cdc_offsets", "SELECT", "INSERT", "UPDATE")
     runtime.check("ixl_inbox", "SELECT", "INSERT", "UPDATE")
     runtime.check("ixl_outbox", "SELECT", "UPDATE")

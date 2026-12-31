@@ -3,8 +3,8 @@ import json
 import re
 import secrets
 
-from .access import Access
-from . import admin_aws, cloudflare_queues
+from .access import Access, owner_restricted
+from . import admin_aws, admin_networks, cloudflare_queues
 from .admin_roles import affected, settings
 from .admin_session import random_id
 from .db import Fault
@@ -18,6 +18,7 @@ def connection(cur, db, actor, body):
     actor.require("Admin")
     channel, key = body.get("channel"), body.get("connection_key")
     require(channel in ("https", "aws", "cloudflare") and isinstance(key, str) and key.strip() and len(key) <= 96, "connection-key")
+    networks = admin_networks.normalize(body["allowed_ips"]) if "allowed_ips" in body else None
     destination, callback = body.get("destination") or None, body.get("callback") or None
     transport = Delivery(db)
     for endpoint in (destination, callback):
@@ -57,6 +58,8 @@ def connection(cur, db, actor, body):
                     inbound_queue_url,sns_dlq,sqs_dlq,relay,scope_id,connection_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     values)
     admin_aws.store(cur, db, actor.scope, identifier, channel, credentials)
+    if networks is not None:
+        admin_networks.store(cur, actor.scope, identifier, networks)
     return dict(connection_id=identifier)
 
 
@@ -135,6 +138,8 @@ def permission(cur, db, actor, body):
     fields = names(body.get("fields"))
     require(set(fields).issubset(allowed), "fields")
     rule = body.get("record_filter")
+    if direction == "inbound" and op == "read":
+        require(owner_restricted(shape.fields.values(), rule), "partner-owner")
     if rule:
         valid_rule(rule, shape.fields)
     cur.execute("""INSERT INTO ixl_permissions(scope_id,connection_id,object_key,direction,operation,fields,record_filter)

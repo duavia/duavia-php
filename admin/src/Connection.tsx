@@ -26,6 +26,8 @@ export function Connection({row,options,close,saved}:Props){
   const {api}=useWorkspace()
   const {alert,busy,execute,clear}=useAction()
   const [values,set]=useState<Row>({...row,relay:!!row.relay})
+  const [restricted,restrict]=useState(!!row.allowed_ips?.length)
+  const [addresses,setAddresses]=useState<string>(()=>row.allowed_ips?.join('\n')??'')
   const [aws,update]=useState<Row>(()=>defaults(row,options))
   const existing=row.channel==='cloudflare'
   const [mode,choose]=useState<string>(row.channel==='aws'?row.topic_arn?row.queue_url?'combined':'sns':'sqs':row.channel||'https')
@@ -67,7 +69,9 @@ export function Connection({row,options,close,saved}:Props){
       if(!last){go(step+1);return}
       const token=cf?new FormData(e.currentTarget).get('cfToken'):null
       execute(async()=>{
-        const shared={connection_id:row.connection_id,connection_key:values.connection_key,callback:values.callback,relay:values.relay}
+        const allowed_ips=restricted?[...new Set(addresses.split(/[\s,]+/).filter(Boolean))]:[]
+        if(restricted&&!allowed_ips.length)throw Error('invalid-allowed-ips')
+        const shared={connection_id:row.connection_id,connection_key:values.connection_key,callback:values.callback,relay:values.relay,allowed_ips}
         if(cf){
           const input=queues.inbound?queues.input:null,output=queues.outbound?queues.output:null
           if(input&&output&&input.toLowerCase()===output.toLowerCase())throw Error('duplicate-queue')
@@ -135,6 +139,13 @@ export function Connection({row,options,close,saved}:Props){
           change={v=>assign('auth',v)}/>
         {aws.auth==='keys'&&<>{field('accessKeyId',true,true)}{field('secretAccessKey',true,true)}{field('sessionToken',false,true)}</>}
       </>}
+      {last&&<div>
+        <CheckBox name={t('restrictApiIp')} value={restricted} onChange={value=>{clear();restrict(value)}}/>
+        {restricted&&<label>{t('allowed_ips')}
+          <textarea required rows={3} name="allowed_ips" autoComplete="off" autoCapitalize="off" spellCheck={false}
+            placeholder={t('ipFormats')} value={addresses} onChange={e=>{clear();setAddresses(e.target.value)}}/>
+        </label>}
+      </div>}
       {alert}
       <div className="actions">
         {step>0&&<button type="button" disabled={busy} onClick={()=>{clear();go(step-1)}}><ArrowLeft/>{t('back')}</button>}

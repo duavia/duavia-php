@@ -1,10 +1,31 @@
 <?php
 declare(strict_types=1);
 
+function clientRateLimit(PDO $db, array $sql, string $ip)
+{
+    $rpm = (int)adminRun($db,$sql['limit'])->fetchColumn();
+    if ($rpm<=0) return;
+    $db->beginTransaction();
+    try {
+        adminRun($db,$sql['count'],[$ip,$rpm]);
+        $observed = adminRun($db,$sql['observed'],[$ip])->fetch(PDO::FETCH_ASSOC);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $error;
+    }
+    if (!isset($observed['hits'],$observed['retry_after'])) fail(503);
+    if ((int)$observed['hits']>$rpm) fail(429,'rate-limit',max(1,(int)$observed['retry_after']));
+}
+
 function principal(PDO $db): array
 {
     $state = health();
     if (empty($state['running']) || is_file(getenv('DUAVIA_HOME').'/paused')) fail(503, 'unavailable');
+    $ip = filter_var($_SERVER['REMOTE_ADDR'] ?? '',FILTER_VALIDATE_IP);
+    if ($ip===false) fail(403,'ip-denied');
+    $sql = decodeData(file_get_contents(__DIR__.'/../contracts/ip-access.json'));
+    clientRateLimit($db,$sql,$ip);
     $header = $_SERVER['HTTP_AUTHORIZATION'] ?? '';
     if (!preg_match('/\ABearer ([a-z0-9_-]{1,96})\.([^,\s]+)\z/i', $header, $token)) fail(401, 'unauthorized');
     $query = $db->prepare("SELECT a.scope_id,a.connection_id,a.material FROM ixl_credentials a
@@ -15,6 +36,9 @@ function principal(PDO $db): array
     $query->execute([$token[1]]);
     $row = $query->fetch(PDO::FETCH_ASSOC);
     if (!$row || !hash_equals(decrypt($row['material']), $token[2])) fail(401, 'unauthorized');
+    $access = adminRun($db,$sql['allowed'],[$ip,$row['scope_id'],$row['connection_id']])->fetch(PDO::FETCH_ASSOC);
+    if (!isset($access['listed'])) fail(503);
+    if ((int)$access['listed']>0 && (int)($access['permitted'] ?? 0)===0) fail(403,'ip-denied');
     return [$row['scope_id'], $row['connection_id']];
 }
 

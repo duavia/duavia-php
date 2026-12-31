@@ -38,6 +38,7 @@ function Endpoint({value}:{value:string}){
 
 export function PartnerPlan({plan,busy,alert,onBack,onApprove}:Plan){
   const {t}=useLocale()
+  const {ownership}=plan
   return <section className="partnerPlan form" aria-label={t('partnerPlan')} aria-busy={busy}>
     <div className="partnerRoute">
       <div><Box/><div><small>{t('partnerObject')}</small><strong>{plan.object_key}</strong></div></div>
@@ -49,7 +50,11 @@ export function PartnerPlan({plan,busy,alert,onBack,onApprove}:Plan){
         <span><LockKeyhole/>{t('aiReadOnly')}</span>
         <span><KeyRound/>Bearer · {t('inbound')}</span>
       </div>
-      <h3>{t('partnerAll')}</h3>
+      <h3>{t(ownership.mode==='own'?'partnerOwn':'partnerAll')}</h3>
+      {ownership.mode==='own'&&<div className="partnerContext partnerFilter">
+        {ownership.lookup&&<><code>{ownership.lookup} = {JSON.stringify(plan.partner)}</code><ArrowRight/></>}
+        <code>{ownership.source} = {ownership.value}</code>
+      </div>}
       <div className="partnerFields">{plan.fields.map((field:string)=><code key={field}>{field}</code>)}</div>
       <Endpoint value={plan.endpoint}/>
     </div>

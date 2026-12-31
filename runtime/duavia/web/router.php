@@ -107,7 +107,7 @@ if ($action==='partnerPlan') {
     } catch (InvalidArgumentException $error) {
         fail(422,$error->getMessage());
     }
-    $request = (object)array_intersect_key((array)$request,array_flip(['partner','user','password']));
+    $request = (object)array_intersect_key((array)$request,array_flip(['partner','ownership','user','password']));
     $request->object_key = $compiled['key'];
     $request->compiledObject = $compiled;
 } elseif ($action==='partnerApply') {

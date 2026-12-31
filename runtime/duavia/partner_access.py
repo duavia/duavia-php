@@ -10,13 +10,14 @@ from .admin_audit import snapshot
 from .admin_session import audit, random_id
 from .db import Fault
 from .engine import Engine
+from .partner_filter import resolver
 from .shape import Shape, require
 
 
 def read_fields(definition, key):
     require(isinstance(definition, dict) and definition.get("key") == key, "partner-invalid")
     shape = Shape(definition)
-    fields = list(shape.fields)
+    fields = [k for k, field in shape.fields.items() if field.get("internal") is not True]
     require(shape.operations == {"read": {"fields": fields}} and len(fields) > 1 and fields[0] == "id"
             and not shape.tenant and len(shape.tables) <= 8 and not definition.get("writesConfirmed"),
             "partner-read-only")
@@ -56,14 +57,18 @@ def review(cur, db, actor, engine, body, key, path, endpoint):
     partner, definition = body["partner"], body["compiledObject"]
     fields = read_fields(definition, key)
     availability(cur, actor, key, partner)
+    spec = body.get("ownership")
+    resolve_filter = resolver(db, definition, partner, spec)
     installer(db, body)
-    preview = engine.plan(definition)
+    preview = engine.plan(definition, resolve_filter)
+    rule = preview.get("record_filter")
+    ownership = dict(spec, value=str(rule["value"])) if rule else spec
     nonce = random_id()
     ticket = db.seal(json.dumps(["partner", nonce, body["user"]]))
     binding = dict(nonce=nonce, admin=actor.admin, scope=actor.scope, endpoint=endpoint,
-                   partner=partner, definition=definition, expires=time.time() + 600)
+                   partner=partner, definition=definition, ownership=spec, rule=rule, expires=time.time() + 600)
     db.save(path, db.seal(json.dumps(binding)))
-    return dict(ticket=ticket, partner=partner, object_key=key, fields=fields, endpoint=endpoint,
+    return dict(ticket=ticket, partner=partner, object_key=key, fields=fields, ownership=ownership, endpoint=endpoint,
                 ddl=preview["ddl"], dependencies=preview["dependencies"], cost=preview["cost"])
 
 
@@ -73,7 +78,7 @@ def approved(db, actor, body, path, endpoint):
     if not db.exists(path):
         raise Fault(409, "partner-expired")
     binding = json.loads(db.open(db.read(path)))
-    if binding["expires"] <= time.time():
+    if binding["expires"] <= time.time() or "ownership" not in binding:
         db.remove(path)
         raise Fault(409, "partner-expired")
     ticket = body.get("ticket")
@@ -86,10 +91,10 @@ def approved(db, actor, body, path, endpoint):
         raise Fault(409, "partner-changed") from None
     if identity != json.dumps(["partner", binding["nonce"], body.get("user")]):
         raise Fault(409, "partner-changed")
-    return binding["partner"], binding["definition"]
+    return binding
 
 
-def grant(cur, db, actor, partner, key, fields, correlation):
+def grant(cur, db, actor, partner, key, fields, rule, correlation):
     def create(action, data):
         result = getattr(links, action)(cur, db, actor, data)
         ids = {k: result[k] for k in ("connection_id", "credential_id") if k in result}
@@ -99,7 +104,8 @@ def grant(cur, db, actor, partner, key, fields, correlation):
 
     connection = create("connection", dict(channel="https", connection_key=partner))
     token = create("credential", dict(**connection, kind="bearer"))
-    create("permission", dict(**connection, object_key=key, direction="inbound", operation="read", fields=fields))
+    create("permission", dict(**connection, object_key=key, direction="inbound", operation="read", fields=fields,
+                              record_filter=rule))
     return {**connection, **token}
 
 
@@ -113,15 +119,19 @@ def provision(cur, db, actor, action, body, correlation):
     try:
         if action == "partnerPlan":
             return review(cur, db, actor, engine, body, key, path, endpoint)
-        partner, definition = approved(db, actor, body, path, endpoint)
+        binding = approved(db, actor, body, path, endpoint)
+        partner, definition = binding["partner"], binding["definition"]
         fields = read_fields(definition, key)
         availability(cur, actor, key, partner)
+        resolve_filter = resolver(db, definition, partner, binding["ownership"])
         installer(db, body)
         db.remove(path)
         try:
-            engine.apply(definition, activation=db.sql())
-            result = grant(cur, db, actor, partner, key, fields, correlation)
+            engine.apply(definition, activation=db.sql(), resolve_filter=resolve_filter)
+            result = grant(cur, db, actor, partner, key, fields, binding["rule"], correlation)
         except Fault as exc:
+            if exc.code == "partner-owner":
+                raise
             if exc.code in ("review-required", "partner-changed"):
                 raise Fault(409, "partner-changed") from None
             raise Fault(409, "partner-retry") from None

@@ -90,10 +90,10 @@ class ExternalKeys:
 
     def project(self, shape, local_key, data, fields, history=False):
         projected = {}
-        for key in shape.fields:
-            if key not in fields or key not in data:
+        for key, field in shape.fields.items():
+            if field.get("internal") is True or key not in fields or key not in data:
                 continue
-            field, value = shape.fields[key], data[key]
+            value = data[key]
             if value is not None and field.get("mapping"):
                 identity = local_key if key == "id" else value
                 value = self.external(field["mapping"], identity, history=history)

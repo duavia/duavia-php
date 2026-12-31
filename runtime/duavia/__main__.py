@@ -10,6 +10,20 @@ from .web_runtime import server_command, templates
 from . import binlog
 
 
+def trusted_proxies():
+    directives = []
+    for entry in os.getenv("DUAVIA_TRUSTED_PROXIES", "").split():
+        if "%" in entry:
+            raise ValueError("DUAVIA_TRUSTED_PROXIES")
+        network = ipaddress.ip_network(entry)
+        if not network.prefixlen:
+            raise ValueError("DUAVIA_TRUSTED_PROXIES")
+        directives.append(f"set_real_ip_from {network};")
+    if directives:
+        directives.extend(("real_ip_header X-Forwarded-For;", "real_ip_recursive on;"))
+    return "\n        ".join(directives)
+
+
 def start():
     if os.getuid()==0:
         raise RuntimeError('unprivileged-user-required')
@@ -28,10 +42,11 @@ def start():
     db.save('mysql-verify.cnf','[client]\nprotocol=TCP\nssl-mode=VERIFY_IDENTITY\n')
     if db.config.get('mysqlCa'):
         db.save('mysql-ca.pem',db.config['mysqlCa'])
-    bind=str(ipaddress.IPv4Address(os.getenv('DUAVIA_BIND','127.0.0.1')))
+    address=ipaddress.ip_address(os.getenv('DUAVIA_BIND','127.0.0.1'))
+    bind=f"[{ipaddress.ip_address(address.packed)}]" if address.version == 6 else str(address)
     for name in templates:
         rendered=(web/name).read_text()
-        for key,value in dict(home=HOME,master=MASTER,web=web,static=ROOT/'static',bind=bind).items():
+        for key,value in dict(home=HOME,master=MASTER,web=web,static=ROOT/'static',bind=bind,proxies=trusted_proxies()).items():
             rendered=rendered.replace('@'+key,str(value))
         db.save(name,rendered)
     server=WorkServer()

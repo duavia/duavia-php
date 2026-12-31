@@ -1,17 +1,19 @@
 import {ArrowLeft,ArrowRight,Box,Building2,Database,KeyRound,Link2,LockKeyhole,PenLine} from 'lucide-react'
 import type {Row} from './api'
+import type {Ownership} from './proposal'
 import {useLocale} from './language'
 import './ai.css'
 import './partner.css'
 
 interface PreviewProps {
   definition:Row
-  partner?:string
+  partner:string
+  ownership:Ownership
   onBack:()=>void
   onAccept:()=>void
 }
 
-export function AiPreview({definition:d,partner,onBack,onAccept}:PreviewProps){
+export function AiPreview({definition:d,partner,ownership,onBack,onAccept}:PreviewProps){
   const {t}=useLocale()
   return <section className="aiPreview form" aria-label={t('aiPreview')}>
     <div className="aiObject">
@@ -19,7 +21,10 @@ export function AiPreview({definition:d,partner,onBack,onAccept}:PreviewProps){
       <div><h2>{d.label}</h2><code>{d.key}</code></div>
       <span className="aiRead"><LockKeyhole size={14}/>{t('aiReadOnly')}</span>
     </div>
-    {partner&&<div className="partnerContext"><Building2/><span>{t('partnerLabel')}</span><strong>{partner}</strong></div>}
+    {partner&&<div className="partnerContext">
+      <Building2/><span>{t('partnerLabel')}</span><strong>{partner}</strong>
+      {ownership.mode==='own'?<><span>{t('partnerOwn')}</span><code>{ownership.source}</code></>:<span>{t('partnerAll')}</span>}
+    </div>}
     <div className="aiSchema">
       <div className="aiOrigin">
         <span><Database/>{t('root')}<code>{d.root}</code></span>
@@ -34,7 +39,7 @@ export function AiPreview({definition:d,partner,onBack,onAccept}:PreviewProps){
     </div>
     <div className="aiMap">
       <div className="aiLine aiHead"><span>{t('source')}</span><span/><span>{t('externalKey')}</span><span>{t('type')}</span></div>
-      <ul>{d.fields.map((field:Row)=>{
+      <ul>{d.fields.filter((field:Row)=>!field.internal).map((field:Row)=>{
         const [table,column]=field.source.split('.')
         return <li key={field.key} className="aiLine">
           <code><span>{table}.</span>{column}</code>

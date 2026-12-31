@@ -29,6 +29,9 @@ def source(s, c, value, raw):
     table, col = path(value)
     require(table in s.tables and s.tenants[table] != col, "foreign-source")
     if raw:
+        owner = s.fields.get("duaviaOwner", {})
+        if owner.get("internal") is True:
+            require(value != owner.get("source"), "partner-owner")
         require(table != s.root or col not in s.identity, "private-key")
         for r in s.links.values():
             require(not (r.table == table and col in r.right or r.parent == table and col in r.left), "private-reference")
@@ -62,6 +65,12 @@ def compatible(field, col):
 
 def validate_field(s, c, f, targets):
     key, kind = f["key"], f.get("type")
+    if f.get("internal") is True:
+        require(key == "duaviaOwner" and kind in ("string", "integer") and f.get("readOnly") is True
+                and f.get("nullable") is True and not {"mapping", "calc", "target"} & f.keys()
+                and s.binding(f) == path(f.get("source")), "partner-owner")
+        compatible(f, source(s, c, f["source"], False))
+        return
     if "calc" in f:
         calc = f["calc"]
         text = calc.get("op") == "concat"
@@ -108,6 +117,11 @@ def validate(s, c):
     for row in rows(c.db, "SELECT definition FROM ixl_objects WHERE object_key=%s AND definition IS NOT NULL", s.key):
         old = Shape(json.loads(row["definition"]))
         require((old.root, old.identity, old.tenant) == (s.root, s.identity, s.tenant), "identity-change-" + s.key)
+        owner = old.fields.get("duaviaOwner", {})
+        if owner.get("internal") is True:
+            current = s.fields.get("duaviaOwner", {})
+            require(current.get("internal") is True and current.get("source") == owner["source"]
+                    and current.get("type") == owner["type"], "partner-owner")
     for table in s.tables:
         for fk in c.table(table)["foreignKeys"]:
             require(not {fk["onUpdate"], fk["onDelete"]} & {"CASCADE", "SET NULL", "SET DEFAULT"}, "cascade-" + fk["name"])
@@ -116,9 +130,10 @@ def validate(s, c):
     targets = set()
     for field in s.fields.values():
         validate_field(s, c, field, targets)
+    public = {key for key, field in s.fields.items() if field.get("internal") is not True}
     for op, rule in s.operations.items():
         fields = set(names(rule.get("fields", [])))
-        require(set(names(rule.get("required", []))) <= fields <= s.fields.keys(), "unknown-field")
+        require(set(names(rule.get("required", []))) <= fields <= public, "unknown-field")
         if op in ("read", "export"):
             for kind in ("filters", "sort"):
                 require(set(names(rule.get(kind, []))) <= fields, "unknown-query-field")

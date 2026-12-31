@@ -1,18 +1,20 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Row} from './api'
+import type {Ownership} from './proposal'
 import {Dialog,useAction,useWorkspace} from './controls'
 import {useLocale} from './language'
 import {PartnerCredentials,PartnerPlan,PartnerSuccess} from './Partner'
 
 interface FlowProps{
   partner:string
+  ownership:Ownership
   definition:Row
   back:()=>void
   close:()=>void
   finish:()=>void
 }
 
-export function PartnerFlow({partner,definition,back,close,finish}:FlowProps){
+export function PartnerFlow({partner,ownership,definition,back,close,finish}:FlowProps){
   const {t}=useLocale()
   const {api}=useWorkspace()
   const {execute,busy,alert}=useAction()
@@ -37,13 +39,17 @@ export function PartnerFlow({partner,definition,back,close,finish}:FlowProps){
   }
   function prepare(user:string,password:string){
     perform(async()=>{
-      const next=await api('partnerPlan',{partner,definition,user,password})
+      const next=await api('partnerPlan',{partner,ownership,definition,user,password})
       if(!mounted.current)return
       const expected:string[]=definition.operations.read.fields
       if(!next?.ticket||next.partner!==partner||next.object_key!==definition.key||!Array.isArray(next.fields)||
         next.fields.length!==expected.length||!expected.every(field=>next.fields.includes(field))){
         throw Error('partner-changed')
       }
+      const rule=next.ownership
+      if(rule?.mode!==ownership.mode||rule.source!==ownership.source||rule.lookup!==ownership.lookup||
+        (rule.mode==='own'?(typeof rule.value!=='string'||!rule.value.trim()||!rule.lookup&&rule.value!==partner):
+          rule.mode!=='all'||rule.value!==undefined))throw Error('partner-owner')
       login.current={user,password}
       review(next)
     })

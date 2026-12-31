@@ -13,6 +13,14 @@ export const partner={
   partnerPlan:['Review partner access','Verifică accesul partenerului','Partnerzugriff prüfen','Vérifier l’accès du partenaire','Revisa el acceso del socio','Verifica l’accesso del partner'],
   partnerObject:['New object','Obiect nou','Neues Objekt','Nouvel objet','Nuevo objeto','Nuovo oggetto'],
   partnerConnection:['New HTTPS connection','Conexiune HTTPS nouă','Neue HTTPS-Verbindung','Nouvelle connexion HTTPS','Nueva conexión HTTPS','Nuova connessione HTTPS'],
+  partnerOwn:[
+    'Only this partner’s records',
+    'Doar înregistrările acestui partener',
+    'Nur Datensätze dieses Partners',
+    'Uniquement les enregistrements de ce partenaire',
+    'Solo los registros de este socio',
+    'Solo i record di questo partner'
+  ],
   partnerAll:[
     'The partner can read these fields on every record.',
     'Partenerul poate citi aceste câmpuri pentru toate înregistrările.',
@@ -32,6 +40,14 @@ export const partner={
     'Une connexion existe déjà pour ce partenaire. Vérifiez-la dans Connexions.',
     'Ya existe una conexión para este socio. Revísala en Conexiones.',
     'Esiste già una connessione per questo partner. Verificala in Connessioni.'
+  ],
+  'partner-owner':[
+    'Duavia couldn’t identify this partner’s records. Specify the partner code and the field that contains it.',
+    'Duavia nu a putut identifica înregistrările partenerului. Precizează codul partenerului și câmpul care îl conține.',
+    'Duavia konnte die Datensätze des Partners nicht zuordnen. Geben Sie den Partnercode und das Feld an, das ihn enthält.',
+    'Duavia n’a pas pu identifier les enregistrements du partenaire. Précisez le code du partenaire et le champ qui le contient.',
+    'Duavia no pudo identificar los registros del socio. Indica el código del socio y el campo que lo contiene.',
+    'Duavia non ha potuto identificare i record del partner. Indica il codice del partner e il campo che lo contiene.'
   ],
   'partner-invalid':[
     'Check the partner name and requested object in your description.',

@@ -2,6 +2,7 @@ import type {Row} from './api'
 import {columnType,describeField,identityField,keyIndexes} from './objectFields'
 
 export const maxTables=8
+export type Ownership={mode:'none'|'own'|'all',source:string,lookup:string}
 const identifier=(s:unknown):s is string=>typeof s==='string'&&/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(s)
 const validTable=(s:unknown):s is string=>identifier(s)&&!s.toLowerCase().startsWith('ixl_')
 const same=(a:string[],b:string[])=>a.length===b.length&&a.every((v,i)=>v===b[i])
@@ -74,6 +75,32 @@ function relationPlan(tables:Row[],root:string,links:Row[],hidden:Set<string>){
   return {used,relations}
 }
 
+function ownerField(proposal:Row,tables:Row[],used:Set<string>){
+  const {ownership,partner}=proposal
+  const error='partner-owner'
+  ensure(typeof partner==='string'&&partner===partner.trim(),'ai-response')
+  ensure(ownership&&Object.keys(ownership).length===3&&typeof ownership.source==='string'&&typeof ownership.lookup==='string',error)
+  const {mode,source,lookup}=ownership
+  if(!partner||mode==='all'){
+    ensure(mode===(partner?'all':'none')&&!source&&!lookup,error)
+    return
+  }
+  const parts=source.split('.')
+  ensure(mode==='own'&&parts.length===2&&parts.every(identifier)&&used.has(parts[0]),error)
+  const table=tables.find(t=>t.name===parts[0])!
+  const col=column(table,parts[1])
+  const type=col&&columnType(col)
+  ensure(type==='integer'||type==='string',error)
+  if(lookup){
+    const ref=lookup.split('.')
+    ensure(ref.length===2&&validTable(ref[0])&&identifier(ref[1]),error)
+    const target=tables.find(t=>t.name===ref[0])
+    ensure(target&&column(target,ref[1])&&table.foreignKeys.filter((fk:Row)=>
+      same(fk.columns,[parts[1]])&&joins(table,target,fk)).length===1,error)
+  }
+  return {key:'duaviaOwner',source,type,nullable:true,readOnly:true,internal:true}
+}
+
 export function proposalDefinition(proposal:Row,tables:Row[],selected:string[]):Row{
   ensure(proposal&&typeof proposal==='object'&&validTable(proposal.root))
   const allowed=selected.length?tables.filter(t=>selected.includes(t.name)):tables
@@ -89,10 +116,12 @@ export function proposalDefinition(proposal:Row,tables:Row[],selected:string[]):
     Array.isArray(input)&&input.length>0)
   const hidden=new Set<string>(identity.map(name=>root.name+'.'+name))
   const {used,relations}=relationPlan(allowed,root.name,proposal.relations,hidden)
+  const owner=ownerField(proposal,allowed,used)
   const names=new Set(['id'])
   const fields:Row[]=[identityField(key,root.name,identity)]
   for(const field of input){
     ensure(identifier(field?.key)&&!names.has(field.key.toLowerCase())&&typeof field.source==='string')
+    ensure(!owner||field.key.toLowerCase()!==owner.key.toLowerCase()&&field.source!==owner.source,'partner-owner')
     const parts=field.source.split('.')
     ensure(parts.length===2&&parts.every(identifier)&&used.has(parts[0])&&!hidden.has(field.source))
     const table=allowed.find(t=>t.name===parts[0])!
@@ -101,6 +130,8 @@ export function proposalDefinition(proposal:Row,tables:Row[],selected:string[]):
     names.add(field.key.toLowerCase());hidden.add(field.source)
     fields.push({...describeField(col,field.source,field.key,table!==root),readOnly:true})
   }
+  const operations={read:{fields:fields.map(f=>f.key)}}
+  if(owner)fields.push(owner)
   return {key,label,root:root.name,identity:{localKey:[...identity],mapping:'perConnection',publicField:'id'},
-    relations,fields,operations:{read:{fields:fields.map(f=>f.key)}}}
+    relations,fields,operations}
 }

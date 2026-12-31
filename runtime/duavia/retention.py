@@ -43,6 +43,7 @@ def expire(db, settings):
     dedup = max(replay, 90, settings.get("dedup_days", 90))
     with db.sql().cursor() as cur:
         cur.execute("DELETE FROM ixl_webhook_nonces WHERE expires_at<UTC_TIMESTAMP(6) LIMIT 500")
+        cur.execute("DELETE FROM ixl_ip_limits WHERE minute_id < UNIX_TIMESTAMP() DIV 60 - 1 LIMIT 5000")
         cur.execute("DELETE FROM ixl_sessions WHERE expires_at<UTC_TIMESTAMP(6) LIMIT 500")
         cur.execute("DELETE FROM ixl_audit WHERE created_at<DATE_SUB(UTC_TIMESTAMP(6),INTERVAL %s DAY) LIMIT 500",
                     (settings.get("audit_days", 365),))

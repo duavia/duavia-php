@@ -19,8 +19,8 @@ from .source_sync import initialize_rows, write_source
 
 class DatabaseAdapter(Protocol):
     def discover(self) -> dict: ...
-    def plan(self, definition: dict) -> dict: ...
-    def apply(self, definition: dict, activation=None) -> None: ...
+    def plan(self, definition: dict, resolve_filter=None) -> dict: ...
+    def apply(self, definition: dict, activation=None, resolve_filter=None) -> None: ...
     def uninstall(self) -> None: ...
     def page(self, definition, scope, connection, op, fields, filters, sort, after, limit, export) -> dict: ...
     def one(self, definition, scope, connection, external_id, fields) -> dict: ...
@@ -42,27 +42,32 @@ class Engine(DatabaseAdapter):
         return {"tables": list(catalog.tables.values()), "dialect": catalog.dialect if self.external else "mysql",
                 "repeatableRead": catalog.repeatable}
 
-    def _compile(self, definition):
+    def _compile(self, definition, resolve_filter):
         catalog = self.catalog()
         shape = Shape(copy.deepcopy(definition))
         validate(shape, catalog)
         migration = Migration(catalog, shape.key, event_view(shape) if self.external else statements(shape))
         review = dict(ddl=[sql for _, _, sql in migration.changes], contract=shape.definition,
                       schema=[catalog.table(t) for t in shape.tables])
-        return shape, migration, json.dumps(review, sort_keys=True, default=str)
+        rule = resolve_filter(shape, catalog) if resolve_filter else None
+        if rule is not None:
+            review["record_filter"] = rule
+        return shape, migration, json.dumps(review, sort_keys=True, default=str), rule
 
-    def plan(self, definition):
+    def plan(self, definition, resolve_filter=None):
         with LOCK:
-            shape, migration, review = self._compile(definition)
+            shape, migration, review, rule = self._compile(definition, resolve_filter)
             preview = migration.preview(shape, self.external)
+            if rule is not None:
+                preview["record_filter"] = rule
             self.db.save("plan-" + shape.key, self.db.seal(review))
             return preview
 
-    def apply(self, definition, activation=None):
+    def apply(self, definition, activation=None, resolve_filter=None):
         with LOCK:
             if not self.db.exclusive():
                 raise Fault(503, "not-exclusive")
-            shape, migration, review = self._compile(definition)
+            shape, migration, review, _ = self._compile(definition, resolve_filter)
             token = "plan-" + shape.key
             if not self.db.exists(token) or self.db.open(self.db.read(token)) != review:
                 raise Fault(409, "review-required")
@@ -100,7 +105,7 @@ class Engine(DatabaseAdapter):
         shape = Shape(definition)
         keys = ExternalKeys(self.db.sql(), scope, connection)
         local = keys.local(shape.key, external_id)
-        rule = self.access.filter(scope, connection, shape.key, "inbound", "read")
+        rule = self.access.read_filter(scope, connection, definition)
         if self.external:
             with source_connection(self.db) as source:
                 item = SourceReads(source, shape, keys).one(local, rule)

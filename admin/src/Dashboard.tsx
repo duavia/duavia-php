@@ -105,8 +105,12 @@ export function Settings(){
       const values=Object.fromEntries(Array.from(new FormData(e.currentTarget)).map(([k,v])=>[k,Number(v)]))
       execute(async()=>{await api('saveSettings',values);mark(true)})
     }}>
-      <div className="grid3">{Object.entries(data).map(([k,v])=><label key={k}>{t(k)}
-        <input type="number" min={1} required name={k} defaultValue={v} disabled={!edit||busy}/></label>)}</div>
+      <div className="grid3">{Object.entries(data).map(([k,v])=>{
+        const limit=k==='api_requests_per_ip'
+        return <label key={k}>{t(k)}{limit&&' (0 = '+t('disabled')+')'}
+          <input type="number" min={limit?0:1} max={limit?2147483647:undefined} required name={k}
+            defaultValue={v} disabled={!edit||busy}/></label>
+      })}</div>
       {alert}{saved&&<p className="success" role="status">{t('saved')}</p>}{edit&&<Save busy={busy}/>}
     </form></div>
 }

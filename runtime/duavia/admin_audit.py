@@ -1,5 +1,6 @@
 import json
 import re
+from . import admin_networks
 from .admin_roles import settings
 
 
@@ -24,13 +25,14 @@ def snapshot(cur, db, actor, action, body):
                        WHERE r.scope_id=%s AND a.login=%s ORDER BY r.role""", (scope, body.get("login")))
         return list(cur.fetchall())
     if action in ("connection", "connectionState"):
-        if body.get("connection_id"):
-            cur.execute("""SELECT connection_key,channel,status,relay,topic_arn,queue_url,inbound_queue_url,sns_dlq,sqs_dlq FROM ixl_connections
-                        WHERE scope_id=%s AND connection_id=%s""", (scope, body["connection_id"]))
-        else:
-            cur.execute("""SELECT connection_key,channel,status,relay,topic_arn,queue_url,inbound_queue_url,sns_dlq,sqs_dlq FROM ixl_connections
-                        WHERE scope_id=%s AND connection_key=%s""", (scope, body.get("connection_key")))
-        return cur.fetchone()
+        key = "connection_id" if body.get("connection_id") else "connection_key"
+        cur.execute(f"""SELECT connection_id,connection_key,channel,status,relay,topic_arn,queue_url,inbound_queue_url,
+                        sns_dlq,sqs_dlq FROM ixl_connections WHERE scope_id=%s AND {key}=%s""", (scope, body.get(key)))
+        row = cur.fetchone()
+        if row:
+            admin_networks.attach(cur, scope, [row])
+            del row["connection_id"]
+        return row
     if action in ("revoke", "credential"):
         cur.execute("""SELECT kind,status,valid_from,revoked_at FROM ixl_credentials
                        WHERE scope_id=%s AND credential_id=%s""", (scope, body.get("credential_id")))

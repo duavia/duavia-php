@@ -21,6 +21,9 @@
 .partnerTerms span{gap:7px;border-radius:20px;background:#eef3ff;color:#25489f;font-size:.88rem;font-weight:560;padding:5px 11px}
 .partnerTerms span:first-child{color:#086449;background:#dff8ef}
 .partnerTerms svg{width:15px;height:15px;color:inherit}
+.partnerFilter{border-color:#bcead9;background:#edfaf5}
+.partnerFilter code,.partnerFilter svg{color:#086449}
+.partnerFilter code{white-space:pre-wrap;min-width:0}
 .partnerFields code{border:1px solid #cedbf6;border-radius:7px;padding:6px 10px;color:#1640b5;background:#f5f8ff}
 .partnerEndpoint{gap:10px;background:var(--paper);padding:11px 13px;border-radius:9px}
 .partnerEndpoint strong{border-radius:5px;color:#076447;letter-spacing:.04em;font-size:.78rem;font-weight:660}
@@ -43,6 +46,8 @@
   dialog:has(.partnerPlan,.partnerCredentials,.partnerSuccess)>.dialogBody{padding:16px}
   .partnerRoute,.partnerIds{grid-template-columns:minmax(0,1fr);gap:10px}
   .partnerRoute,.partnerGrant,.partnerSecret{padding:14px}
+  .partnerFilter{flex-direction:column;align-items:flex-start;gap:6px}
+  .partnerFilter svg{transform:rotate(90deg)}
   .partnerRoute strong{font-size:1.1rem}
   .partnerArrow{transform:rotate(90deg);height:18px;width:18px;margin-left:12px}
   .partnerPlan button,.partnerCredentials button,.partnerSuccess button{min-height:44px}

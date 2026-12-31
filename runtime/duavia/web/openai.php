@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__.'/admin_audit.php';
+require_once __DIR__.'/ai_partner.php';
 
 function aiCheck($ok, string $code = 'ai-response', int $status = 422)
 {
@@ -113,18 +114,12 @@ function aiProposal(string $raw, array $members, $root, string $description): st
     }
     aiCheck($content!==null);
     $proposal = json_decode($content->text);
-    aiCheck(is_object($proposal) && count((array)$proposal)===7 && is_string($proposal->root ?? null)
-        && is_string($proposal->partner ?? null)
+    aiCheck(is_object($proposal) && count((array)$proposal)===8 && is_string($proposal->root ?? null)
+        && is_string($proposal->partner ?? null) && is_object($proposal->ownership ?? null)
         && is_string($proposal->key ?? null) && is_string($proposal->label ?? null)
         && is_array($proposal->relations ?? null) && count($proposal->relations)<=7
         && is_array($proposal->identity ?? null) && is_array($proposal->fields ?? null));
     aiCheck($proposal->identity || $proposal->fields,'ai-no-match');
-    $partner = $proposal->partner;
-    if ($partner!=='') {
-        aiCheck($proposal->fields && preg_match('/\A(?!\s)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,96}(?<!\s)\z/u',$partner)
-            && preg_match('/(?<![\p{L}\p{N}\p{M}_])'.preg_quote($partner,'/').'(?![\p{L}\p{N}\p{M}_])/u',$description),
-            'ai-no-match');
-    }
     aiCheck(isset($members[$proposal->root]) && ($root===null || $root===$proposal->root)
         && preg_match('/\A[a-z][a-z0-9_]{0,37}\z/',$proposal->key) && $proposal->label!=='' && aiStrings($proposal->identity));
     foreach ($proposal->relations as $link) {
@@ -133,6 +128,7 @@ function aiProposal(string $raw, array $members, $root, string $description): st
     foreach ($proposal->fields as $field) {
         aiCheck(is_object($field) && count((array)$field)===2 && aiStrings([$field->key ?? null,$field->source ?? null]));
     }
+    aiPartner($proposal,$members,$description);
     return $proposal;
 }
 
