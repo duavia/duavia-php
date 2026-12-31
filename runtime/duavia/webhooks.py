@@ -123,6 +123,8 @@ def send(db, job, settings, mapping=None):
                 status = connectors.csrf(pool, path, headers)
                 if status is not None:
                     return "retry" if status >= 500 or status in (408, 429) else "failed", status, "sap-csrf", 0
+                if method == "PATCH":
+                    headers["If-Match"] = "*"
             with pool.urlopen(method, path, headers=headers, body=raw, preload_content=False,
                               retries=False, redirect=False) as response:
                 status = response.status

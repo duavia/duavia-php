@@ -24,7 +24,8 @@ J adm_connectors(void){
         "firstName lastName email phone locale note tags taxExempt","email","POST","X-Shopify-Access-Token"),
         "sap",contact("SAP S/4HANA · Business Partner","/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner",
         "OrganizationBPName1 OrganizationBPName2 OrganizationBPName3 OrganizationBPName4 "
-        "SearchTerm1 SearchTerm2 BusinessPartnerIDByExtSystem","OrganizationBPName1","PATCH","Bearer"));
+        "SearchTerm1 SearchTerm2 BusinessPartnerIDByExtSystem BusinessPartnerGrouping AuthorizationGroup",
+        "OrganizationBPName1","PATCH","Bearer"));
 }
 
 void adm_check_connector(J mapping){

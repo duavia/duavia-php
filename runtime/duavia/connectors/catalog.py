@@ -21,7 +21,8 @@ CATALOG = {
                        "firstName lastName email phone locale note tags taxExempt", "email", "POST", "X-Shopify-Access-Token"),
     "sap": contact("SAP S/4HANA · Business Partner", "/sap/opu/odata/sap/API_BUSINESS_PARTNER/A_BusinessPartner",
                    "OrganizationBPName1 OrganizationBPName2 OrganizationBPName3 OrganizationBPName4 "
-                   "SearchTerm1 SearchTerm2 BusinessPartnerIDByExtSystem", "OrganizationBPName1"),
+                   "SearchTerm1 SearchTerm2 BusinessPartnerIDByExtSystem BusinessPartnerGrouping AuthorizationGroup",
+                   "OrganizationBPName1"),
 }
 CATALOG["shopify"]["operations"]["update"]["path"] = CATALOG["shopify"]["operations"]["create"]["path"]
 

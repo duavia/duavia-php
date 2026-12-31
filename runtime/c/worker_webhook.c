@@ -125,7 +125,10 @@ J w_webhook(Channel *p,J route,J job,J settings,J mapping){
     if(*mime)put(headers,"Content-Type",txt(mime));
     if(!mapping)w_sign_headers(url,method,headers,body,size,worker_secret(route,"signature"));
     HttpPolicy policy=!callback&&S(route,"channel","https")&&eq(kind,"sap")?W_SAP:W_PUBLIC;
-    if(eq(kind,"sap"))sap(p,url,headers,settings,policy);
+    if(eq(kind,"sap")){
+        sap(p,url,headers,settings,policy);
+        if(eq(method,"PATCH"))put(headers,"If-Match",txt("*"));
+    }
     J reply=w_fetch(p,method,url,headers,body,size,*kind?1048576:0,I(settings,"connect_seconds"),I(settings,"timeout_seconds"),policy);
     if(!*kind||I(reply,"status")<200||I(reply,"status")>=300)return w_http_result(reply);
     return contact_result(reply,args,kind,alias,modifying);

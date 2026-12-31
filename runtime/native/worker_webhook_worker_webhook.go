@@ -141,6 +141,9 @@ func (s *Server) workerWebhook(ctx context.Context, p *workerPipe, route, job, s
 			headers["Cookie"] = strings.Join(cookies, "; ")
 		}
 		headers["X-CSRF-Token"], headers["Accept"] = csrf, "application/json"
+		if method == http.MethodPatch {
+			headers["If-Match"] = "*"
+		}
 	}
 	r, err := s.workerFetch(ctx, p, method, address, headers, body, limit, connect, timeout, endpoint)
 	status := num(r["status"])
