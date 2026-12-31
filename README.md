@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://duavia.eu/en/"><img src="docs/duavia.svg" width="100%" alt="Duavia. Define Once. Exchange both ways."></a>
+  <a href="https://duavia.eu/en/"><img width="100%" src="https://raw.githubusercontent.com/duavia/.github/main/profile/duavia.svg" alt="Duavia · Information Exchange Layer. Define Once. Exchange both ways."></a>
 </p>
 
 <p align="center">
