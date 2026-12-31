@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 
 from .db import Fault
@@ -13,13 +14,14 @@ VIEWS = {
                     "connection_id,kind,credential_id,status,valid_from,expires_at,revoked_at"),
     "permissions": ("ixl_permissions", "scope_id", "object_key",
                     "object_key,connection_id,direction,operation,fields,record_filter"),
-    "identities": ("ixl_identity_map", "scope_id", "object_key",
-                   "object_key,external_id,connection_id,status,CONVERT(local_key USING utf8mb4) AS identity_key,logical_identity"),
+    "identities": ("ixl_identity_map m JOIN ixl_connections c USING(scope_id,connection_id)", "m.scope_id", "object_key",
+                   "object_key,connection_key,external_id,CONVERT(local_key USING utf8mb4) AS identity_key,"
+                   "m.status AS status,connection_id,logical_identity"),
     "inbox": ("ixl_inbox", "scope_id", "created_at",
               "created_at,object_key,operation,status,connection_id,correlation_id,request_id,external_id,"
               "attempt_no,updated_at,next_attempt_at,result"),
     "outbox": ("ixl_outbox", "scope_id", "created_at",
-               "created_at,object_key,operation,planned_at,origin_connection_id AS connection_id,correlation_id,"
+               "created_at,object_key,operation,planned_at,COALESCE(origin_connection_id,destination_id) AS connection_id,correlation_id,"
                "event_id,root_event_id,batch_id,cdc_position"),
     "deliveries": ("ixl_deliveries d LEFT JOIN ixl_outbox o ON d.scope_id=o.scope_id AND o.event_id=d.event_id "
                    "LEFT JOIN ixl_inbox i ON d.scope_id=i.scope_id AND i.connection_id=d.destination_id AND i.request_id=d.request_id",
@@ -38,12 +40,12 @@ VIEWS = {
 
 def records(cur, actor, body):
     view = body.get("view")
-    if view not in VIEWS:
+    if not isinstance(view, str) or view not in VIEWS:
         raise Fault(404, "view")
     if view in {"access", "scopes", "credentials"}:
         actor.require("Admin", view == "scopes")
     table, scope, default, projection = VIEWS[view]
-    names = [expr.split()[-1] for expr in projection.split(",")]
+    names = [expr.split()[-1] for expr in re.split(r",(?![^()]*\))", projection)]
     key = body.get("sort", default)
     page = body.get("page", 0)
     require(key in names and type(page) is int and 0 <= page <= 100000000, "invalid")
@@ -51,7 +53,7 @@ def records(cur, actor, body):
     args = [actor.scope] if scope else []
     sql = f"SELECT * FROM (SELECT {projection} FROM {table}{where}) AS v WHERE 1=1"
     filters = body.get("filters", {})
-    require(isinstance(filters, dict), "filters")
+    require(isinstance(filters, dict) and all(isinstance(v, str) and len(v) <= 256 for v in filters.values()), "filters")
     if filters.get("channel") and "connection_id" in names and "channel" not in names:
         cur.execute("SELECT connection_id FROM ixl_connections WHERE scope_id=%s AND channel=%s",
                     (actor.scope, filters["channel"]))
@@ -62,14 +64,16 @@ def records(cur, actor, body):
         args.append(tuple(choices))
     for name in names:
         if filters.get(name):
-            require(isinstance(filters[name], str) and len(filters[name]) <= 256, "invalid")
             sql += f" AND v.{name}=%s"
             args.append(filters[name])
     if "created_at" in names:
         for name, op in (("from", ">="), ("to", "<")):
             if filters.get(name):
                 sql += f" AND v.created_at{op}%s"
-                args.append(datetime.fromisoformat(filters[name]).astimezone(timezone.utc).replace(tzinfo=None))
+                try:
+                    args.append(datetime.fromisoformat(filters[name]).astimezone(timezone.utc).replace(tzinfo=None))
+                except (ValueError, OverflowError):
+                    raise Fault(422, "filters") from None
     sql += f" ORDER BY v.{key} " + ("ASC" if body.get("asc") else "DESC")
     skip = {key, "fields", "record_filter", "result", "cdc_position", "destination", "callback", "differences",
             "topic_arn", "queue_url", "inbound_queue_url", "sns_dlq", "sqs_dlq"}
@@ -97,7 +101,7 @@ def attempts(cur, actor, body):
 
 
 def catalog(cur, actor):
-    cur.execute("SELECT object_key,definition FROM ixl_objects WHERE definition IS NOT NULL")
+    cur.execute("SELECT object_key,definition FROM ixl_objects WHERE status='active' AND definition IS NOT NULL ORDER BY object_key")
     objects = list(cur.fetchall())
     cur.execute("""SELECT connection_id,connection_key,channel FROM ixl_connections
                    WHERE scope_id=%s ORDER BY connection_key""", (actor.scope,))

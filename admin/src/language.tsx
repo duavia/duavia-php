@@ -8,7 +8,8 @@ import {aws} from "../../locales/admin/aws"
 import {rest} from "../../locales/admin/rest"
 export const languages = {en:'English',ro:'Română',de:'Deutsch',fr:'Français',es:'Español',it:'Italiano'}
 export type Lang = keyof typeof languages
-const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...rest}
+const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...rest,
+  sns_dlq:aws.snsErrors,sqs_dlq:aws.sqsErrors}
 export const initialLanguage=():Lang=>{
   const code=localStorage.getItem('duavia.language')||navigator.language.split('-')[0]
   return Object.hasOwn(languages,code)? code as Lang:'en'

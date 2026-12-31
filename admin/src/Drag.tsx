@@ -96,6 +96,16 @@ export function Ordered({index,count,move,children}:{index:number,count:number,m
   const {t}=useLocale()
   const [over,set]=useState<number>()
   const origin=useRef(0)
+  function target(e:PointerEvent<HTMLButtonElement>){
+    const pane=e.currentTarget.parentElement?.parentElement
+    const rank=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-rank]')
+    return rank&&rank.parentElement===pane?Number(rank.dataset.rank):undefined
+  }
+  function reset(button:HTMLButtonElement){
+    button.style.transform=''
+    button.style.pointerEvents=''
+    set(undefined)
+  }
   return <div data-rank={index} className="ordered">
     <button type="button" className="grip icon" aria-label={t('order')+' '+(index+1)}
       onKeyDown={e=>{
@@ -111,16 +121,15 @@ export function Ordered({index,count,move,children}:{index:number,count:number,m
       onPointerDown={e=>{origin.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId)}}
       onPointerMove={e=>{
         if(!e.currentTarget.hasPointerCapture(e.pointerId))return
-        const pane=e.currentTarget.parentElement?.parentElement
-        const rank=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>('[data-rank]')
-        if(rank&&rank.parentElement===pane)set(Number(rank.dataset.rank))
+        e.currentTarget.style.pointerEvents='none'
+        set(target(e))
         e.currentTarget.style.transform='translateY('+(e.clientY-origin.current)+'px)'
       }}
-      onPointerCancel={e=>{e.currentTarget.style.transform='';set(undefined)}}
+      onLostPointerCapture={e=>reset(e.currentTarget)}
       onPointerUp={e=>{
-        e.currentTarget.style.transform=''
-        if(over!==undefined&&over!==index)move(index,over)
-        set(undefined)
+        const to=target(e)
+        reset(e.currentTarget)
+        if(to!==undefined&&to!==index)move(index,to)
       }}><GripVertical/>{over!==undefined&&<span>{over+1}</span>}</button>
     <div>{children}</div>
   </div>

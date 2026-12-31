@@ -40,7 +40,7 @@ export function useAction(){
     wait(true);warn('')
     try{await task()}catch(e){warn(error(e))}finally{wait(false)}
   }
-  return {busy,execute,alert:issue?<p role="alert">{issue}</p>:null}
+  return {busy,execute,clear:()=>warn(''),alert:issue?<p role="alert">{issue}</p>:null}
 }
 
 export function Dialog({title,close,children,wide=false}:{title:string,close:()=>void,children:ReactNode,wide?:boolean}){
@@ -99,11 +99,21 @@ export function Badge({status}:{status:string}){
 
 export function display(key:string,value:unknown,lang:string,t:(key:string)=>string,row?:Row):ReactNode {
   if(value==null)return '·'
+  if(key==='operation'){
+    const operation='audit.'+String(value)
+    const label=t(operation)
+    return label===operation?t(String(value)):label
+  }
+  if(key.endsWith('_id'))return String(value)
+  if(key==='identity_key'&&typeof value==='string')return JSON.parse(value).join(' · ')
   if(key==='channel')return value==='https'?'HTTPS':row?.topic_arn?row.queue_url?'SNS → SQS':'Amazon SNS':'Amazon SQS'
   if(key==='status')return <Badge status={String(value)}/>
   if(['changes','relay'].includes(key)||typeof value==='boolean')return t(value?'yes':'no')
   if(typeof value==='number')return value.toLocaleString(lang)
   if(typeof value==='object')return JSON.stringify(value)
-  if(key.endsWith('_at')||key==='valid_from')return new Date(String(value)).toLocaleString(lang)
-  return ['direction','operation','kind','result'].includes(key)?t(String(value)):String(value)
+  if(key.endsWith('_at')||key==='valid_from'||key==='invite_until'){
+    const time=String(value).replace(' ','T')
+    return new Date(time.endsWith('Z')||/[+-]\d\d:\d\d$/.test(time)?time:time+'Z').toLocaleString(lang)
+  }
+  return ['direction','role','kind','result'].includes(key)?t(String(value)):String(value)
 }

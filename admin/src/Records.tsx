@@ -65,6 +65,10 @@ export function Records({view,initial}:{view:string,initial:Row}){
   const remember=()=>{
     if(pane.current) scroll.current=[pane.current.scrollTop,pane.current.scrollLeft,pane.current.closest('main')!.scrollTop]
   }
+  const pageTo=(index:number)=>{
+    scroll.current=[0,pane.current?.scrollLeft||0,0]
+    go(index)
+  }
   useLayoutEffect(()=>{
     const el=pane.current
     if(el){el.scrollTo(scroll.current[1],scroll.current[0]);el.closest('main')!.scrollTo(0,scroll.current[2])}
@@ -91,7 +95,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
       <div className="tablePane" tabIndex={0} ref={pane}>
         <table aria-label={t(view)}>
           <thead><tr>{visible.map(k=><th key={k} aria-sort={sort.sort!==k?'none':sort.asc?'ascending':'descending'}>
-            <button disabled={k==='sessions'} style={{width:pref.width?.[k]||168}} onClick={()=>{order({sort:k,asc:k!==sort.sort||!sort.asc});go(0)}}>
+            <button disabled={k==='sessions'} style={{width:pref.width?.[k]||168}} onClick={()=>{order({sort:k,asc:k!==sort.sort||!sort.asc});pageTo(0)}}>
               {t(k)}{sort.sort===k&&(sort.asc?<ArrowUp/>:<ArrowDown/>)}</button></th>)}
             <th className="tailCell">{t('details')}</th></tr></thead>
           <tbody>{data.rows.map((r,i)=><tr key={i} data-started={!!batch&&batch===r.batch_id} onClick={()=>open('detail',r)}>
@@ -102,8 +106,8 @@ export function Records({view,initial}:{view:string,initial:Row}){
       </div>
       {!data.rows.length&&<p className="quiet">{t('empty')}</p>}
       <div className="row toolbar"><span>{t('page')} {page+1}</span><div className="pair">
-        <button className="icon" disabled={page===0} aria-label={t('back')} onClick={()=>go(page-1)}><ChevronLeft/></button>
-        <button className="icon" disabled={!data.more} aria-label={t('next')} onClick={()=>go(page+1)}><ChevronRight/></button></div></div>
+        <button className="icon" disabled={page===0} aria-label={t('back')} onClick={()=>pageTo(page-1)}><ChevronLeft/></button>
+        <button className="icon" disabled={!data.more} aria-label={t('next')} onClick={()=>pageTo(page+1)}><ChevronRight/></button></div></div>
     </section>}
     {popup==='filter'&&<Dialog title={t('filters')} close={close} wide>
       <form className="form" onSubmit={e=>{
@@ -111,7 +115,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
         new FormData(e.currentTarget).forEach((value,k)=>{
           if(value)criteria[k]=['from','to'].includes(k)?new Date(String(value)).toISOString():value
         })
-        filter(criteria);go(0);close()
+        filter(criteria);pageTo(0);close()
       }}>
         <div className="grid2">{keys.map(k=>{
           const choices=k==='channel'?['https','aws']:k==='status'&&view==='deliveries'?
@@ -125,7 +129,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
             return <label key={k}>{t(k)}<input type="datetime-local" name={k}
               defaultValue={d?new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16):''}/></label>
           })}</div>
-        <div className="actions"><button type="button" onClick={()=>{filter({});go(0);close()}}>{t('reset')}</button>
+        <div className="actions"><button type="button" onClick={()=>{filter({});pageTo(0);close()}}>{t('reset')}</button>
           <button className="primary">{t('filter')}</button></div>
       </form></Dialog>}
     {popup==='columns'&&<Dialog title={t('columns')} close={close}>
@@ -138,7 +142,8 @@ export function Records({view,initial}:{view:string,initial:Row}){
             onKeyUp={e=>update({width:{...pref.width,[key]:+e.currentTarget.value}})}/>
         </>}/></Dialog>}
     {popup==='detail'&&<Detail view={view} row={selection} edit={edit} close={close} saved={saved} open={()=>open('editor',selection)}/>}
-    {popup==='editor'&&<Editor view={view} row={selection} close={close} saved={saved}/>}
+    {popup==='editor'&&<Editor view={view} row={selection} close={close} saved={saved}
+      connection={view==='credentials'?filters.connection_id:undefined}/>}
     {canStart&&popup==='initial'&&<InitialExport close={close} started={id=>{
       scroll.current=[0,0,0];go(0);filter({});order({});highlight(id);saved()
     }}/>}

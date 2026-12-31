@@ -25,13 +25,13 @@ export function Detail({view,row,close,saved,edit,open}:Item&{edit:boolean,open:
   const {t,lang}=useLocale()
   const {api,has,reload}=useWorkspace()
   const [action,choose]=useState(''),[secret,show]=useState('')
-  const {execute,busy,alert}=useAction()
+  const {execute,busy,alert,clear}=useAction()
   const active=row.status==='active'
   const state=view==='objects'?'objectState':'connectionState'
   const canMap=view==='connections'&&has('Admin')
   if(canMap&&action==='rest')return <RestMappings connection={row} close={()=>choose('')}/>
   if(secret)return <Dialog title={t('access')} close={saved}><Secret title="invite" value={secret} onClose={saved}/></Dialog>
-  if(action)return <Dialog title={t(action===state?active?'pause':'resume':action)} close={()=>choose('')}>
+  if(action)return <Dialog key={action} title={t(action===state?active?'pause':'resume':action)} close={()=>{if(!busy){clear();choose('')}}}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       const payload={...row,active:!active,remove:action==='remove',reason:new FormData(e.currentTarget).get('reason')}
@@ -42,7 +42,7 @@ export function Detail({view,row,close,saved,edit,open}:Item&{edit:boolean,open:
         saved()
       })
     }}>
-      <code>{row.login||row.delivery_id||row.object_key||row.connection_key||row.credential_id}</code>
+      <code>{row.login||row.delivery_id||row.object_key||row.connection_key||row.credential_id}{action==='ungrant'?' · '+t(row.role):''}</code>
       {action==='abandon'&&<label>{t('reason')}<input name="reason" maxLength={200} required/></label>}
       {alert}<Save busy={busy} label="confirm"/>
     </form></Dialog>
@@ -68,16 +68,17 @@ export function Detail({view,row,close,saved,edit,open}:Item&{edit:boolean,open:
     {view==='deliveries'&&<Attempts row={row}/>}
     <div className="actions">{commands.map(k=><button key={k} onClick={()=>choose(k)}>{t(k===state?active?'pause':'resume':k)}</button>)}
       {canMap&&<button onClick={()=>choose('rest')}><Waypoints/>REST API</button>}
-      {edit&&['objects','connections','permissions','access'].includes(view)&&<button className="primary" onClick={open}><Edit3/>{t(view==='access'?'grant':'edit')}</button>}
+      {edit&&(['objects','connections','permissions'].includes(view)||view==='access'&&active)&&
+        <button className="primary" onClick={open}><Edit3/>{t(view==='access'?'grant':'edit')}</button>}
     </div></div></Dialog>
 }
 
-export function Editor({view,row,close,saved}:Item){
+export function Editor({view,row,close,saved,connection}:Item&{connection?:string}){
   const {t}=useLocale()
   const {api,reload}=useWorkspace()
   const {data,state}=useLoad('catalog')
   const {busy,alert,execute}=useAction()
-  const [values,set]=useState<Row>({direction:'inbound',kind:'bearer',...row,
+  const [values,set]=useState<Row>({direction:'inbound',kind:'bearer',connection_id:connection,...row,
     role:'',record_filter:row.record_filter?JSON.parse(row.record_filter):null,fields:row.fields?JSON.parse(row.fields):[]})
   const [secret,reveal]=useState<Row>()
   const existing=Object.keys(row).length>0
@@ -85,28 +86,33 @@ export function Editor({view,row,close,saved}:Item){
   const field=(key:string,type='text',required=true)=><label key={key}>{t(key)}
     <input required={required} type={type} autoComplete="off" value={values[key]??''} onChange={e=>assign(key,e.target.value)}/></label>
   const select=(key:string,items:(string|string[])[],fixed=false)=><Select name={t(key)} values={items.map(item=>
-    Array.isArray(item)?item:[item,t(item)])} disabled={existing&&fixed} value={values[key]} change={v=>{
+    Array.isArray(item)?item:[item,t(item)])} disabled={existing&&fixed||key==='operation'&&!def} value={values[key]} change={v=>{
       if(['direction','object_key'].includes(key))set(p=>({...p,[key]:v,operation:'',fields:[],record_filter:null}))
       else if(key==='operation')set(p=>({...p,operation:v,fields:[]}))
+      else if(key==='kind')set(p=>({...p,kind:v,credential_id:'',material:'',import:false}))
       else assign(key,v)
     }}/>
   const check=(key:string)=><CheckBox name={t(key)} value={values[key]} onChange={v=>assign(key,v)}/>
   const obj=data?.objects.find((item:Row)=>item.object_key===values.object_key)
   const def=obj?JSON.parse(obj.definition):null
   const source=values.direction==='outbound'?'read':values.operation
-  const fields:string[]=def?.operations?.[source]?.fields||[]
+  const available:string[]=def?.operations?.[source]?.fields||[]
+  const fields=values.operation==='export'?available.filter(key=>def.operations.read?.fields?.includes(key)&&def.operations.export?.fields?.includes(key)):available
+  const publishing=['create','update','delete','export'].filter(op=>op!=='export'||def?.operations?.export)
   const keys:string[]=def?.identity?.localKey.filter((key:string)=>key!==def.identity.tenant?.column)||[]
   if(view==='connections')return data?<Connection row={row} options={data.aws} close={close} saved={saved}/>:
     <Dialog title={t('connections')} close={close}>{state}</Dialog>
   if(secret)return <Dialog title={t(view)} close={saved}>
     {secret.credential_id&&<code>{secret.credential_id}</code>}
     <Secret value={secret.secret} title={view==='access'?'invite':'secret'} onClose={saved}/></Dialog>
-  return <Dialog title={t(view)+' · '+t(existing?'edit':'new')} close={close} wide={['access','permissions'].includes(view)}>
+  return <Dialog title={t(view)+' · '+t(existing?'edit':'new')} close={()=>{if(!busy)close()}} wide={['access','permissions'].includes(view)}>
     {state||<form className="form" onSubmit={e=>{
       e.preventDefault()
       execute(async()=>{
         const payload={...values}
         if(view==='access'&&!values.role)throw Error('invalid')
+        if(view==='permissions'&&values.operation==='export'&&!values.fields.includes('id'))throw Error('fields-denied')
+        if(view==='permissions'&&values.operation==='read'&&!values.fields.length)throw Error('fields-denied')
         if(view==='identities')payload.identity_key=keys.map(k=>values['key.'+k])
         if(!values.import&&values.kind==='signature'){delete payload.credential_id;delete payload.material}
         const result=await api(operations[view],payload)
@@ -117,8 +123,8 @@ export function Editor({view,row,close,saved}:Item){
     }}>
       {view==='scopes'&&<>{field('scope_key')}{field('tenant_id')}</>}
       {view==='access'&&<>{existing?<strong>{row.login}</strong>:field('login')}
-        <Board choices={['Admin','Designer','Operator','Auditor']} zones={['@user']} from={t('roles')} to={t('grant')}
-          label={v=>v==='@user'?values.login||t('login'):v} selected={values.role?[values.role]:[]}
+        <Board choices={['Admin','Designer','Operator','Auditor'].filter(r=>r!==row.role)} zones={['@user']} from={t('roles')} to={t('grant')}
+          label={v=>v==='@user'?values.login||t('login'):t(v)} selected={values.role?[values.role]:[]}
           remove={()=>assign('role','')} send={role=>assign('role',role)}/></>}
       {['credentials','identities','permissions'].includes(view)&&select('connection_id',
         data?.connections.map((c:Row)=>[c.connection_id,c.connection_key]),true)}
@@ -133,8 +139,8 @@ export function Editor({view,row,close,saved}:Item){
         {field('external_id')}</>}
       {view==='permissions'&&<>
         {select('direction',['inbound','outbound'],true)}
-        {select('operation',values.direction==='outbound'?['create','update','delete','export']:Object.keys(def?.operations||{}),true)}
-        {values.operation&&fields.length>0&&<Board choices={fields} zones={['@operation']} from={t('fields')} to={t('operation')}
+        {select('operation',values.direction==='outbound'?publishing:Object.keys(def?.operations||{}),true)}
+        {values.operation&&fields.length>0&&<Board key={values.operation} choices={fields} zones={['@operation']} from={t('fields')} to={t('operation')}
           label={key=>key==='@operation'?t(values.operation):key} selected={values.fields}
           send={key=>assign('fields',[...values.fields,key])} remove={key=>assign('fields',values.fields.filter((f:string)=>f!==key))}/>}
         {def&&values.operation&&<RuleBuilder rule={values.record_filter} fields={def.fields} change={rule=>assign('record_filter',rule)}/>}

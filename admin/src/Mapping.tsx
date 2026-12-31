@@ -1,3 +1,4 @@
+import {useRef} from "react"
 import {Plus,Trash2,ArrowRight,Link2,FunctionSquare} from "lucide-react"
 import {useLocale} from "./language"
 import {Select,CheckBox} from "./controls"
@@ -35,8 +36,8 @@ export function Relations({d,set,tables,references}:ObjectForm){
         <div className="row"><h3 className="pair"><Link2 size={18}/>{link.key||t('table')}</h3>
           <button type="button" className="icon" aria-label={t('remove')} onClick={()=>set({relations:items.filter(x=>x!==link)})}><Trash2/></button></div>
         <div className="grid3">
-          <Select name={t('table')} values={tables.filter(x=>!used.includes(x.name)).map(x=>x.name)} value={link.table}
-            change={table=>update({table,key:table,on:[['','']]})}/>
+          <Select name={t('table')} values={tables.filter(x=>x.name===link.table||!linked.includes(x.name)).map(x=>x.name)} value={link.table}
+            change={table=>update({table,key:table,object:undefined,on:[['','']]})}/>
           <label>{t('label')}<input value={link.key} required onChange={e=>update({key:e.target.value})}/></label>
           <Select name={t('mapping')} values={references.filter(r=>r.table===link.table).map(r=>r.key)} optional value={link.object}
             change={object=>update({object:object||undefined})}/>
@@ -63,9 +64,32 @@ export function Relations({d,set,tables,references}:ObjectForm){
 export function Fields({d,set,tables}:ObjectForm){
   const {t}=useLocale()
   const rows:Row[]=d.fields
+  const aliases=useRef(rows.map(f=>f.key))
   const sources=tables.filter(tb=>tb.name===d.root||d.relations.some((r:Row)=>r.table===tb.name)).flatMap(tb=>
     tb.columns.map((c:Row)=>({...c,source:tb.name+'.'+c.name,table:tb.name})))
-  const col=sources.map(c=>c.source)
+  const col=sources.filter(c=>{
+    if(c.table===d.root&&d.identity.localKey.includes(c.name))return false
+    return !d.relations.some((r:Row)=>r.on.some(([left,right]:string[])=>
+      c.source===right||c.source===left&&(r.owned||!r.object)))
+  }).map(c=>c.source)
+  function changeField(index:number,patch?:Row){
+    const key=aliases.current[index]
+    const fields=patch?replace(rows,index,patch):rows.filter((_,i)=>i!==index)
+    if(patch){
+      if(!patch.key||key===patch.key||aliases.current.includes(patch.key))return set({fields})
+      aliases.current[index]=patch.key
+    }else aliases.current.splice(index,1)
+    if(!key||aliases.current.includes(key))return set({fields})
+    const operations:Row={}
+    for(const op of Object.keys(d.operations)){
+      const rule={...d.operations[op]}
+      for(const group of ['fields','required','filters','sort','expected','expectedOnChange']){
+        if(rule[group])rule[group]=rule[group].flatMap((v:string)=>v!==key?[v]:patch?[patch.key]:[])
+      }
+      operations[op]=rule
+    }
+    set({fields,operations,writesConfirmed:false})
+  }
   const describe=(source:string,key?:string)=>{
     const column=sources.find(x=>x.source===source)
     const link=d.relations.find((r:Row)=>r.object&&r.on.some((p:string[])=>p[0]===source))
@@ -75,14 +99,19 @@ export function Fields({d,set,tables}:ObjectForm){
       target:undefined,mapping:link?.object,length:column.length||undefined,precision:column.precision||undefined,scale:column.scale??undefined}
   }
   const move=(from:number,to:number)=>{
+    aliases.current.splice(to+1,0,...aliases.current.splice(from+1,1))
     const fields=[...rows];fields.splice(to+1,0,...fields.splice(from+1,1));set({fields})
+  }
+  const append=(field:Row)=>{
+    aliases.current.push('')
+    set({fields:[...rows,field]})
   }
   return <>
     <Board choices={col.filter(v=>!rows.some(r=>r.source===v))} zones={['@fields']}
-      from={t('source')} to={t('fields')} label={v=>v==='@fields'?d.key:v} send={v=>set({fields:[...rows,describe(v)]})}/>
+      from={t('source')} to={t('fields')} label={v=>v==='@fields'?d.key:v} send={v=>append(describe(v))}/>
     {rows.map((f,i)=>{
       if(!i)return <div className="pair" key={i}><code>{f.source}</code><ArrowRight size={17}/><code>id</code></div>
-      const update=(patch:Row)=>set({fields:replace(rows,i,patch)})
+      const update=(patch:Row)=>changeField(i,patch)
       const c=f.calc
       const relation=d.relations.find((r:Row)=>r.table===f.source?.split('.')[0])
       const reference=d.relations.find((r:Row)=>r.object&&r.on.some((p:string[])=>p[0]===f.source))
@@ -92,8 +121,9 @@ export function Fields({d,set,tables}:ObjectForm){
           {c?<Select name={t('calculation')} values={['concat','add','subtract','multiply'].map(k=>[k,t(k)])} value={c.op}
             change={op=>update({calc:{...c,op,nulls:'propagate'},type:op==='concat'?'string':'decimal'})}/>:
             <Select name={t('source')} values={col} value={f.source} change={v=>update(describe(v,f.key))}/>}
-          <div className="pair"><ArrowRight/><label>{t('externalKey')}<input required value={f.key} onChange={e=>update({key:e.target.value})}/></label></div>
-          <button type="button" className="icon" aria-label={t('remove')} onClick={()=>set({fields:rows.filter(x=>x!==f)})}><Trash2/></button>
+          <div className="pair"><ArrowRight/><label>{t('externalKey')}<input required pattern="[a-zA-Z][a-zA-Z0-9_]{0,63}"
+            value={f.key} onChange={e=>update({key:e.target.value})}/></label></div>
+          <button type="button" className="icon" aria-label={t('remove')} onClick={()=>changeField(i)}><Trash2/></button>
         </div>
         {c&&<div className="grid3">{c.args.map((v:string,k:number)=><Select key={k} name={t('source')+' '+(k+1)} values={col} value={v}
             change={name=>update({calc:{...c,args:c.args.map((a:string,q:number)=>q===k?name:a)}})}/>)}
@@ -112,8 +142,8 @@ export function Fields({d,set,tables}:ObjectForm){
         </div>
       </div></details></Ordered>
     })}
-    <div><button type="button" onClick={()=>set({fields:[...rows,{key:'',type:'string',nullable:true,
-      calc:{op:'concat',args:['',''],nulls:'propagate'}}]})}><FunctionSquare/>{t('calculation')}</button></div>
+    <div><button type="button" onClick={()=>append({key:'',type:'string',nullable:true,
+      calc:{op:'concat',args:['',''],nulls:'propagate'}})}><FunctionSquare/>{t('calculation')}</button></div>
   </>
 }
 

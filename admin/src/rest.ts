@@ -46,9 +46,11 @@ export function fieldKeys(definition:Row|undefined,m:Mapping,document=false){
   const allowed=(key:string)=>!document||definition?.fields.some((f:Row)=>f.key===key&&f.type==='string'&&!f.mapping)
   if(m.direction==='inbound'){
     const op=operations[m.operation]
-    const required:string[]=[...(op?.required||[])]
-    if(m.operation!=='create')required.push('id')
-    return {keys:[...new Set<string>(['id',...(m.operation==='delete'?[]:(op?.fields||[]).filter(allowed))])],required}
+    const expected:string[]=m.format==='ixl'?op?.expected||[]:[]
+    const required:string[]=[...(op?.required||[]),...expected]
+    if(m.operation!=='create'||m.format==='ixl')required.push('id')
+    const fields=m.operation==='delete'?[]:(op?.fields||[]).filter(allowed)
+    return {keys:[...new Set<string>(['id',...fields,...expected])],required}
   }
   const fields:string[]=operations.read?.fields||[]
   const keys=m.operation==='export'?fields.filter(key=>operations.export?.fields?.includes(key)):fields

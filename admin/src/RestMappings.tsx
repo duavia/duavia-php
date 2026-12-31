@@ -130,7 +130,8 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
         </div>
         {!inbound&&m.path&&!routeValid&&<p role="alert">{t(noBody?'deletePath':'invalid-path')}</p>}
         {!noBody&&<RestFormat key={[m.object_key,m.direction,m.operation,m.format].join('.')}
-          m={m} profiles={catalog.profiles} keys={keys} change={update=>{patch(update);load([])}}/>}
+          m={m} profiles={catalog.profiles} definition={current.definition}
+          change={update=>{patch(update);load([])}}/>}
       </>}
       </>:<RestFields m={m} patch={patch} keys={keys} required={required} sources={sources} load={load}
         profile={profile} mandatory={mandatory} assigned={assigned}/>}

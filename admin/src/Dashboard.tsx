@@ -1,4 +1,4 @@
-import {useEffect,useState} from "react"
+import {useEffect,useState,useRef} from "react"
 import {ArrowUpRight,RefreshCw,Radio,Inbox,Webhook,Send,Timer,History,CheckCircle2,Database,Layers,Cable,ShieldCheck} from "lucide-react"
 import {Badge,Dialog,Header,Save,useAction,useLoad,useWorkspace,display} from "./controls"
 import {useLocale} from "./language"
@@ -9,23 +9,37 @@ export function Dashboard({cdc,initialData}:{cdc:boolean,initialData?:Row}){
   const {t,lang,error}=useLocale()
   const {api,has,open,scope}=useWorkspace()
   const [data,set]=useState<Row|undefined>(initialData),[issue,warn]=useState('')
-  const [revision,update]=useState(0),[stream,live]=useState(false)
-  const refresh=()=>update(i=>i+1)
+  const [loading,wait]=useState(false),[stream,live]=useState(false)
+  const fetchMetrics=useRef<()=>void>(()=>{})
+  const refresh=()=>fetchMetrics.current()
   const [action,choose]=useState('')
-  const {busy,alert,execute}=useAction()
+  const {busy,alert,execute,clear}=useAction()
   useEffect(()=>{
+    let active=true,running=false,pending=false
+    async function load(){
+      if(running){pending=true;return}
+      running=true;wait(true)
+      do{
+        pending=false
+        try{
+          const value=await api('dashboard')
+          if(active){set(value);warn('')}
+        }catch(e){if(active)warn(error(e))}
+      }while(active&&pending)
+      running=false
+      if(active)wait(false)
+    }
+    fetchMetrics.current=load
+    load()
     const source=new EventSource('/admin/service/events?scope='+encodeURIComponent(scope))
     source.onopen=()=>live(true)
     source.onerror=()=>live(false)
-    source.onmessage=refresh
-    return ()=>source.close()
-  },[scope])
-  useEffect(()=>{
-    let active=true
-    api('dashboard').then(v=>{if(active){set(v);warn('')}},e=>{if(active)warn(error(e))})
-    return ()=>{active=false}
-  },[revision,api])
-  if(!data)return issue?<p role="alert">{issue}</p>:<RefreshCw className="spin"/>
+    source.onmessage=load
+    return ()=>{active=false;source.close()}
+  },[scope,api])
+  const reload=<button className="icon" aria-label={t('refresh')} disabled={loading} onClick={refresh}>
+    <RefreshCw className={loading?'spin':''}/></button>
+  if(!data)return issue?<><Header title={t(cdc?'CDC':'dashboard')}>{reload}</Header><p role="alert">{issue}</p></>:<RefreshCw className="spin"/>
   const m=data.metrics
   const groups=[['connections',Cable],['inbox',Inbox],['deliveries',Webhook],['exports',Layers]] as const
   const figures=[
@@ -36,10 +50,10 @@ export function Dashboard({cdc,initialData}:{cdc:boolean,initialData?:Row}){
   const toggle=m.paused?'resume':'pause'
   return <div className="form">
     <Header title={t(cdc?'CDC':'dashboard')}>
-      {stream&&<span className="live">Live</span>}
-      <button className="icon" aria-label={t('refresh')} onClick={refresh}><RefreshCw/></button>
+      {stream&&<span className="live">{t('live')}</span>}
+      {reload}
       {has('Operator',true)&&<button disabled={!m.exclusive} onClick={()=>choose(toggle)}>{t(toggle)}</button>}
-      {has('Operator',true)&&cdc&&m.paused&&<button className="primary" onClick={()=>choose('reconcile')}>{t('reconcile')}</button>}
+      {has('Operator',true)&&cdc&&m.paused&&<button className="primary" disabled={!m.exclusive} onClick={()=>choose('reconcile')}>{t('reconcile')}</button>}
     </Header>
     {issue&&<p role="alert">{issue}</p>}
     <div className="overview">
@@ -67,9 +81,9 @@ export function Dashboard({cdc,initialData}:{cdc:boolean,initialData?:Row}){
       <span className="pair"><ShieldCheck/>{t('latest')}</span><ArrowUpRight/></button>
       {!m.activity.length&&<p className="quiet">{t('empty')}</p>}
       {m.activity.map((item:Row,i:number)=><button className="row line" key={i} onClick={()=>open('audit',{correlation_id:item.correlation_id})}>
-        <span className="pair"><Badge status={item.result}/>{item.actor} · {t(item.operation)} · {item.resource}</span>
+        <span className="pair"><Badge status={item.result}/>{item.actor} · {display('operation',item.operation,lang,t)} · {item.resource}</span>
         <span className="muted">{display('created_at',item.created_at,lang,t)}</span></button>)}</section>
-    {action&&<Dialog title={t(action)+' · Duavia IXL'} close={()=>choose('')}>
+    {action&&<Dialog title={t(action)+' · Duavia IXL'} close={()=>{if(!busy){clear();choose('')}}}>
       <div className="form">{alert}<button className="primary" disabled={busy} onClick={()=>execute(async()=>{
         await api(action,{confirmed:true});choose('');refresh()
       })}><CheckCircle2/>{t('confirm')}</button></div></Dialog>}
@@ -77,13 +91,13 @@ export function Dashboard({cdc,initialData}:{cdc:boolean,initialData?:Row}){
 }
 
 export function Settings(){
-  const {data,state}=useLoad('settings')
+  const {data,state,refresh}=useLoad('settings')
   const {api,has}=useWorkspace()
   const {t}=useLocale()
   const {execute,busy,alert}=useAction()
   const [saved,mark]=useState(false)
   const edit=has("Admin",true)
-  if(!data)return state
+  if(!data)return <><Header title={t('settings')}><button className="icon" aria-label={t('refresh')} onClick={refresh}><RefreshCw/></button></Header>{state}</>
   return <div className="form"><Header title={t('settings')}/>
     <form className="panel form" onChange={()=>mark(false)} onSubmit={e=>{
       e.preventDefault()
@@ -91,7 +105,7 @@ export function Settings(){
       execute(async()=>{await api('saveSettings',values);mark(true)})
     }}>
       <div className="grid3">{Object.entries(data).map(([k,v])=><label key={k}>{t(k)}
-        <input type="number" min={1} required name={k} defaultValue={v} disabled={!edit}/></label>)}</div>
+        <input type="number" min={1} required name={k} defaultValue={v} disabled={!edit||busy}/></label>)}</div>
       {alert}{saved&&<p className="success" role="status">{t('saved')}</p>}{edit&&<Save busy={busy}/>}
     </form></div>
 }

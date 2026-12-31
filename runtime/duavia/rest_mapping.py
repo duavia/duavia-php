@@ -129,7 +129,11 @@ def _validate(mapping, definition, route):
         allowed = set(rule.get("fields", [])) if op != "delete" else set()
         require(set(rule.get("required", [])) <= fields.keys(), "invalid-fields")
         require(op == "create" or "id" in fields, "invalid-fields")
-        require(op != "update" or len(fields) > 1, "invalid-fields")
+        require(op != "update" or allowed.intersection(fields), "invalid-fields")
+        if mapping["format"] == "ixl":
+            expected = set(rule.get("expected", []))
+            require(expected <= fields.keys(), "invalid-fields")
+            allowed.update(expected)
         allowed.add("id")
     else:
         require(route["channel"] == "https" or route["channel"] == "aws" and route["queue_url"], "invalid-endpoint")

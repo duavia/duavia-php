@@ -17,7 +17,7 @@ from .shape import Shape, require, names
 def connection(cur, db, actor, body):
     actor.require("Admin")
     channel, key = body.get("channel"), body.get("connection_key")
-    require(channel in ("https", "aws") and key and len(key) <= 96, "connection-key")
+    require(channel in ("https", "aws") and isinstance(key, str) and key.strip() and len(key) <= 96, "connection-key")
     destination, callback = body.get("destination") or None, body.get("callback") or None
     transport = Delivery(db)
     for endpoint in (destination, callback):
@@ -100,8 +100,12 @@ def valid_rule(rule, allowed, depth=0):
             require(field["type"] in ("date", "datetime", "integer", "decimal"), "invalid-filter")
         values = rule["value"] if op == "in" else [rule["value"]]
         require(type(values) is list and 0 < len(values) <= 200, "invalid-filter")
-        for value in values:
-            parse_field(field, value)
+        for i, value in enumerate(values):
+            parsed = parse_field(field, value)
+            require(parsed is not None, "invalid-filter")
+            if field["type"] == "datetime":
+                values[i] = parsed.isoformat(timespec="microseconds") + "Z"
+        rule["value"] = values if op == "in" else values[0]
 
 
 def permission(cur, db, actor, body):

@@ -40,7 +40,8 @@ export function Connection({row,options,close,saved}:Props){
   useEffect(()=>{form.current?.closest('dialog')?.scrollTo(0,0)},[step])
   const text=(key:string,required=true)=><label>{t(key)}{!required?' · '+t('optional'):''}
     <input required={required} type={key==='connection_key'?'text':'url'} value={values[key]||''}
-      maxLength={key==='connection_key'?96:2048} pattern={key==='connection_key'?undefined:'https://.+'}
+      maxLength={key==='connection_key'?96:2048} pattern={key==='connection_key'?'.*\\S.*':'https://.+'}
+      onInvalid={e=>{const panel=e.currentTarget.closest('details');if(panel)panel.open=true}}
       onChange={e=>set({...values,[key]:e.target.value})}/></label>
   const field=(key:string,required=true,secret=false)=><label>{t(key)}{!required?' · '+t('optional'):''}
     <input required={required} type={secret?'password':'text'} autoComplete="off" spellCheck={false}

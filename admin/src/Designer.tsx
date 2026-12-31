@@ -12,8 +12,11 @@ const icons=[Database,KeyRound,Network,Workflow,ListChecks,FileCode2]
 export interface ObjectForm {d:Row,tables:Row[],references:Row[],set:(changes:Row)=>void}
 
 export function Designer({selected,close}:{selected:Row,close:()=>void}){
+  const {t}=useLocale()
   const {data,state}=useLoad('designer',{object_key:selected.object_key})
-  return data?<Wizard data={data} close={close}/>:state
+  return data?<Wizard data={data} close={close}/>:<div className="form">
+    <div><button onClick={close}><ArrowLeft/>{t('back')}</button></div>{state}
+  </div>
 }
 
 function Wizard({data,close}:{data:Row,close:()=>void}){
@@ -41,16 +44,17 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
     await api('draft',{object_key:d.key,definition:d})
     mark(true)
   }
+  const validDraft=!!d.label&&d.label.length<=160&&/^[a-z][a-z0-9_]{0,37}$/.test(d.key)
   const enabled=step===0?!!(d.key&&d.label&&root):step===1?d.identity.localKey.some((key:string)=>key!==tenant):true
   return <div className="form">
-    <div className="row"><div className="pair"><button className="icon" aria-label={t('back')} onClick={close}><ArrowLeft/></button>
-      <h2>Object Designer</h2></div>
+    <div className="row"><div className="pair"><button disabled={busy} className="icon" aria-label={t('back')} onClick={close}><ArrowLeft/></button>
+      <h2>{t('objectDesigner')}</h2></div>
       <div className="pair">{saved&&<span className="pair success" role="status"><Check size={16}/>{t('saved')}</span>}
-        <button disabled={busy||!d.key||saved} onClick={()=>execute(persist)}>{t('save')}</button></div></div>
+        <button disabled={busy||!validDraft||saved} onClick={()=>execute(persist)}>{t('save')}</button></div></div>
     <div className="steps">{stages.map((s,i)=>{const Icon=icons[i]
-      return <button key={s} disabled={i>step} aria-current={step===i?'step':undefined} onClick={()=>go(i)}>
+      return <button key={s} disabled={busy||i>step} aria-current={step===i?'step':undefined} onClick={()=>go(i)}>
         <Icon/>{t(s)}</button>})}</div>
-    <form className="panel form" onSubmit={e=>{e.preventDefault();if(step<5&&enabled)go(step+1)}}>
+    <form className="panel form" inert={busy} onSubmit={e=>{e.preventDefault();if(step<5&&enabled)go(step+1)}}>
       <div className="row"><h2>{t(stages[step])}</h2>
         {!step&&has("Admin",true)&&<button type="button" onClick={()=>show('refreshSchema')}><RefreshCw/>{t('refreshSchema')}</button>}</div>
       {step===0&&<>
@@ -71,9 +75,10 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
       </>}
       {step===1&&<div className="grid2">
         <Select name={t('localKey')} value={d.identity.localKey.join(', ')}
-          values={(root?.indexes||[]).filter((i:Row)=>i.unique&&!i.partial).map((i:Row)=>[i.columns.join(', '),i.name+' · '+i.columns.join(', ')])}
+          values={(root?.indexes||[]).filter((i:Row)=>i.unique&&!i.partial&&i.columns.every((k:string)=>
+            root?.columns.some((c:Row)=>c.name===k&&!c.nullable))).map((i:Row)=>[i.columns.join(', '),i.name+' · '+i.columns.join(', ')])}
           change={v=>identity(v.split(', '),'')}/>
-        <Select name={t('tenant')} values={d.identity.localKey.length>1?d.identity.localKey.slice(0,1):[]}
+        <Select name={t('tenant')} values={d.identity.localKey.length>1?d.identity.localKey:[]}
           optional value={tenant} change={s=>identity(d.identity.localKey,s)}/></div>}
       {step===2&&<Relations {...form}/>}
       {step===3&&<Fields {...form}/>}
@@ -96,7 +101,7 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
       </div>
     </form>
     {modal&&<Migration action={modal} object={d.key} plan={plan} close={()=>show('')} done={result=>{
-      if(modal==='refreshSchema')setTables(result.tables)
+      if(modal==='refreshSchema'){setTables(result.tables);preview(undefined)}
       if(modal==='plan')preview(result)
       if(modal==='apply')close()
       show('')
@@ -109,7 +114,7 @@ function Migration({action,object,plan,close,done}:{action:string,object:string,
   const {t}=useLocale()
   const [confirmed,confirm]=useState(false)
   const {execute,busy,alert}=useAction()
-  return <Dialog title={t(action)} close={close}>
+  return <Dialog title={t(action)} close={()=>{if(!busy)close()}}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       const credentials=Object.fromEntries(new FormData(e.currentTarget))

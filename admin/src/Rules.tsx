@@ -13,9 +13,9 @@ function FormValue({name,type,value,onChange}:{name:string,type:string,value:any
   const {t}=useLocale()
   if(type==='boolean')return <Select name={name} values={[[ 'true',t('yes')],['false',t('no')]]}
     value={value===undefined?'':String(value)} change={v=>onChange(v==='true')}/>
-  const text=type==='datetime'&&value?new Date(value).toISOString().slice(0,19):value??''
+  const text=type==='datetime'&&value?new Date(value).toISOString().slice(0,23):value??''
   return <label>{name}{type==='datetime'?' · UTC':''}
-    <input required type={inputType(type)} value={text} step={type==='datetime'?1:undefined}
+    <input required type={inputType(type)} value={text} step={type==='datetime'?0.001:undefined}
       onChange={event=>{
         const v=event.target.value
         onChange(!v?undefined:type==='integer'?Number(v):type==='datetime'?new Date(v+'Z').toISOString():v)
@@ -37,10 +37,10 @@ function Rule({rule,fields,change,depth=0}:Props){
         const list=v?rules.map((r,j)=>i===j?v:r):rules.filter((_,j)=>i!==j)
         change(list.length?{[group]:list}:null)
       }}/>)}
-      <div className="actions">
+      {rules.length<100&&<div className="actions">
         <button type="button" onClick={()=>change({[group]:[...rules,{op:'eq'}]})}><Plus/>{t('condition')}</button>
         {depth<8&&<button type="button" onClick={()=>change({[group]:[...rules,{or:[{op:'eq'}]}]})}><Plus/>{t('group')}</button>}
-      </div>
+      </div>}
     </div>
   }
   const multiple=rule.op==='in'
@@ -58,7 +58,7 @@ function Rule({rule,fields,change,depth=0}:Props){
       {multiple&&values.length>1&&<button className="icon" aria-label={t('remove')} type="button" onClick={()=>
         change({...rule,value:values.filter((_:unknown,j:number)=>i!==j)})}><Trash2/></button>}
     </div>)}
-    {multiple&&<button type="button" onClick={()=>change({...rule,value:[...values,'']})}><Plus/>{t('value')}</button>}
+    {multiple&&values.length<200&&<button type="button" onClick={()=>change({...rule,value:[...values,'']})}><Plus/>{t('value')}</button>}
   </div>
 }
 

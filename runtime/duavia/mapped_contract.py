@@ -42,9 +42,12 @@ def payload(shape, mapping, fields, required):
 
 def inbound(api, shape, mapping, writable, required, expected, mandatory):
     op = mapping["operation"]
-    fields = {k: v for k, v in mapping["fields"].items() if k == "id" or k in writable}
+    allowed = writable | mandatory if mapping["format"] == "ixl" else writable
+    fields = {k: v for k, v in mapping["fields"].items() if k == "id" or k in allowed}
+    if mapping["format"] == "ixl" and not mandatory <= fields.keys():
+        return
     need = required | ({"id"} if op != "create" or mapping["format"] == "ixl" else set())
-    if not need <= fields.keys() or (op == "update" and len(fields) < 2):
+    if not need <= fields.keys() or (op == "update" and not writable.intersection(fields)):
         return
     name = shape.key + "." + op
     path = "/mapped/" + shape.key + "/" + op

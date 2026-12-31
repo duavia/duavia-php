@@ -50,7 +50,7 @@ export function Setup(){
     {enrollment?<div className="form">
       <div className="pair success"><Check/>{t('ready')}</div>
       <Secret title="invite" value={enrollment}/>
-      <a className="primary" href={read('adminOrigin')+'/admin'}>Admin Center <ArrowRight/></a>
+      <a className="primary" href={read('adminOrigin')+'/admin'}>{t('adminCenter')} <ArrowRight/></a>
     </div>:<form className="form" key={step} onSubmit={e=>{e.preventDefault();next()}}>
       <span className="eyebrow"><Icon size={18}/>{t('setup')} · 0{step+1} / 05</span><h1>{t(steps[step])}</h1>
       {step===4?<pre tabIndex={0}>{ddl.join(';\n\n')}</pre>:<div className={step===3?'grid2':'form'}>

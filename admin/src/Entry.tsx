@@ -81,7 +81,7 @@ export function Login({onLogin}:{onLogin:()=>void}){
   }
   return <Entry>{recovery?<Secret title="recovery" value={recovery} onClose={onLogin}/>:
     <form className="form" onSubmit={e=>{e.preventDefault();submit(new FormData(e.currentTarget))}}>
-      <Fingerprint className="badgeIcon"/><h1>{enroll?t('enroll'):'Admin Center'}</h1>
+      <Fingerprint className="badgeIcon"/><h1>{t(enroll?'enroll':'adminCenter')}</h1>
       {enroll&&<>
         <label>{t('login')}<input autoFocus required name="login" autoComplete="username" pattern="[a-zA-Z0-9._@+\-]{1,128}"/></label>
         <label>{t('key')}<input required type="password" autoComplete="off" name="key"/></label>
