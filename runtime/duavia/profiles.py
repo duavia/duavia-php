@@ -88,8 +88,10 @@ def ixl_event(mapping, event, projected):
     body["data"] = projected
     if "expected" in event:
         paths = mapping["fields"]
-        old = document(event["expected"], paths.keys())
-        body["expected"] = {paths[k]: value for k, value in old.items()}
+        old = document(event["expected"])
+        expected = {paths[k]: value for k, value in old.items() if k in paths}
+        if expected:
+            body["expected"] = expected
     return body
 
 

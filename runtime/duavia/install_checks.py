@@ -20,11 +20,17 @@ def credentials(user):
 
 def origin(value):
     require(type(value) is str, "invalid-origin")
-    url = urlsplit(value)
-    require(url.scheme == "https" and url.hostname and "." in url.hostname and not url.username
-            and not url.password and value == "https://" + url.netloc and url.hostname == url.netloc.split(":")[0]
-            and (url.port is None or 1 <= url.port < 65536), "invalid-origin")
-    return url.hostname
+    try:
+        url = urlsplit(value)
+        port = url.port
+    except ValueError as error:
+        raise Fault(422, "invalid-origin") from error
+    host = url.hostname
+    require(value == "https://" + url.netloc and url.username is None and host and "." in host and len(host) <= 253
+            and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", part) for part in host.split("."))
+            and url.netloc.split(":")[0].lower() == host and not url.netloc.endswith(":") and port != 0,
+            "invalid-origin")
+    return host, "https://" + host + (f":{port}" if port and port != 443 else "")
 
 
 def certificate(payload, host):
@@ -45,8 +51,9 @@ def certificate(payload, host):
 def configuration(payload):
     options = {k: payload.get(k) for k in ("language", "adminOrigin", "apiOrigin", "host", "database", "port", "serverId", "mysqlCa")}
     require(options["language"] in ("en", "ro", "de", "fr", "it", "es"), "language")
-    admin = origin(options["adminOrigin"])
-    require(admin != origin(options["apiOrigin"]), "separate-origins")
+    admin, options["adminOrigin"] = origin(options["adminOrigin"])
+    api, options["apiOrigin"] = origin(options["apiOrigin"])
+    require(admin != api, "separate-origins")
     certificate(payload, admin)
     require(type(options["port"]) is int and 0 < options["port"] < 65536
             and type(options["serverId"]) is int and 0 < options["serverId"] < 2**32, "invalid-port-or-id")

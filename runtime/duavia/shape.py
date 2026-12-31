@@ -17,6 +17,10 @@ def names(values):
     return [name(v) for v in values]
 
 
+def expected_fields(rule):
+    return {field for key in ("expected", "expectedOnChange") for field in names(rule.get(key, []))}
+
+
 def quote(value):
     return chr(96) + name(value) + chr(96)
 
@@ -86,8 +90,7 @@ class Shape:
             pending.remove(link)
         self.tables = list(self.tenants)
         self.operations = definition.get("operations", {})
-        self.preconditions = sorted({f for op in ("update", "delete") for k in ("expected", "expectedOnChange")
-                                     for f in names(self.operations.get(op, {}).get(k, []))})
+        self.preconditions = sorted({f for op in ("update", "delete") for f in expected_fields(self.operations.get(op, {}))})
         require(set(self.preconditions) <= self.fields.keys(), "unknown-precondition")
 
     def binding(self, f, mode="read"):

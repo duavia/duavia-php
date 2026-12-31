@@ -21,9 +21,10 @@ function pageLimit(): int
 function cursorFor(array $context)
 {
     $value = queryParam('cursor');
-    if (!$value) return null;
-    $cursor = json_decode(decrypt($value),true);
-    if (!is_array($cursor) || count($cursor)!==2 || $cursor[0]!==$context) fail(400,'invalid-cursor');
+    if ($value===null) return null;
+    $plain = unseal($value);
+    $cursor = is_string($plain) ? json_decode($plain,true) : null;
+    if (!is_array($cursor) || array_keys($cursor)!==[0,1] || $cursor[0]!==$context) fail(400,'invalid-cursor');
     return $cursor[1];
 }
 
@@ -36,7 +37,7 @@ function expectedHeader()
 {
     if (!isset($_SERVER['HTTP_IXL_EXPECTED'])) return null;
     $raw = base64_decode(strtr($_SERVER['HTTP_IXL_EXPECTED'],'-_','+/'),true);
-    if ($raw===false) fail(400,'bad-expected');
+    if ($raw===false || adminBase64($raw)!==$_SERVER['HTTP_IXL_EXPECTED']) fail(400,'bad-expected');
     return requestObject($raw);
 }
 
@@ -47,6 +48,22 @@ function accepted($result)
     sendJson($result,202);
 }
 
+function listOption(string $name, $value)
+{
+    if ($value===null) return null;
+    $option = json_decode($value);
+    if (json_last_error()!==JSON_ERROR_NONE) fail(400,'invalid-json');
+    if ($name==='sort') {
+        if (!is_array($option) || !$option || count($option)>8) fail(422,'invalid-sort');
+        foreach ($option as $rule) {
+            if (!is_object($rule) || !is_string($rule->field ?? null)
+                || array_diff(array_keys((array)$rule),['field','desc'])
+                || property_exists($rule,'desc') && !is_bool($rule->desc)) fail(422,'invalid-sort');
+        }
+    } elseif (!is_object($option)) fail(422,'filter-invalid');
+    return $option;
+}
+
 function listObjects(array $client, string $key)
 {
     $context = array_merge($client,[$key]);
@@ -54,8 +71,7 @@ function listObjects(array $client, string $key)
     foreach (['filters','sort'] as $name) {
         $value = queryParam($name);
         $context[] = $value;
-        $params[] = $value ? json_decode($value) : null;
-        if ($value && json_last_error()!==JSON_ERROR_NONE) fail(400,'invalid-json');
+        $params[] = listOption($name,$value);
     }
     $params[] = cursorFor($context);
     $params[] = pageLimit();
@@ -63,10 +79,18 @@ function listObjects(array $client, string $key)
     pageResult($context,$page->items,$page->next);
 }
 
+function objectRoute(string $uri): array
+{
+    $path = explode('?',$uri,2)[0];
+    if (!preg_match('#^/api/objects/([^/]+)(?:/([^/]+))?$#D',$path,$m)) fail(404,'not-found');
+    return [rawurldecode($m[1]),isset($m[2]) ? rawurldecode($m[2]) : null];
+}
+
 function publicApi(PDO $db, string $path, string $method, string $raw)
 {
     $client = principal($db);
-    if ($method==='GET') {
+    $objects = strpos($_SERVER['REQUEST_URI'],'/api/objects/')===0;
+    if ($method==='GET' && !$objects) {
         if ($path==='/api/openapi.json') sendJson(work('contract',$client));
         if (preg_match('#^/api/requests/([^/]+)$#D',$path,$m)) {
             $row = adminRun($db,"SELECT i.result,i.status FROM ixl_inbox i JOIN ixl_permissions p
@@ -78,7 +102,8 @@ function publicApi(PDO $db, string $path, string $method, string $raw)
         if (preg_match('#^/api/exports(?:/([^/]+)(/items)?)?$#D',$path,$m)) exportsApi($db,$client,$m);
     }
     $idem = $_SERVER['HTTP_IDEMPOTENCY_KEY'] ?? '';
-    if ($method!=='GET' && (!is_string($idem) || !$idem || strpos($idem,',')!==false)) fail(400,'idempotency-key');
+    if ($method!=='GET' && (!is_string($idem) || $idem==='' || strpos($idem,',')!==false)) fail(400,'idempotency-key');
+    if ($objects) return objectApi($client,$method,$raw,$idem);
     if ($method==='POST' && $path==='/api/webhooks/inbound') {
         verifyWebhook($db,$client,$raw,$idem);
         accepted(work('event',array_merge($client,[$idem,requestObject($raw)])));
@@ -88,9 +113,12 @@ function publicApi(PDO $db, string $path, string $method, string $raw)
         if (!$media || strpos($media,',')!==false) fail(422,'invalid-document');
         accepted(work('map',[$client,$m[1],$m[2],$idem,expectedHeader(),base64_encode($raw),$media]));
     }
-    if (!preg_match('#^/api/objects/([^/]+)(?:/([^/]+))?$#D',$path,$m)) fail(404,'not-found');
-    $key = $m[1];
-    $id = $m[2] ?? null;
+    fail(404,'not-found');
+}
+
+function objectApi(array $client, string $method, string $raw, string $idem)
+{
+    list($key,$id) = objectRoute($_SERVER['REQUEST_URI']);
     if ($method==='GET') {
         if ($id===null) listObjects($client,$key);
         sendJson(work('one',array_merge($client,[$key,$id])));

@@ -78,16 +78,17 @@ export function Fields({d,set:save,tables}:ObjectForm){
   function changeField(index:number,patch?:Row){
     const key=aliases.current[index]
     const fields=patch?replace(rows,index,patch):rows.filter((_,i)=>i!==index)
-    if(patch){
-      if(!patch.key||key===patch.key||aliases.current.includes(patch.key))return set({fields})
-      aliases.current[index]=patch.key
-    }else aliases.current.splice(index,1)
-    if(!key||aliases.current.includes(key))return set({fields})
+    const lostTarget=patch&&rows[index].target&&!fields[index].target
+    if(!patch)aliases.current.splice(index,1)
+    else if(patch.key&&!aliases.current.includes(patch.key))aliases.current[index]=patch.key
+    else if(!lostTarget)return set({fields})
+    if(!key||!lostTarget&&aliases.current.includes(key))return set({fields})
     const operations:Row={}
     for(const op of Object.keys(d.operations)){
       const rule={...d.operations[op]}
       for(const group of ['fields','required','filters','sort','expected','expectedOnChange']){
-        if(rule[group])rule[group]=rule[group].flatMap((v:string)=>v!==key?[v]:patch?[patch.key]:[])
+        const remove=!patch||lostTarget&&['create','update'].includes(op)&&group!=='expected'
+        if(rule[group])rule[group]=rule[group].flatMap((v:string)=>v!==key?[v]:remove?[]:[aliases.current[index]])
       }
       operations[op]=rule
     }
@@ -113,6 +114,7 @@ export function Fields({d,set:save,tables}:ObjectForm){
       if(!i)return <div className="pair" key={i}><code>{f.source}</code><ArrowRight size={17}/><code>id</code></div>
       const update=(patch:Row)=>changeField(i,patch)
       const c=f.calc
+      const column=sources.find(item=>item.source===f.source)
       const relation=d.relations.find((r:Row)=>r.table===f.source?.split('.')[0])
       const reference=d.relations.find((r:Row)=>r.object&&r.on.some((p:string[])=>p[0]===f.source))
       return <Ordered key={i} index={i-1} count={rows.length-1} move={move}><details className="schema" open={!!c}>
@@ -137,7 +139,7 @@ export function Fields({d,set:save,tables}:ObjectForm){
           {reference&&<CheckBox name={t('mapping')+' · '+reference.object} value={!!f.mapping}
             onChange={mapped=>update({mapping:mapped?reference.object:undefined,type:'string'})}/>}
           <CheckBox name={t('nullable')} value={f.nullable} onChange={nullable=>update({nullable})}/>
-          {!c&&<CheckBox name={t('writable')} disabled={!f.source||relation&&!relation.owned} value={!!f.target}
+          {!c&&<CheckBox name={t('writable')} disabled={!f.target&&(!column||column.generated||column.autoIncrement||relation&&!relation.owned)} value={!!f.target}
             onChange={v=>update({target:v?f.source:undefined,readOnly:!v})}/>}
         </div>
       </div></details></Ordered>

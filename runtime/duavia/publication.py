@@ -5,7 +5,7 @@ from .access import Access
 from .db import Fault
 from .engine import Engine
 from .rest_delivery import route, stored_route
-from .shape import name
+from .shape import expected_fields, name
 
 
 class Publication:
@@ -43,6 +43,8 @@ class Publication:
             local, data = event["local_key"].decode(), json.loads(event["data"])
             cur.execute("SELECT definition FROM ixl_objects WHERE object_key=%s", (key,))
             definition = json.loads(cur.fetchone()["definition"])
+            previous = expected_fields(definition["operations"].get(op, {}))
+            old = json.loads(event["expected"]) if previous and event["expected"] else None
             cur.execute("""SELECT c.connection_id,c.destination,c.channel,c.topic_arn,c.queue_url FROM ixl_connections c
                 JOIN ixl_scopes s ON c.scope_id=s.scope_id
                 WHERE c.scope_id=%s AND c.status='active' AND s.status='active'
@@ -64,9 +66,8 @@ class Publication:
                 if snapshot is not None:
                     body["_rest"] = stored_route(snapshot)
                 body["data"] = self.engine.project(definition, scope, connection, local, data, fields)
-                if event["expected"]:
-                    old = json.loads(event["expected"])
-                    expected = self.engine.project(definition, scope, connection, local, old, fields)
+                if old:
+                    expected = self.engine.project(definition, scope, connection, local, old, fields & previous)
                     if expected:
                         body["expected"] = expected
                 self.insert(cur, scope, connection, key, local, identifier, None, endpoint, body)

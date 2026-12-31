@@ -45,7 +45,7 @@ export function Setup(){
         go(5)
       }else{
         const result=await client()('setup/apply',data)
-        values.current={adminOrigin:data.adminOrigin}
+        values.current={adminOrigin:result.adminOrigin}
         configure(undefined)
         complete(result.enrollment)
       }
@@ -73,7 +73,7 @@ export function Setup(){
           return <label key={key}>{label}{kind?' · '+t(kind==='user'?'login':kind):''}
             {['certificate','privateKey','mysqlCa'].includes(name)?<textarea {...props} placeholder="PEM" rows={3}/>:
               <input {...props} type={type} min={1} max={key==='port'?65535:4294967295}
-                pattern={type==='url'?'https://[^/]+':undefined} placeholder={type==='url'?'https://':undefined}/>}
+                pattern={type==='url'?'https://[^\\/?#@]+':undefined} placeholder={type==='url'?'https://':undefined}/>}
           </label>
         })}
       </div>}

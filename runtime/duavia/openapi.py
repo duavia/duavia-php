@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .access import Access
 from .contract_shapes import array, event, expected_header, filters, obj, page, projection, query, ref
-from .shape import Shape
+from .shape import Shape, expected_fields
 from .mapped_contract import inbound, outbound
 from .rest_mapping import has_outbound, lookup
 
@@ -126,7 +126,7 @@ class OpenApi:
                     if mapping and mapping["fields"].keys() <= published:
                         outbound(self, shape, mapping)
                 elif "id" in published:
-                    before = published & (set(rule.get("expected", [])) | set(rule.get("expectedOnChange", [])))
+                    before = published & expected_fields(rule)
                     expected = projection(shape, before, []) if before else None
                     model = event(key, op, projection(shape, published, published), expected)
                     self.published.append(self.define(f"{key}.{op}.Outbound", model))

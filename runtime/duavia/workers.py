@@ -3,10 +3,10 @@ import shutil
 import logging
 from threading import Event, Thread
 from contextlib import closing
-import json
 from .capture import Capture
 from .db import Db, HOME, Fault
 from .delivery import Delivery
+from .events import publish
 from .jobs import process,export_batch
 from .source_sync import synchronize
 
@@ -41,6 +41,7 @@ class Workers:
                                 db.update_status(exclusive=True,mysql=True)
                                 if db.exists('reconcile'):
                                     db.update_status(cdc='reconciliation_required')
+                                previous = None
                                 while not self.end.is_set():
                                     cur.execute('SELECT IS_USED_LOCK(%s)=CONNECTION_ID() AS owned',(name,))
                                     if not cur.fetchone()['owned']:
@@ -48,7 +49,11 @@ class Workers:
                                     total,used,_=shutil.disk_usage(HOME)
                                     disk='critical' if used/total>=.9 else 'warning' if used/total>=.8 else 'ok'
                                     db.update_status(disk=disk)
-                                    db.save('health',json.dumps(db.status()|{'at':int(time.time())}))
+                                    status = db.write_health()
+                                    current = status['paused'], status['cdc']
+                                    if previous is not None and current != previous:
+                                        publish()
+                                    previous = current
                                     self.end.wait(3)
                                 for thread in self.threads[1:]:
                                     thread.join(35)

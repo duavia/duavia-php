@@ -63,27 +63,35 @@ function seal(string $input): string
 
 function decrypt(string $input): string
 {
+    $result = unseal($input);
+    if (!is_string($result)) fail(503);
+    return $result;
+}
+
+function unseal(string $input)
+{
     $secret = masterSecret();
     $aad = 'duavia';
     if (strpos($input, '.') !== false) {
         list($id, $input) = explode('.', $input, 2);
-        if ($id !== md5($secret)) fail(503);
+        if ($id !== md5($secret)) return false;
         $aad .= '.'.$id;
     }
     $bytes = base64_decode(strtr($input, '-_', '+/'), true);
-    if ($bytes === false || strlen($bytes) < 28) fail(503);
+    if ($bytes === false || strlen($bytes) < 28) return false;
     $nonce = substr($bytes,0,12);
     $tag = substr($bytes,-16);
     $ciphertext = substr($bytes,12,-16);
     if (PHP_VERSION_ID < 70100) {
         $cipher = legacyGcm($secret,$nonce,$aad);
         $cipher->setTag($tag);
-        $result = $cipher->decrypt($ciphertext);
-    } else {
-        $result = openssl_decrypt($ciphertext,'aes-256-gcm',$secret,OPENSSL_RAW_DATA,$nonce,$tag,$aad);
+        try {
+            return $cipher->decrypt($ciphertext);
+        } catch (phpseclib3\Exception\BadDecryptionException $error) {
+            return false;
+        }
     }
-    if (!is_string($result)) fail(503);
-    return $result;
+    return openssl_decrypt($ciphertext,'aes-256-gcm',$secret,OPENSSL_RAW_DATA,$nonce,$tag,$aad);
 }
 
 function decodeData(string $input): array

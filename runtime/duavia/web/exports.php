@@ -13,22 +13,43 @@ function deliveryStats(PDO $db, array $client, array $batch): array
     return $batch + array_map('intval',$totals) + ['pending'=>$batch['captured']-array_sum($totals)];
 }
 
+function visibleExport(array $row)
+{
+    $ops = decodeData($row['definition'])['operations'];
+    foreach ([$ops['read']['fields'] ?? [],$ops['export']['fields'] ?? [],
+              decodeData($row['read_fields']),decodeData($row['export_fields']),decodeData($row['out_fields'])] as $fields) {
+        if (!in_array('id',$fields,true)) return null;
+    }
+    return array_intersect_key($row,array_flip(['batch_id','object_key','status','captured']));
+}
+
 function exportsApi(PDO $db, array $client, array $route)
 {
     $limit = pageLimit();
-    $sql = "SELECT e.batch_id,e.object_key,e.status,e.captured FROM ixl_exports e
+    $sql = "SELECT e.batch_id,e.object_key,e.status,e.captured,o.definition,
+        p.fields AS export_fields,r.fields AS read_fields,d.fields AS out_fields
+        FROM ixl_exports e JOIN ixl_objects o USING(object_key)
         JOIN ixl_permissions p USING(scope_id,connection_id,object_key)
-        WHERE e.scope_id=? AND e.connection_id=? AND p.direction='inbound' AND p.operation='export' ";
+        JOIN ixl_permissions r USING(scope_id,connection_id,object_key)
+        JOIN ixl_permissions d USING(scope_id,connection_id,object_key)
+        WHERE e.scope_id=? AND e.connection_id=? AND o.status='active'
+        AND p.direction='inbound' AND p.operation='export'
+        AND r.direction='inbound' AND r.operation='read'
+        AND d.direction='outbound' AND d.operation='export' ";
     if (!isset($route[1])) {
         $context = array_merge($client,['export-list']);
         $rows = adminRun($db,$sql.'AND e.batch_id>? ORDER BY e.batch_id LIMIT '.($limit+1),
             array_merge($client,[cursorFor($context) ?? '']))->fetchAll(PDO::FETCH_ASSOC);
         $items = [];
-        foreach (array_slice($rows,0,$limit) as $row) $items[] = deliveryStats($db,$client,$row);
+        foreach (array_slice($rows,0,$limit) as $row) {
+            $entry = visibleExport($row);
+            if ($entry) $items[] = deliveryStats($db,$client,$entry);
+        }
         pageResult($context,$items,count($rows)>$limit ? $rows[$limit-1]['batch_id'] : null);
     }
     $batch = $route[1];
-    $entry = adminRun($db,$sql.'AND e.batch_id=?',array_merge($client,[$batch]))->fetch(PDO::FETCH_ASSOC);
+    $row = adminRun($db,$sql.'AND e.batch_id=?',array_merge($client,[$batch]))->fetch(PDO::FETCH_ASSOC);
+    $entry = $row ? visibleExport($row) : null;
     if (!$entry) fail(404,'not-found');
     if (!isset($route[2])) sendJson(deliveryStats($db,$client,$entry));
     $context = array_merge($client,['items',$batch]);

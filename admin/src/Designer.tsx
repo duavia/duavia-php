@@ -50,7 +50,7 @@ function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}
     const createOnly=fresh&&proposed
     if(createOnly&&data.references.some((r:Row)=>r.key===d.key))throw new Error('aiDuplicate')
     try{
-      await api('draft',{object_key:d.key,definition:d,...(createOnly?{createOnly:true}:{})})
+      await api('draft',{object_key:d.key,definition:d,createOnly:fresh})
     }catch(error){
       if(createOnly&&error instanceof Error&&error.message==='conflict')throw new Error('aiDuplicate')
       throw error
@@ -58,7 +58,7 @@ function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}
     creatingNow(false);mark(true)
   }
   const validDraft=!!d.label&&d.label.length<=160&&/^[a-z][a-z0-9_]{0,37}$/.test(d.key)
-  const enabled=step===0?!!(d.key&&d.label&&root):step===1?d.identity.localKey.some((key:string)=>key!==tenant):true
+  const enabled=step===0?validDraft&&!!root:step===1?d.identity.localKey.some((key:string)=>key!==tenant):true
   return <div className="form">
     <div className="row"><div className="pair"><button disabled={busy} className="icon" aria-label={t('back')} onClick={close}><ArrowLeft/></button>
       <h2>{t('objectDesigner')}</h2></div>
@@ -79,7 +79,7 @@ function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}
           send={root=>{if(root!==d.root)set({root,relations:[],fields:[],identity:{mapping:'perConnection',publicField:'id',localKey:[]},
             operations:{},key:d.key||root.toLowerCase(),label:d.label||root})}}/>}
         <div className="grid2">
-          <label>{t('object_key')}<input required maxLength={38} pattern="[a-z][a-z0-9_]*" value={d.key} disabled={!!existing||proposed&&!fresh}
+          <label>{t('object_key')}<input required maxLength={38} pattern="[a-z][a-z0-9_]*" value={d.key} disabled={!fresh}
             onChange={e=>set({key:e.target.value,fields:d.fields.map((f:Row)=>f.key==='id'?{...f,mapping:e.target.value}:f)})}/></label>
           <label>{t('label')}<input required maxLength={160} value={d.label} onChange={e=>set({label:e.target.value})}/></label>
         </div>

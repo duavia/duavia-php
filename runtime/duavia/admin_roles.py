@@ -27,6 +27,14 @@ def scope(cur, actor, body):
     return {}
 
 
+def renew_invite(cur, admin):
+    invite = random_id()
+    cur.execute("""UPDATE ixl_admins SET invite=%s,invite_until=UTC_TIMESTAMP(6)+INTERVAL 15 MINUTE
+                   WHERE admin_id=%s AND status='pending'""", (digest(invite), admin))
+    affected(cur)
+    return dict(secret=invite)
+
+
 def account(cur, actor, action, body):
     actor.require("Admin")
     login, role = body.get("login", ""), body.get("role")
@@ -37,26 +45,30 @@ def account(cur, actor, action, body):
     cur.execute("SELECT admin_id,status FROM ixl_admins WHERE login=%s FOR UPDATE", (login,))
     user = cur.fetchone()
     admin = user["admin_id"] if user else random_id()
-    if action == "grant":
+    if action in ("grant", "ungrant"):
         require(role in ("Admin", "Designer", "Operator", "Auditor"), "role")
-        invite = random_id()
+    if action == "grant":
+        result = {}
         if not user:
+            invite = random_id()
             cur.execute("""INSERT INTO ixl_admins(admin_id,login,invite,invite_until,status)
                         VALUES(%s,%s,%s,UTC_TIMESTAMP(6)+INTERVAL 15 MINUTE,'pending')""",
                         (admin, login, digest(invite)))
+            result = dict(secret=invite)
+        elif user["status"] == "pending":
+            cur.execute("SELECT role FROM ixl_admin_roles WHERE admin_id=%s LIMIT 1 FOR UPDATE", (admin,))
+            if cur.fetchone():
+                raise Fault(409, "account")
+            result = renew_invite(cur, admin)
         elif user["status"] != "active":
             raise Fault(409, "account")
         cur.execute("INSERT INTO ixl_admin_roles(scope_id,admin_id,role) VALUES(%s,%s,%s)", (actor.scope, admin, role))
-        return {} if user else dict(secret=invite)
+        return result
     cur.execute("SELECT role FROM ixl_admin_roles WHERE scope_id=%s AND admin_id=%s", (actor.scope, admin))
     if not cur.fetchall():
         raise Fault(404, "account")
     if action == "invite":
-        invite = random_id()
-        cur.execute("""UPDATE ixl_admins SET invite=%s,invite_until=UTC_TIMESTAMP(6)+INTERVAL 15 MINUTE
-                       WHERE admin_id=%s AND status='pending'""", (digest(invite), admin))
-        affected(cur)
-        return dict(secret=invite)
+        return renew_invite(cur, admin)
     if action in ("enable", "disable"):
         actor.require("Admin", True)
         if action == "disable":
@@ -75,11 +87,12 @@ def account(cur, actor, action, body):
     if action == "ungrant":
         cur.execute("DELETE FROM ixl_admin_roles WHERE scope_id=%s AND admin_id=%s AND role=%s", (actor.scope, admin, role))
         affected(cur)
-        cur.execute("""SELECT a.admin_id FROM ixl_admin_roles r JOIN ixl_admins a ON a.admin_id=r.admin_id
-                       WHERE r.scope_id=%s AND r.role='Admin' AND a.status='active' AND a.credential_id IS NOT NULL LIMIT 1 FOR UPDATE""",
-                    (actor.scope,))
-        if not cur.fetchone():
-            raise Fault(409, "lastAdmin")
+        if role == "Admin" and user["status"] == "active":
+            cur.execute("""SELECT a.admin_id FROM ixl_admin_roles r JOIN ixl_admins a USING(admin_id)
+                           WHERE r.scope_id=%s AND r.role='Admin' AND a.status='active' AND a.credential_id IS NOT NULL LIMIT 1 FOR UPDATE""",
+                        (actor.scope,))
+            if not cur.fetchone():
+                raise Fault(409, "lastAdmin")
     cur.execute("DELETE FROM ixl_sessions WHERE admin_id=%s", (admin,))
     return {}
 

@@ -3,6 +3,7 @@ from .formats import TYPES
 from .profile_contract import describe_profile
 from .profiles import PROFILES
 from .rest_mapping import field_tree
+from .shape import expected_fields
 
 
 def payload(shape, mapping, fields, required):
@@ -29,7 +30,7 @@ def payload(shape, mapping, fields, required):
             schema["xml"] = {"name": mapping["root"]}
         if fmt == "ixl":
             rule = shape.operations.get(mapping["operation"], {})
-            checks = fields.keys() & (set(rule.get("expected", [])) | set(rule.get("expectedOnChange", [])))
+            checks = fields.keys() & expected_fields(rule)
             old = {fields[k]: field(shape.fields[k]) for k in checks}
             needed = set(rule.get("expected", [])) & checks
             previous = obj(old, *(fields[k] for k in needed)) if old else None

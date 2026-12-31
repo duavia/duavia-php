@@ -7,6 +7,7 @@ import secrets
 import ssl
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 import pymysql
@@ -143,6 +144,12 @@ class Db:
         with LOCK:
             STATE.update(kwargs)
 
+    def write_health(self):
+        with LOCK:
+            status = self.status()
+            self.save('health', json.dumps(status | {'at': int(time.time())}))
+            return status
+
     def pause(self, paused):
         if not self.exclusive():
             raise Fault(503, 'not-exclusive')
@@ -152,12 +159,14 @@ class Db:
             raise Fault(409, 'reconciliation-required')
         else:
             self.remove('paused')
+        self.write_health()
 
     def reconcile(self):
         if not self.exclusive() or not self.exists('paused'):
             raise Fault(409, 'pause-required')
         self.remove('reconcile')
         self.update_status(cdc='stopped')
+        self.write_health()
 
     def metadata(self):
         return json.loads(self.open(self.read('metadata')))
