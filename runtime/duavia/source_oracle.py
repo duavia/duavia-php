@@ -7,14 +7,15 @@ _CHARACTERS = {"CHAR": "char", "NCHAR": "char", "VARCHAR2": "varchar", "NVARCHAR
 def _column(row):
     sql = row["data_type"]
     kind = sql.lower()
-    precision, scale = row["data_precision"], row["data_scale"]
+    precision = int(row["data_precision"]) if row["data_precision"] is not None else None
+    scale = int(row["data_scale"]) if row["data_scale"] is not None else None
     length = fraction = collation = None
     if row["data_type_owner"]:
         sql = row["data_type_owner"] + "." + sql
         kind = "object"
     elif sql in _CHARACTERS:
         kind = _CHARACTERS[sql]
-        length = row["char_length"]
+        length = int(row["char_length"])
         unit = "" if sql.startswith("N") else (" CHAR" if row["char_used"] == "C" else " BYTE")
         sql = f"{sql}({length}{unit})"
         collation = row["collation"]

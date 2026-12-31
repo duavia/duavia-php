@@ -86,6 +86,12 @@ func admSource(value any) M {
 	case "sqlserver", "mysql-odbc":
 		admCheck(admMatches("[a-zA-Z0-9._-]{1,64}", source["dsn"]), "source-dsn")
 		output["dsn"] = source["dsn"]
+		if driver == "sqlserver" && (admText(source["user"]) != "" || admText(source["password"]) != "") {
+			for key, field := range admCredentials(source) {
+				admCheck(!strings.ContainsRune(str(field), 0), "invalid-credentials")
+				output[key] = field
+			}
+		}
 	case "mysql", "mariadb", "postgresql", "oracle":
 		admCheck(admMatches("[A-Za-z0-9._:-]{1,253}", source["host"]) &&
 			admMatches("[A-Za-z0-9._-]{1,64}", source["database"]), "source-host")

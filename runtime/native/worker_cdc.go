@@ -53,7 +53,8 @@ func (s *Server) cdcPrepare(cfg, body M, tables []string) (M, string, error) {
 	case "sqlserver":
 		data, err := rows(db, `SELECT OBJECT_NAME(source_object_id) AS tbl,capture_instance AS instance
    FROM cdc.change_tables WHERE OBJECT_SCHEMA_NAME(source_object_id)=SCHEMA_NAME()
-   AND start_lsn IS NOT NULL AND has_drop_pending=0 ORDER BY start_lsn,capture_instance`)
+   AND start_lsn IS NOT NULL AND (has_drop_pending=0 OR has_drop_pending IS NULL)
+   ORDER BY start_lsn,capture_instance`)
 		if err != nil {
 			return nil, "", err
 		}

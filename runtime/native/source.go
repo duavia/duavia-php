@@ -49,8 +49,11 @@ func (s *Server) source(cfg M) (*sql.DB, error) {
 		}
 		return mysqlPool(client)
 	case "mysql-odbc", "sqlserver":
-		driver = "odbc"
 		dsn = "DSN=" + str(cfg["dsn"])
+		if driver == "sqlserver" && str(cfg["user"]) != "" {
+			dsn += ";UID={" + strings.ReplaceAll(str(cfg["user"]), "}", "}}") + "};PWD={" + strings.ReplaceAll(str(cfg["password"]), "}", "}}") + "}"
+		}
+		driver = "odbc"
 	case "sqlite":
 		dsn = (&url.URL{Scheme: "file", Path: str(cfg["database"]), RawQuery: "mode=rw&_pragma=foreign_keys(1)&_pragma=trusted_schema(0)&_pragma=busy_timeout(8000)"}).String()
 	case "postgresql":

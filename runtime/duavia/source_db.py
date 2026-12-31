@@ -10,6 +10,7 @@ import tempfile
 import pymysql
 from .db import Fault
 from .shape import name, require
+from .source_sqlserver import sqlserver_credentials, sqlserver_login
 
 
 def source_config(data):
@@ -22,8 +23,9 @@ def source_config(data):
         require(path.is_absolute() and path.is_file(), "source-file")
         return dict(cfg, database=str(path.resolve()))
     if driver in ("mysql-odbc", "sqlserver"):
-        require(re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", data["dsn"]), "source-dsn")
-        return dict(cfg, dsn=data["dsn"])
+        require(type(data.get("dsn")) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", data["dsn"]), "source-dsn")
+        credentials = sqlserver_credentials(data) if driver == "sqlserver" else {}
+        return dict(cfg, dsn=data["dsn"], **credentials)
     for k in ("host", "database", "user", "password"):
         require(isinstance(data.get(k), str) and data[k] and "\0" not in data[k], "source-config")
         cfg[k] = data[k]
@@ -46,7 +48,8 @@ def connect(config):
         return conn
     if driver in ("mysql-odbc", "sqlserver"):
         import pyodbc
-        return pyodbc.connect("DSN=" + cfg["dsn"], timeout=8, autocommit=False, ansi=driver == "mysql-odbc")
+        dsn = "DSN=" + cfg["dsn"] + (sqlserver_login(cfg) if driver == "sqlserver" else "")
+        return pyodbc.connect(dsn, timeout=8, autocommit=False, ansi=driver == "mysql-odbc")
     ca = cfg.pop("ca")
     if driver == "postgresql":
         import psycopg

@@ -1,9 +1,24 @@
 from .source_catalog import column, foreign_key, index, supported, table, trigger
+from .shape import require
 
 
 _KINDS = {"nvarchar": "varchar", "nchar": "char", "ntext": "text", "numeric": "decimal",
           "smallmoney": "decimal", "money": "decimal", "datetime2": "datetime",
           "smalldatetime": "datetime", "datetimeoffset": "timestamp", "timestamp": "rowversion"}
+
+
+def sqlserver_credentials(data):
+    pair = {key: data.get(key, "") for key in ("user", "password")}
+    if all(value == "" for value in pair.values()):
+        return {}
+    require(all(isinstance(value, str) and value and "\0" not in value for value in pair.values()), "invalid-credentials")
+    return pair
+
+
+def sqlserver_login(cfg):
+    if "user" not in cfg:
+        return ""
+    return ";UID={" + cfg["user"].replace("}", "}}") + "};PWD={" + cfg["password"].replace("}", "}}") + "}"
 
 
 def _column(r):
