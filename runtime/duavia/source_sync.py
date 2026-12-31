@@ -12,6 +12,7 @@ from .source_projection import Projection
 
 
 def batches(records, size=250):
+    records = iter(records)
     while batch := list(islice(records, size)):
         yield batch
 
