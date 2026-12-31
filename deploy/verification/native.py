@@ -30,16 +30,25 @@ def clear(name):
     with source_connection(db, write=True) as src:
         src.change('DELETE FROM ' + src.quote(name))
         src.change('DELETE FROM ixl_receipts')
+    with source_connection(db) as src:
+        for table in (src.quote(name), 'ixl_receipts'):
+            if src.query('SELECT COUNT(*) AS n FROM ' + table)[0]['n']:
+                raise RuntimeError('uncleared native source')
 
 
 def recover():
     original = db.config
     try:
-        for driver, name in TABLES.items():
-            db.config = dict(original, source=configuration(driver))
-            clear(name)
+        with ExitStack() as cleanup:
+            for driver, name in TABLES.items():
+                cleanup.callback(clear_source, driver, name)
     finally:
         db.config = original
+
+
+def clear_source(driver, name):
+    db.config = dict(db.config, source=configuration(driver))
+    clear(name)
 
 
 def events(name):

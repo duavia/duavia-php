@@ -2,6 +2,7 @@ import importlib
 import signal
 import sys
 import traceback
+from contextlib import ExitStack
 from pathlib import Path
 
 from queue_store import checks, next_job, update
@@ -77,17 +78,18 @@ class Verification:
         assert self.visited == set(checks)
 
     def cleanup(self):
-        try:
+        with ExitStack() as final:
+            final.callback(instance.reset)
+            if 'suite' in sys.modules and hasattr(sys.modules['suite'], 'db'):
+                final.callback(sys.modules['suite'].db.close)
+            if 'commerce' in sys.modules:
+                final.callback(sys.modules['commerce'].recover)
+            if 'native' in sys.modules:
+                final.callback(sys.modules['native'].recover)
             instance.stop(self.process)
             if self.listener:
                 self.listener.shutdown()
                 self.listener.server_close()
-            if 'commerce' in sys.modules:
-                sys.modules['commerce'].recover()
-        finally:
-            if 'suite' in sys.modules and hasattr(sys.modules['suite'], 'db'):
-                sys.modules['suite'].db.close()
-            instance.reset()
 
 
 def main():
@@ -102,9 +104,7 @@ def main():
         if sys.argv[3:] == ['recover']:
             if (instance.state / 'config').exists():
                 import commerce
-                commerce.recover()
                 import native
-                native.recover()
         else:
             verify.run()
     except Exception as exc:

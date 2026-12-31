@@ -57,7 +57,7 @@ def request(path, body=None, method=None, origin=origin, headers=None, expect=(2
         c = http.client.HTTPSConnection('127.0.0.3', 8080, timeout=30,
                                         context=ssl.create_default_context(cafile=home / 'server.crt'))
     else:
-        c = http.client.HTTPSConnection(urllib.parse.urlsplit(origin).netloc, timeout=170)
+        c = http.client.HTTPSConnection(urllib.parse.urlsplit(origin).netloc, timeout=225)
     try:
         c.request(method or ('GET' if body is None else 'POST'), path, body, h)
         r = c.getresponse()

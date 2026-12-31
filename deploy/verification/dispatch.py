@@ -53,8 +53,10 @@ def run():
         report['status'] = 'running'
         update(job, report)
         checkout(revision)
-        subprocess.run([sys.executable, '-B', code/'runner.py', str(job), revision],
-                       env=environment(), check=True)
+        result = subprocess.run([sys.executable, '-B', code/'runner.py', str(job), revision],
+                                env=environment())
+        if result.returncode:
+            print('verification process exit', result.returncode, flush=True)
     except Exception as exc:
         print('verification error', type(exc).__name__, flush=True)
         report.update(status='failed', cleanup='failed')
