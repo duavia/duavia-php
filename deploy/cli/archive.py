@@ -11,7 +11,7 @@ from host import BASE, STATE, MASTER, available, fail, schemas, store
 from messages import msg
 from service import run, start, stop
 
-FILES = ("config", "metadata", "admin.crt", "admin.key", "server.crt", "server.key", "install-source", "mysql-ca.pem")
+FILES = ("config", "metadata", "admin.crt", "admin.key", "server.crt", "server.key", "install-source", "mysql-ca.pem", "openai")
 
 
 def signature(path):
@@ -113,5 +113,7 @@ def restore(mode, owner, folder):
         for name in FILES:
             if name in info["files"]:
                 store(STATE / name, (folder / name).read_bytes(), owner)
+            elif name == "openai":
+                (STATE / name).unlink(missing_ok=True)
     start(mode, owner)
     print(msg("reconcile"))

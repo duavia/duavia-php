@@ -5,6 +5,7 @@ import {Select,CheckBox} from "./controls"
 import {Row} from "./api"
 import {ObjectForm} from "./Designer"
 import {Board,Ordered} from "./Drag"
+import {describeField} from "./objectFields"
 
 function replace(items:Row[],i:number,patch:Row){
   return items.map((item,k)=>k===i?{...item,...patch}:item)
@@ -93,10 +94,7 @@ export function Fields({d,set,tables}:ObjectForm){
   const describe=(source:string,key?:string)=>{
     const column=sources.find(x=>x.source===source)
     const link=d.relations.find((r:Row)=>r.object&&r.on.some((p:string[])=>p[0]===source))
-    const type=link?'string':['int','bigint','smallint','mediumint','tinyint'].includes(column.type)?'integer':
-      column.type==='timestamp'?'datetime':['decimal','date','datetime'].includes(column.type)?column.type:'string'
-    return {source,type,key:key||column.name,nullable:column.nullable||!!d.relations.find((r:Row)=>r.table===column.table)?.optional,
-      target:undefined,mapping:link?.object,length:column.length||undefined,precision:column.precision||undefined,scale:column.scale??undefined}
+    return describeField(column,source,key||column.name,!!d.relations.find((r:Row)=>r.table===column.table)?.optional,link?.object)
   }
   const move=(from:number,to:number)=>{
     aliases.current.splice(to+1,0,...aliases.current.splice(from+1,1))

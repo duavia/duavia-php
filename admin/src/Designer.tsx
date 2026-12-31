@@ -1,10 +1,12 @@
 import {useState,useEffect} from "react"
-import {ArrowLeft,ArrowRight,Check,Database,RefreshCw,KeyRound,Network,Workflow,ListChecks,FileCode2} from "lucide-react"
+import {ArrowLeft,ArrowRight,Check,Database,RefreshCw,KeyRound,Network,Workflow,ListChecks,FileCode2,Sparkles} from "lucide-react"
 import {Row} from "./api"
 import {useLocale} from "./language"
 import {CheckBox,Dialog,Save,Select,useAction,useLoad,useWorkspace} from "./controls"
 import {Fields,Operations,Relations} from "./Mapping"
 import {Board} from "./Drag"
+import {AiAssistant} from "./AiAssistant"
+import {identityField,keyIndexes} from "./objectFields"
 import "./designer.css"
 
 const stages=['source','identity','relations','fields','permissions','plan']
@@ -14,15 +16,15 @@ export interface ObjectForm {d:Row,tables:Row[],references:Row[],set:(changes:Ro
 export function Designer({selected,close}:{selected:Row,close:()=>void}){
   const {t}=useLocale()
   const {data,state}=useLoad('designer',{object_key:selected.object_key})
-  return data?<Wizard data={data} close={close}/>:<div className="form">
+  return data?<Wizard data={data} creating={!selected.object_key} close={close}/>:<div className="form">
     <div><button onClick={close}><ArrowLeft/>{t('back')}</button></div>{state}
   </div>
 }
 
-function Wizard({data,close}:{data:Row,close:()=>void}){
+function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}){
   const {t}=useLocale()
   const {api,has}=useWorkspace()
-  const {busy,alert,execute}=useAction()
+  const {busy,alert,execute,clear}=useAction()
   const existing=data.entry.definition||data.entry.draft
   const [d,update]=useState<Row>(()=>existing?JSON.parse(data.entry.draft||existing):
     {key:'',label:'',root:'',identity:{localKey:[],mapping:'perConnection',publicField:'id'},fields:[],relations:[],operations:{}})
@@ -30,19 +32,29 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
   const [modal,show]=useState('')
   const [plan,preview]=useState<Row>()
   const [saved,mark]=useState(Boolean(data.entry.draft))
+  const [fresh,creatingNow]=useState(creating&&!existing)
+  const [proposed,fromAI]=useState(false)
+  const canSuggest=has("Admin",true)&&fresh&&step===0
   const root=tables.find(table=>table.name===d.root)
   const set=(changes:Row)=>{update(current=>({...current,...changes}));mark(false);preview(undefined)}
   const form={d,tables,set,references:data.references}
   const tenant=d.identity.tenant?.column
   const identity=(keys:string[],scope:string)=>{
-    const publicId={key:'id',type:'string',mapping:d.key,readOnly:true,nullable:false,source:d.root+'.'+keys.find(k=>k!==scope)}
+    const publicId=identityField(d.key,d.root,keys,scope)
     set({identity:{...d.identity,localKey:keys,tenant:scope?{column:scope,source:'connection'}:undefined},
       fields:[publicId,...d.fields.filter((f:Row)=>f.key!=='id')]})
   }
   useEffect(()=>{document.querySelector('.stage main')?.scrollTo(0,0)},[step])
   const persist=async()=>{
-    await api('draft',{object_key:d.key,definition:d})
-    mark(true)
+    const createOnly=fresh&&proposed
+    if(createOnly&&data.references.some((r:Row)=>r.key===d.key))throw new Error('aiDuplicate')
+    try{
+      await api('draft',{object_key:d.key,definition:d,...(createOnly?{createOnly:true}:{})})
+    }catch(error){
+      if(createOnly&&error instanceof Error&&error.message==='conflict')throw new Error('aiDuplicate')
+      throw error
+    }
+    creatingNow(false);mark(true)
   }
   const validDraft=!!d.label&&d.label.length<=160&&/^[a-z][a-z0-9_]{0,37}$/.test(d.key)
   const enabled=step===0?!!(d.key&&d.label&&root):step===1?d.identity.localKey.some((key:string)=>key!==tenant):true
@@ -56,14 +68,17 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
         <Icon/>{t(s)}</button>})}</div>
     <form className="panel form" inert={busy} onSubmit={e=>{e.preventDefault();if(step<5&&enabled)go(step+1)}}>
       <div className="row"><h2>{t(stages[step])}</h2>
-        {!step&&has("Admin",true)&&<button type="button" onClick={()=>show('refreshSchema')}><RefreshCw/>{t('refreshSchema')}</button>}</div>
+        {!step&&has("Admin",true)&&<div className="actions">
+          {canSuggest&&<button type="button" className="aiLaunch" onClick={()=>show('ai')}><Sparkles/>{t('aiSuggest')}</button>}
+          <button type="button" onClick={()=>show('refreshSchema')}><RefreshCw/>{t('refreshSchema')}</button>
+        </div>}</div>
       {step===0&&<>
         {!data.entry.definition&&tables.length>0&&<Board choices={tables.map(r=>r.name)} zones={['@root']}
           from={t('database')} to={t('root')} label={v=>v==='@root'?d.root||t('table'):v}
           send={root=>{if(root!==d.root)set({root,relations:[],fields:[],identity:{mapping:'perConnection',publicField:'id',localKey:[]},
             operations:{},key:d.key||root.toLowerCase(),label:d.label||root})}}/>}
         <div className="grid2">
-          <label>{t('object_key')}<input required maxLength={38} pattern="[a-z][a-z0-9_]*" value={d.key} disabled={!!existing}
+          <label>{t('object_key')}<input required maxLength={38} pattern="[a-z][a-z0-9_]*" value={d.key} disabled={!!existing||proposed&&!fresh}
             onChange={e=>set({key:e.target.value,fields:d.fields.map((f:Row)=>f.key==='id'?{...f,mapping:e.target.value}:f)})}/></label>
           <label>{t('label')}<input required maxLength={160} value={d.label} onChange={e=>set({label:e.target.value})}/></label>
         </div>
@@ -75,8 +90,7 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
       </>}
       {step===1&&<div className="grid2">
         <Select name={t('localKey')} value={d.identity.localKey.join(', ')}
-          values={(root?.indexes||[]).filter((i:Row)=>i.unique&&!i.partial&&i.columns.every((k:string)=>
-            root?.columns.some((c:Row)=>c.name===k&&!c.nullable))).map((i:Row)=>[i.columns.join(', '),i.name+' · '+i.columns.join(', ')])}
+          values={(root?keyIndexes(root):[]).map((i:Row)=>[i.columns.join(', '),i.name+' · '+i.columns.join(', ')])}
           change={v=>identity(v.split(', '),'')}/>
         <Select name={t('tenant')} values={d.identity.localKey.length>1?d.identity.localKey:[]}
           optional value={tenant} change={s=>identity(d.identity.localKey,s)}/></div>}
@@ -100,7 +114,10 @@ function Wizard({data,close}:{data:Row,close:()=>void}){
           })}>{t(plan?'apply':'plan')}</button>}
       </div>
     </form>
-    {modal&&<Migration action={modal} object={d.key} plan={plan} close={()=>show('')} done={result=>{
+    {modal==='ai'?canSuggest&&<AiAssistant tables={tables} root={d.root} references={data.references} close={()=>show('')}
+      accept={definition=>{
+        clear();update(definition);mark(false);preview(undefined);fromAI(true);show('');go(3)
+      }}/>:modal&&<Migration action={modal} object={d.key} plan={plan} close={()=>show('')} done={result=>{
       if(modal==='refreshSchema'){setTables(result.tables);preview(undefined)}
       if(modal==='plan')preview(result)
       if(modal==='apply')close()

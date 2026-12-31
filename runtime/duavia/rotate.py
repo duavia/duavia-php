@@ -37,7 +37,7 @@ class Rotation:
 
     def files(self, write):
         names = {"config", "metadata", "install-source"}
-        names.update(p.name for p in HOME.iterdir() if p.name in {"enrollment", "install-step"}
+        names.update(p.name for p in HOME.iterdir() if p.name in {"enrollment", "install-step", "openai"}
                      or p.name.startswith(("review-", "plan-")))
         for name in sorted(names, key=lambda n: (n == "config", n)):
             path = HOME / name

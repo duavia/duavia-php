@@ -1,0 +1,58 @@
+button.aiLaunch{background:var(--soft);border-color:#cbd9ff;color:#173ebf}
+button.aiLaunch:hover{background:#dce7ff}
+.aiSelection .palette .chips{max-height:28dvh;overflow:auto;padding:3px;scrollbar-width:thin}
+.aiSelection .dropArea .chips{display:grid;grid-template-columns:minmax(0,1fr)}
+.aiSelection .assigned{justify-content:space-between;text-align:left;padding-inline:12px}
+.aiSelection .dropArea:has(.assigned) .drop{min-height:37px}
+.aiNotice{display:flex;align-items:flex-start;gap:12px;color:#294a87;background:#eef4ff;border:1px solid #d6e5ff;padding:14px;border-radius:12px;font-size:.92rem}
+.aiNotice svg{color:var(--accent);flex:none}
+.aiSubmit{position:sticky;bottom:0;background:white;z-index:1}
+.aiSubmit .actions{justify-content:space-between}
+.aiPreview{gap:16px;overflow-wrap:anywhere}
+.aiObject,.aiOrigin,.aiJoin,.aiOrigin span,.aiRead{display:flex;align-items:center}
+.aiObject{gap:14px;padding-block:2px 6px}
+.aiObject h2{font-size:1.55rem;font-weight:690;margin-bottom:3px}
+.aiObject code,.aiCaption{color:var(--muted)}
+.aiIcon{width:48px;height:48px;display:grid;place-items:center;flex:none;border-radius:14px;
+  background:linear-gradient(145deg,#3982ff,#1538c8);box-shadow:inset 0 1px 1px #ffffff38,0 6px 12px #1749d022;color:white}
+.aiRead{margin-left:auto;flex:none;background:#dff8ef;color:#01604b;gap:6px;border-radius:20px;padding:5px 11px;font-size:.81rem;font-weight:600}
+.aiSchema{border:1px solid #ceddfa;background:linear-gradient(116deg,#f6f9ff,#edf3ff);border-radius:12px;color:#3b5174}
+.aiSchema svg{color:#3354ce;flex:none;width:17px;height:17px}
+.aiSchema code{color:#172e61;font-size:.9rem}
+.aiOrigin{flex-wrap:wrap;justify-content:space-between;gap:8px 18px;font-size:.85rem;padding:15px 17px}
+.aiOrigin span{gap:8px;flex-wrap:wrap}
+.aiOrigin code{font-weight:600}
+.aiJoin{gap:10px;padding:10px 0;margin-inline:17px;border-top:1px solid #d7e3fa}
+.aiJoin>div>div{display:flex;align-items:center;gap:9px;min-width:0}
+.aiJoin code{font-size:.84rem}
+.aiMap{border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.aiMap ul{list-style:none;padding:0;margin:0;max-height:36dvh;overflow:auto;scrollbar-width:thin}
+.aiLine{display:grid;align-items:center;grid-template-columns:minmax(0,1.3fr) 26px minmax(0,1fr) minmax(0,.63fr);
+  gap:12px;min-height:45px;padding:10px 16px}
+li.aiLine{border-top:1px solid #e6ecf5}
+.aiHead{background:var(--paper);font-size:.82rem;font-weight:600;color:#486080;min-height:38px}
+.aiLine code{color:#11254a;font-size:.89rem}
+.aiLine code span{color:#607390}
+.aiLine svg{color:#718dcc}
+.aiLine strong{font:600 .89rem ui-monospace,Consolas,monospace;color:#1440c4}
+.aiType{justify-self:start;background:#f0f4fb;color:#405473;font-weight:540;border-radius:5px;padding:3px 8px;font-size:.79rem}
+.aiCaption{font-size:.9rem}
+.aiPreview .actions{justify-content:space-between}
+@media(max-width:620px){
+  dialog:has(.aiPreview,.aiSelection)>.dialogBody{padding:16px}
+  .aiPreview{gap:13px}
+  .aiObject{flex-wrap:wrap;gap:9px}
+  .aiObject h2{font-size:1.24rem}
+  .aiObject>div{max-width:calc(100% - 55px)}
+  .aiIcon{width:42px;height:42px}
+  .aiRead{margin-left:0}
+  .aiOrigin{padding:12px}
+  .aiJoin{margin-inline:12px}
+  .aiLine{grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr);gap:4px 8px;padding:9px 10px}
+  .aiHead span:last-child{display:none}
+  .aiLine code span{display:block}
+  .aiLine code,.aiLine strong{font-size:.82rem}
+  .aiType{grid-column:3;padding:0;background:none;color:var(--muted)}
+  .aiPreview .actions button,.aiSubmit button{min-height:44px;padding:9px 12px}
+  .aiSubmit button.primary{flex:1}
+}

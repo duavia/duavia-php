@@ -145,6 +145,7 @@ function saveDraft(PDO $db, array $actor, array $body): array
     $key = is_string($body['object_key'] ?? null) ? $body['object_key'] : '';
     try {
         if (!designerAllowed($actor)) throw new DomainException('permission');
+        if (array_key_exists('createOnly',$body) && !is_bool($body['createOnly'])) throw new InvalidArgumentException('invalid');
         $definition = $body['definition'] ?? null;
         if (!is_array($definition) || ($definition['key'] ?? null) !== $key) {
             throw new InvalidArgumentException('object-key');
@@ -153,9 +154,9 @@ function saveDraft(PDO $db, array $actor, array $body): array
         if ($json === false) throw new InvalidArgumentException('invalid');
         $db->beginTransaction();
         $before = draftSnapshot($db, $key);
-        adminRun($db, 'INSERT INTO ixl_objects(object_key,label,draft) VALUES(?,?,?) AS fresh
-            ON DUPLICATE KEY UPDATE draft=fresh.draft,
-            label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)', [$key, $definition['label'], $json]);
+        $update = !empty($body['createOnly']) ? '' : ' AS fresh ON DUPLICATE KEY UPDATE draft=fresh.draft,
+            label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)';
+        adminRun($db, 'INSERT INTO ixl_objects(object_key,label,draft) VALUES(?,?,?)'.$update, [$key, $definition['label'], $json]);
         adminAudit($db, $actor, 'draft', $key, 'ok', $before, draftSnapshot($db, $key));
         $db->commit();
     } catch (Throwable $error) {

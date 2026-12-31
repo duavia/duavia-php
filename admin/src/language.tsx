@@ -7,9 +7,10 @@ import {rules} from "../../locales/admin/rules"
 import {aws} from "../../locales/admin/aws"
 import {cloudflare} from "../../locales/admin/cloudflare"
 import {rest} from "../../locales/admin/rest"
+import {ai} from "../../locales/admin/ai"
 export const languages = {en:'English',ro:'Română',de:'Deutsch',fr:'Français',es:'Español',it:'Italiano'}
 export type Lang = keyof typeof languages
-const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...cloudflare,...rest,
+const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...cloudflare,...rest,...ai,
   sns_dlq:aws.snsErrors,sqs_dlq:aws.sqsErrors}
 export const initialLanguage=():Lang=>{
   const code=localStorage.getItem('duavia.language')||navigator.language.split('-')[0]

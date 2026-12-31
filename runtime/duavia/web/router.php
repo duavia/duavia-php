@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__.'/index.php';
 require_once __DIR__.'/designer.php';
 require_once __DIR__.'/rest.php';
+require_once __DIR__.'/openai.php';
 require_once __DIR__.'/api.php';
 
 set_exception_handler(static function (Throwable $error) {
@@ -91,6 +92,7 @@ $request = $action==='events' ? new stdClass() : requestObject($raw);
 $body = json_decode($raw,true,128) ?: [];
 $db = database($settings);
 $actor = adminAccess($db,$settings,$action,$body);
+if ($action==='aiSettings' || $action==='aiSuggest') sendJson(openai($db,$actor,$action,$request));
 if (in_array($action,['draft','plan','apply','objectState','refreshSchema'],true)) $lock = editorLock();
 if ($action==='draft') sendJson(saveDraft($db,$actor,$body));
 if ($action==='designer') sendJson(designer($db,$actor,$body));
