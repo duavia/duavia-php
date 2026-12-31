@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"github.com/go-sql-driver/mysql"
+	"github.com/duavia/duavia-core/runtime/native/mysqlcompat"
 	"net"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 )
 
 type Server struct {
+	wake workerSignals
 	SQL, DML                                     *sql.DB
 	Config                                       M
 	Home, Root, Master, KeyID, Connector, Binary string
@@ -105,7 +107,9 @@ func (s *Server) save(name, value string) error {
 }
 func mysqlClient(config, login M) *mysql.Config {
 	cfg := mysql.NewConfig()
-	cfg.Apply(mysql.Charset("utf8mb4", ""))
+	if !yes(config["probe"]) {
+		cfg.Apply(mysql.Charset(mysqlcompat.Charset(num(config["mysqlVersion"])), ""))
+	}
 	cfg.Net = "tcp"
 	cfg.Addr = net.JoinHostPort(str(config["host"]), str(config["port"]))
 	cfg.User = str(login["user"])
@@ -126,10 +130,12 @@ func mysqlPool(cfg *mysql.Config) (*sql.DB, error) {
 	if e != nil {
 		return nil, e
 	}
-	db := sql.OpenDB(client)
+	return poolReady(sql.OpenDB(client))
+}
+func poolReady(db *sql.DB) (*sql.DB,error) {
 	db.SetMaxOpenConns(48)
 	db.SetConnMaxIdleTime(2 * time.Minute)
-	if e = db.Ping(); e != nil {
+	if e := db.Ping(); e != nil {
 		db.Close()
 		return nil, e
 	}
@@ -137,11 +143,18 @@ func mysqlPool(cfg *mysql.Config) (*sql.DB, error) {
 }
 func (s *Server) connect(config, login M) (*sql.DB, error) {
 	cfg := mysqlClient(config, login)
-	cfg.Params = map[string]string{"time_zone": "'+00:00'", "transaction_isolation": "'REPEATABLE-READ'"}
-	return mysqlPool(cfg)
+	if cfg.User!="" && cfg.User==str(obj(config["cdc"])["user"]) {
+		cfg.DBName=""
+	}
+	db,err := mysqlcompat.Open(cfg,str(config["mysqlDsn"]),mysqlVersion(config))
+	if err != nil {
+		return nil,err
+	}
+	return poolReady(db)
 }
 
 var independent atomic.Bool
+var activeVersion atomic.Int64
 
 func apiExternalSource() bool { return independent.Load() }
 func (s *Server) configure(config M) error {
@@ -161,7 +174,9 @@ func (s *Server) configure(config M) error {
 			return e
 		}
 	}
+	s.wake=newWorkerSignals()
 	s.SQL, s.DML, s.Config = sqlDB, dml, config
+	activeVersion.Store(int64(mysqlVersion(config)))
 	independent.Store(config["source"] != nil)
 	go s.leader()
 	go s.workers(s.ctx)

@@ -92,6 +92,14 @@ check_host() (
             fi
             case "$fpm" in *[!A-Za-z0-9._/-]*) fpm= ;; esac
             [ -x "$fpm" ] || need PHP-FPM php-fpm php-fpm php83-fpm php-fpm php8-fpm
+        elif [ "$edition" = java ]; then
+            if ! available javac || ! javac -version 2>&1 | awk '$2+0>=17{ok=1} END{exit !ok}' ||
+               ! available java || ! java -version 2>&1 | awk -F'"' '$2+0>=17{ok=1} END{exit !ok}'; then
+                need 'JDK >= 17' openjdk-17-jdk-headless java-17-openjdk-devel openjdk17-jdk jdk17-openjdk java-17-openjdk-devel
+            fi
+            if ! available mvn || ! mvn -v | awk -F'[ .]' '/Apache Maven/{if ($3>3 || ($3==3 && ($4>6 || ($4==6 && $5+0>=3))))ok=1} END{exit !ok}'; then
+                need 'Maven >= 3.6.3' maven maven maven maven maven
+            fi
         else
             available c++ || need 'C++20' g++ gcc-c++ g++ gcc gcc-c++
             include=${NODE_INCLUDE_DIR:-}

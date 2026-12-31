@@ -2,7 +2,8 @@
 
 static void owned(Rotation *r){
     require(exists("paused"),"pause-required");
-    J row=one(r->db,"SELECT IS_USED_LOCK(?)=CONNECTION_ID() AS owned",txt(r->lock));
+    J row=r->db->version<40100?one(r->db,"SELECT CONNECTION_ID()=? AS owned",r->session):
+        one(r->db,"SELECT IS_USED_LOCK(?)=CONNECTION_ID() AS owned",txt(r->lock));
     if(!yes(get(row,"owned")))fail(409,"not-exclusive");
 }
 
@@ -22,7 +23,10 @@ static void acquire(Rotation *r){
     require(cfg&&source&&*val(cfg,"database")&&*val(source,"uuid"),"invalid-config");
     r->db=connect_db(cfg,get(cfg,"runtime"));
     r->lock=fmt("duavia.%s",val(cfg,"database"));
-    J state=one(r->db,"SELECT GET_LOCK(?,0) AS held,@@server_uuid AS server_id,DATABASE() AS db_name",txt(r->lock));
+    J state=one(r->db,mysql_legacy(r->db)?"SELECT GET_LOCK(?,0) AS held,CONNECTION_ID() AS session_no,DATABASE() AS db_name":
+        "SELECT GET_LOCK(?,0) AS held,@@server_uuid AS server_id,DATABASE() AS db_name",txt(r->lock));
+    r->session=get(state,"session_no");
+    if(mysql_legacy(r->db))put(state,"server_id",txt(mysql_identity(cfg)));
     if(!yes(get(state,"held")))fail(409,"not-exclusive");
     require(eq(val(state,"server_id"),val(source,"uuid"))&&eq(val(state,"db_name"),val(source,"database")),"source-changed");
 }

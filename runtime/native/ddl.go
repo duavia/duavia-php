@@ -90,7 +90,7 @@ func (p *image) expression(f M, wire bool) string {
 		case "date":
 			return "DATE_FORMAT(" + value + ",'%Y-%m-%d')"
 		case "datetime":
-			if yes(f["instant"]) {
+			if yes(f["instant"]) && activeVersion.Load()>=80022 {
 				value = "CAST(" + value + " AT TIME ZONE '+00:00' AS DATETIME(6))"
 			}
 			return "DATE_FORMAT(" + value + ",'%Y-%m-%dT%H:%i:%s.%fZ')"
@@ -111,7 +111,7 @@ func (p *image) data(keys []string) string {
 	return "JSON_OBJECT(" + strings.Join(members, ",") + ")"
 }
 func (p *image) view() string {
-	cols := []string{p.scope + " COLLATE utf8mb4_0900_bin AS _scope", "CAST(" + p.id + " AS BINARY) AS _key", p.data(nil) + " AS _data"}
+	cols := []string{p.scope + " COLLATE "+mysqlCollation(int(activeVersion.Load()))+" AS _scope", "CAST(" + p.id + " AS BINARY) AS _key", p.data(nil) + " AS _data"}
 	for _, f := range p.fields {
 		cols = append(cols, p.expression(f, false)+" AS "+quoted(f["key"]))
 	}

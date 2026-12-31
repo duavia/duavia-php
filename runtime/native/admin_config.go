@@ -112,6 +112,10 @@ func admSource(value any) M {
 
 func admConfig(body M) M {
 	config := M{}
+	if body["mysqlDsn"] != nil && body["mysqlDsn"] != "" {
+		admCheck(admMatches("[a-zA-Z0-9._-]{1,64}",body["mysqlDsn"]), "source-dsn")
+		config["mysqlDsn"] = body["mysqlDsn"]
+	}
 	for _, name := range []string{"language", "database", "port", "host", "serverId", "mysqlCa"} {
 		config[name] = body[name]
 	}

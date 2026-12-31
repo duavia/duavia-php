@@ -15,6 +15,18 @@ static void db_error(MYSQL *db){
     fail(503,"database-unavailable");
 }
 DB *connect_db(J cfg,J login){
+    int version=(int)num(get(cfg,"mysqlVersion"));
+    if(*val(cfg,"mysqlDsn")){
+        J input=O("driver",txt("mysql-odbc"),"dsn",get(cfg,"mysqlDsn"),
+            "user",get(login,"user"),"password",get(login,"password"));
+        DB *link=source_db(input);
+        link->managed=true;
+        const char *name=val(cfg,"database");
+        require(*name&&strlen(name)<=57&&strspn(name,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")==strlen(name),"mysql-host");
+        if(login!=get(cfg,"cdc"))execute(link,fmt("USE `%s`",name));
+        if(version)mysql_session(link,version);
+        return link;
+    }
     DB *db=alloc(sizeof *db);
     MYSQL *conn=mysql_init(NULL);
     if(!conn)fail(503,"mysql");
@@ -32,14 +44,14 @@ DB *connect_db(J cfg,J login){
        mysql_options(conn,MYSQL_OPT_READ_TIMEOUT,&wait)||
        mysql_options(conn,MYSQL_OPT_SSL_ENFORCE,&enabled)||
        mysql_options(conn,MYSQL_OPT_SSL_VERIFY_SERVER_CERT,&enabled)||
-       mysql_options(conn,MYSQL_SET_CHARSET_NAME,"utf8mb4"))db_error(conn);
+       mysql_options(conn,MYSQL_SET_CHARSET_NAME,version>=50503?"utf8mb4":"utf8"))db_error(conn);
     if(!mysql_real_connect(conn,val(cfg,"host"),val(login,"user"),val(login,"password"),
         login==get(cfg,"cdc")?NULL:val(cfg,"database"),(unsigned)num(get(cfg,"port")),NULL,CLIENT_SSL))db_error(conn);
     if(!mysql_get_ssl_cipher(conn))fail(503,"source-tls");
     db->driver=eq(val(cfg,"driver"),"mariadb")?"mariadb":"mysql";
     db->conn=conn;
-    if(mysql_query(conn,"SET SESSION time_zone='+00:00'"))db_error(conn);
-    if(!has(cfg,"driver")&&mysql_query(conn,"SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ"))db_error(conn);
+    db->managed=!has(cfg,"driver")||yes(get(cfg,"internal"));
+    mysql_session(db,version?version:(int)mysql_get_server_version(conn));
     return db;
 }
 void reload_config(void){
@@ -79,8 +91,16 @@ static void tx(DB *db,const char *verb){
     db->active=eq(verb,"BEGIN");
 }
 void begin(DB *db){if(db->active)fail(409,"active-transaction");tx(db,"BEGIN");}
-void rollback(DB *db){if(db&&db->active)tx(db,"ROLLBACK");}
-void commit(DB *db){tx(db,"COMMIT");}
+void rollback(DB *db){
+    if(!db)return;
+    db->wakes=0;
+    if(db->active)tx(db,"ROLLBACK");
+}
+void commit(DB *db){
+    tx(db,"COMMIT");
+    if(db->wakes)wake_post(db->wakes);
+    db->wakes=0;
+}
 int64_t insert_id(DB *db){return db->last;}
 
 static const char *placeholder(const char *s){
@@ -98,7 +118,7 @@ static J args_list(const char *q,va_list args){
     while((q=placeholder(q))){push(result,va_arg(args,J));q++;}
     return result;
 }
-static char *bind_query(const char *q,J args){
+static char *bind_query(DB *db,const char *q,J args){
     size_t max=strlen(q)+1;
     each(args,i)max+=22+2*len(at(args,i))+strlen(str(at(args,i)));
     char *result=alloc(max),*w=result;
@@ -110,7 +130,8 @@ static char *bind_query(const char *q,J args){
         if(!v)w+=sprintf(w,"NULL");
         else if(json_object_is_type(v,json_type_string)){
             const char *s=str(v);
-            w+=sprintf(w,"_utf8mb4 X'");
+            const char *charset=db->version>=50503?"_utf8mb4 ":db->version>=40100?"_utf8 ":"";
+            w+=sprintf(w,"%sX'",charset);
             for(size_t k=0;k<len(v);k++)w+=sprintf(w,"%02x",(unsigned char)s[k]);
             *w++='\'';
         }else{
@@ -142,9 +163,11 @@ static void drain(MYSQL *db){
 }
 static J run(DB *db,const char *q,J args,int64_t *affected){
     if(!db)fail(503,"setup-required");
+    if(db->managed&&db->version)q=mysql_statement(db,q,&args);
+    if(db->managed&&eq(db->driver,"mysql-odbc"))return external_query(db,bind_query(db,q,args),NULL,affected);
     if(!native(db))return external_query(db,q,args,affected);
     MYSQL *conn=db->conn;
-    if(mysql_query(conn,bind_query(q,args)))db_error(conn);
+    if(mysql_query(conn,bind_query(db,q,args)))db_error(conn);
     MYSQL_RES *res=mysql_store_result(conn);
     db->last=(int64_t)mysql_insert_id(conn);
     if(affected)*affected=(int64_t)mysql_affected_rows(conn);

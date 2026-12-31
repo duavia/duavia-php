@@ -4,7 +4,7 @@ import (
 	"context"
 )
 
-func (s *Server) workerCompare(ctx context.Context, tx, db DB, model *shape, changed *bool) error {
+func (s *Server) workerCompare(ctx context.Context, tx *workerTx, db DB, model *shape, changed *bool) error {
 	seen := map[workerPair]bool{}
 	batch := []M{}
 	flush := func() error {
@@ -49,7 +49,7 @@ func (s *Server) workerCompare(ctx context.Context, tx, db DB, model *shape, cha
 			return fault(503, "paused")
 		}
 		page, err := rows(tx, `SELECT scope_id,local_key FROM ixl_source_rows WHERE object_key=?
-   AND (scope_id,local_key)>(?,?) ORDER BY scope_id,local_key LIMIT 500 FOR UPDATE`, model.key, last.scope, last.local)
+   AND (scope_id>? OR (scope_id=? AND local_key>?)) ORDER BY scope_id,local_key LIMIT 500 FOR UPDATE`, model.key, last.scope, last.scope, last.local)
 		if err != nil {
 			return err
 		}

@@ -46,6 +46,7 @@ void adm_control(const char *action){
         update(O("cdc",txt("stopped")));
     }
     update(O("paused",boolean(exists("paused"))));
+    wake_post(WAKE_OUTBOX|WAKE_DELIVERY|WAKE_SOURCE);
     publish("");
 }
 
@@ -55,11 +56,15 @@ static J migrate(const char *action,J body,bool ready,J saved){
     DB *db=connect_db(cfg,login);
     J lock=txt(fmt("duavia.%s",val(cfg,"database")));
     if(!ready&&num(get(one(db,"SELECT GET_LOCK(?,0) AS acquired",lock),"acquired"))!=1)fail(409,"not-exclusive");
-    DB *accounts[]={connect_db(cfg,get(cfg,"runtime")),connect_db(cfg,get(cfg,"dml")),connect_db(cfg,get(cfg,"cdc"))};
-    J server=adm_preflight(db,cfg,accounts[2]);
-    for(int i=0;i<3;i++){
-        J info=one(accounts[i],"SELECT @@server_uuid AS source_uuid,DATABASE() AS source_db");
-        require(eq(val(info,"source_uuid"),val(server,"source_uuid"))&&(i==2||eq(val(info,"source_db"),val(cfg,"database"))),"mysql-source");
+    J server=adm_mysql(db,cfg);
+    bool legacy=mysql_legacy(db);
+    DB *accounts[]={connect_db(cfg,get(cfg,"runtime")),connect_db(cfg,get(cfg,"dml")),legacy?NULL:connect_db(cfg,get(cfg,"cdc"))};
+    adm_preflight(db,cfg,accounts[2],server);
+    for(int i=0;i<(legacy?2:3);i++){
+        J info=one(accounts[i],legacy?"SELECT VERSION() AS release_name,DATABASE() AS source_db":
+            "SELECT @@server_uuid AS source_uuid,DATABASE() AS source_db");
+        const char *check=legacy?"release_name":"source_uuid";
+        require(eq(val(info,check),val(server,check))&&(i==2||eq(val(info,"source_db"),val(cfg,"database"))),"mysql-source");
     }
     J origin=O("database",get(cfg,"database"),"uuid",get(server,"source_uuid"));
     bool remove=eq(action,"uninstall");
@@ -70,6 +75,8 @@ static J migrate(const char *action,J body,bool ready,J saved){
         return O("status",txt("uninstalled"));
     }
     J plan=clone(origin),ddl=arr(),recovered=arr();
+    put(plan,"mysqlVersion",get(cfg,"mysqlVersion"));
+    put(plan,"legacyMysql",get(cfg,"legacyMysql"));
     each(steps,i){
         J step=at(steps,i);
         if(yes(get(step,"recovered")))push(recovered,get(step,"name"));
@@ -79,6 +86,7 @@ static J migrate(const char *action,J body,bool ready,J saved){
     put(plan,"recovered",recovered);
     J source=get(cfg,"source"),metadata=NULL;
     if(source){
+        w_bind_log(cfg);
         metadata=source_catalog(source,false);
         J names=arr(),tables=get(metadata,"tables");
         each(tables,i)push(names,get(at(tables,i),"name"));
@@ -108,7 +116,10 @@ static J migrate(const char *action,J body,bool ready,J saved){
     execute(db,"INSERT INTO ixl_scopes(scope_id,scope_key) VALUES('default','default') ON DUPLICATE KEY UPDATE scope_key=scope_key");
     adm_access(accounts[0],accounts[1],source!=NULL);
     save("metadata",seal(json(metadata)));
-    if(ready)return O("configured",boolean(true));
+    if(ready){
+        configure(cfg);
+        return O("configured",boolean(true));
+    }
     save("admin.crt",val(body,"certificate"));
     save("admin.key",val(body,"privateKey"));
     if(*val(cfg,"mysqlCa"))save("mysql-ca.pem",val(cfg,"mysqlCa"));

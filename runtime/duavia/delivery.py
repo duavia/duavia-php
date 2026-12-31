@@ -1,22 +1,16 @@
 import json
 from contextlib import nullcontext
-from concurrent.futures import ThreadPoolExecutor
-from threading import Lock
-from time import monotonic
 
 from botocore.exceptions import BotoCoreError, ClientError
 
 from . import aws_channels as aws, cloudflare_queues as cloudflare, delivery_store as store, webhooks, native_transport
 from .aws_identity import credentials
 from .db import Db, Fault
+from .delivery_schedule import LOCK, METRICS, complete, schedule
 from .events import publish
 from .publication import Publication
 from .rest_delivery import aws_body, public_event
 from .retention import expire
-
-POOL = ThreadPoolExecutor(max_workers=32, thread_name_prefix="ixl-send")
-LOCK = Lock()
-ACTIVE, METRICS, POLLS, NEXT = {}, {}, set(), {}
 
 
 class Delivery(Publication):
@@ -42,7 +36,7 @@ class Delivery(Publication):
     def expire(self):
         expire(self.db, store.limits(self.db))
 
-    def dispatch(self):
+    def dispatch(self, destinations=None):
         if not self.db.running():
             return
         with LOCK:
@@ -57,28 +51,8 @@ class Delivery(Publication):
         settings = store.limits(self.db)
         for route in routes:
             pair = route["scope_id"], route["connection_id"]
-            tasks = ["send"]
-            if route["channel"] in ("aws", "cloudflare"):
-                if route["queue_url"] and route["destination"]:
-                    tasks.append("queue_url")
-                if route["inbound_queue_url"]:
-                    tasks.append("inbound_queue_url")
-                if route["channel"] == "aws" and NEXT.get((pair, "monitor"), 0) <= monotonic():
-                    tasks.append("monitor")
-            start = NEXT.get(pair, 0) % len(tasks)
-            NEXT[pair] = start + 1
-            for kind in tasks[start:] + tasks[:start]:
-                with LOCK:
-                    if ACTIVE.get(pair, 0) >= settings.get("parallel_deliveries", 8):
-                        break
-                    if kind != "send":
-                        if (pair, kind) in POLLS or NEXT.get((pair, kind), 0) > monotonic():
-                            continue
-                        POLLS.add((pair, kind))
-                    if kind == "monitor":
-                        NEXT[(pair, kind)] = monotonic() + 30
-                    ACTIVE[pair] = ACTIVE.get(pair, 0) + 1
-                POOL.submit(_work, pair, route, kind, settings)
+            if destinations is None or pair in destinations:
+                schedule(pair, route, settings, _work, destinations is not None)
 
     def transport(self, target, job, from_queue):
         if not target:
@@ -167,7 +141,7 @@ class Delivery(Publication):
 
 def _work(pair, route, kind, settings):
     from pymysql import MySQLError
-    db, delay = None, 0
+    db, delay, sent = None, 0, False
     try:
         db = Db()
         if not db.running():
@@ -180,7 +154,7 @@ def _work(pair, route, kind, settings):
         elif kind == "send":
             job = store.lease(db, route, settings)
             if job:
-                Delivery(db).send(job, settings, False)
+                sent = Delivery(db).send(job, settings, False)
         else:
             delay = Delivery(db).consume(route, kind, settings)
     except (Fault, MySQLError, ClientError, BotoCoreError, OSError, TypeError, ValueError, KeyError, AttributeError) as error:
@@ -190,10 +164,6 @@ def _work(pair, route, kind, settings):
             gauges = METRICS.setdefault(pair, {})
             gauges["queue_errors"] = gauges.get("queue_errors", 0) + 1
     finally:
-        with LOCK:
-            ACTIVE[pair] -= 1
-            if delay:
-                NEXT[(pair, kind)] = monotonic() + delay
-            POLLS.discard((pair, kind))
+        complete(pair, kind, delay, sent)
         if db:
             db.close()

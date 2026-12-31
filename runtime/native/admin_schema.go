@@ -19,6 +19,7 @@ type admStep struct {
 }
 
 type admMigration struct {
+	version int
 	server  *Server
 	install DB
 	source  M
@@ -29,13 +30,15 @@ type admMigration struct {
 func (m *admMigration) definitions() ([]admStep, error) {
 	var definitions []admStep
 	syntax := regexp.MustCompile("^CREATE (TABLE|TRIGGER) (ixl_[a-z0-9_]+)")
-	for _, file := range []string{"schema", "admin", "cdc", "business_logic", "reconciliation", "source_cdc"} {
+	files:=[]string{"schema", "admin", "cdc", "business_logic", "reconciliation", "source_cdc"}
+	if m.legacy() {files=[]string{"legacy"}}
+	for _, file := range files {
 		content, err := os.ReadFile(filepath.Join(m.server.Root, "sql", file+".sql"))
 		if err != nil {
 			return nil, err
 		}
 		for _, piece := range strings.Split(strings.ReplaceAll(string(content), "\r\n", "\n"), ";") {
-			ddl := strings.TrimSpace(piece)
+			ddl := mysqlDDL(strings.TrimSpace(piece),m.version)
 			if ddl == "" {
 				continue
 			}
@@ -90,7 +93,7 @@ func admObserved(db DB, step admStep) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return regexp.MustCompile(" AUTO_INCREMENT=[0-9]+").ReplaceAllString(str(row["Create Table"]), ""), nil
+		return regexp.MustCompile(" AUTO_INCREMENT=[0-9]+").ReplaceAllString(str(lowerKeys(row)["create table"]), ""), nil
 	}
 	found, err := one(db, query, step.name)
 	return found["ddl"], err
@@ -106,16 +109,17 @@ func (m *admMigration) verify(step admStep, actual any) error {
 	if step.kind == "TRIGGER" {
 		return require(actual != nil && strings.HasSuffix(step.ddl, str(actual)), "trigger-definition-"+step.name)
 	}
-	columns, err := rows(m.install, `SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS
-        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION`, step.name)
+	columns, err := rows(m.install, "SHOW COLUMNS FROM "+quoted(step.name))
 	if err != nil {
 		return err
 	}
 	names := []string{}
 	for _, entry := range columns {
-		names = append(names, str(entry["name"]))
+		names = append(names, str(lowerKeys(entry)["field"]))
 	}
-	return require(strings.Contains(str(actual), "ENGINE=InnoDB") && slices.Equal(admColumns(step.ddl), names), "table-definition-"+step.name)
+	ddl:=strings.ToUpper(str(actual))
+	innodb:=strings.Contains(ddl,"ENGINE=INNODB") || strings.Contains(ddl,"TYPE=INNODB")
+	return require(innodb && slices.Equal(admColumns(step.ddl), names), "table-definition-"+step.name)
 }
 
 func (m *admMigration) inspect() error {
@@ -127,8 +131,7 @@ func (m *admMigration) inspect() error {
 	for _, step := range objects {
 		expected[step.name] = true
 	}
-	existing, err := rows(m.install, `SELECT TABLE_NAME AS name FROM information_schema.TABLES
-        WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'`)
+	existing, err := m.tableNames()
 	if err != nil {
 		return err
 	}

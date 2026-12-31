@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 var files = []string{"config", "metadata", "admin.crt", "admin.key", "server.crt", "server.key", "install-source", "mysql-ca.pem", "openai"}
@@ -22,8 +23,9 @@ type manifest struct {
 	Files  map[string]string `json:"files"`
 }
 
-func schema() (string, []string) {
+func schema(legacy bool) (string, []string) {
 	names := []string{"schema", "admin", "cdc", "business_logic", "reconciliation", "source_cdc"}
+	if legacy {names=[]string{"legacy"}}
 	definitions := [][]byte{}
 	for _, name := range names {
 		definitions = append(definitions, read(filepath.Join(os.Getenv("DUAVIA_SQL"), name+".sql")))
@@ -37,7 +39,7 @@ func schema() (string, []string) {
 	for _, key := range []string{"ixl_inbox", "ixl_outbox", "ixl_cdc_offsets", "ixl_cdc_history", "ixl_source_cdc", "ixl_business_routes", "ixl_reconciliations"} {
 		need(slices.Contains(tables, key))
 	}
-	slices.Sort(tables)
+	if !legacy {slices.Sort(tables)}
 	return identifier(sql), slices.Compact(tables)
 }
 
@@ -70,7 +72,12 @@ func authenticate(path, spec string, key []byte) manifest {
 func archive(action, path string) {
 	key := read(master)
 	need(len(key) == 32)
-	spec, tables := schema()
+	source:=state
+	if action!="backup" {source=path}
+	var cfg settings
+	raw:=read(filepath.Join(source,"config"))
+	check(json.Unmarshal(keyring(key).open(strings.TrimSpace(string(raw))),&cfg))
+	spec, tables := schema(cfg.LegacyMysql)
 	var info manifest
 	if action != "backup" {
 		info = authenticate(path, spec, key)
@@ -78,8 +85,8 @@ func archive(action, path string) {
 			return
 		}
 	}
-	client := newClient()
-	defer os.RemoveAll(client.dir)
+	client := newClient(cfg)
+	if client.dir!="" {defer os.RemoveAll(client.dir)}
 	if action == "restore" {
 		need(info.Target == client.target)
 		for _, name := range []string{"paused", "reconcile"} {

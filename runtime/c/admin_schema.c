@@ -5,13 +5,16 @@
 #define JOURNAL "ixl_ddl_steps"
 #define ALTER_MASK "ALTER TABLE ixl_permissions ADD COLUMN masks JSON"
 
-static J definitions(void){
+static J definitions(DB *db){
     J result=obj();
     const char *names[]={"schema","admin","cdc","business_logic","reconciliation","source_cdc"};
     put(result,JOURNAL,NULL);
-    for(size_t n=0;n<sizeof names/sizeof names[0];n++){
-        char *data=file_text(fmt("%s/sql/%s.sql",root,names[n]));
+    bool legacy=mysql_legacy(db);
+    for(size_t n=0;n<(legacy?1:sizeof names/sizeof names[0]);n++){
+        char *data=file_text(fmt("%s/sql/%s.sql",root,legacy?"legacy":names[n]));
         require(data&&*data,"migration-files");
+        if(legacy)data=mysql_schema(data,db->version);
+        else if(db->version<80017)data=copy(mysql_replace(data,"utf8mb4_0900_bin","utf8mb4_bin"));
         char *dst=data;
         for(char *src=data;*src;src++)if(*src!='\r')*dst++=*src;
         *dst=0;
@@ -32,10 +35,10 @@ static J definitions(void){
 }
 
 static J installed(DB *db,J allowed,J origin){
-    J tables=rows(db,"SELECT TABLE_NAME AS name FROM information_schema.TABLES "
+    J tables=rows(db,mysql_legacy(db)?"SHOW TABLE STATUS":"SELECT TABLE_NAME AS name FROM information_schema.TABLES "
         "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'");
     each(tables,i){
-        const char *name=val(at(tables,i),"name");
+        const char *name=val(at(tables,i),mysql_legacy(db)?"Name":"name");
         if(strncasecmp(name,"ixl_",4))continue;
         if(!has(allowed,name))fail(409,fmt("unmanaged-table-%s",name));
         put(get(allowed,name),"present",boolean(true));
@@ -109,7 +112,7 @@ static void remove_objects(DB *db,J steps){
 }
 
 J adm_inspect(DB *db,J origin,bool remove){
-    J objects=definitions(),journal=installed(db,objects,origin),steps=arr();
+    J objects=definitions(db),journal=installed(db,objects,origin),steps=arr();
     J pending=exists("install-step")?decode(unseal(load("install-step"))):NULL;
     if(pending&&!json_object_equal(adm_clean(pending,"database uuid"),origin))fail(409,"source-changed");
     if(remove)remove_objects(db,steps);

@@ -85,6 +85,8 @@ static J project_rows(DB *db,J def,const char *scope,const char *local,void (*vi
     }
     char *query=fmt("SELECT %s FROM %s r%s%s%s",join_text(cols,","),quote(db,table),p.joins,
         len(terms)?" WHERE ":"",join_text(terms," AND "));
+    if(local&&db==dml&&mysql_legacy(db))query=fmt("%s FOR UPDATE",query);
+    if(!local&&get(get(config,"source"),"binlogFile"))query=fmt("%s LOCK IN SHARE MODE",query);
     J result=query_args(db,query,args);
     if(local&&len(result)>1)fail(409,"duplicate-source-key");
     each(result,i){

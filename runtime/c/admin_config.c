@@ -93,6 +93,10 @@ J adm_config(J body){
     require(adm_match(adm_string(body,"host"),"[A-Za-z0-9._:-]{1,253}")&&
             adm_match(adm_string(body,"database"),"[A-Za-z0-9._-]{1,57}"),"mysql-host");
     check_ca(adm_string(cfg,"mysqlCa"),"mysql-ca");
+    if(*val(body,"mysqlDsn")){
+        require(adm_match(adm_string(body,"mysqlDsn"),"[A-Za-z0-9._-]{1,64}"),"mysql-dsn");
+        put(cfg,"mysqlDsn",get(body,"mysqlDsn"));
+    }
     J roles=adm_split("install runtime dml cdc"," "),users=arr();
     each(roles,i){
         const char *name=str(at(roles,i));

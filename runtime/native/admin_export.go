@@ -29,7 +29,7 @@ func (a admRequest) allowExport(id, key string) error {
 func (a admRequest) exportOptions() (M, error) {
 	pairs, err := rows(a.db, `SELECT p.connection_id,c.connection_key,p.object_key
         FROM ixl_permissions p JOIN ixl_connections c USING(scope_id,connection_id)
-        LEFT JOIN ixl_initial_exports i USING(scope_id,connection_id,object_key)
+        LEFT JOIN ixl_initial_exports i ON i.scope_id=p.scope_id AND i.connection_id=p.connection_id AND i.object_key=p.object_key
         WHERE p.scope_id=? AND c.status='active' AND p.direction='inbound'
         AND p.operation='export' AND i.batch_id IS NULL ORDER BY c.connection_key,p.object_key`, a.scope)
 	if err != nil {

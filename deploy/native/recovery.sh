@@ -29,7 +29,7 @@ recovery() (
         container=$(docker create --pull never "duavia-$edition:$worker")
         docker cp "$container:/app/bin/duavia-recovery" "$private/"
         docker cp "$container:/app/duavia/sql" "$private/"
-        if [ "$worker" = c ]; then
+        if [ "$worker" = c ] || [ "$worker" = go ]; then
             docker run --pull never --rm --network none --entrypoint ldd "duavia-$edition:$worker" \
                 /app/bin/duavia-recovery >"$private/dependencies"
             awk '$2=="=>" && $3~/^\// {print $3} $1~/^\// {print $1}' "$private/dependencies" >"$private/paths"

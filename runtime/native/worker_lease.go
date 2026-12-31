@@ -37,11 +37,12 @@ func (s *Server) workerLease(route, settings, message M) (M, error) {
 		args = append(args, message["delivery_id"])
 	}
 	err := transaction(s.SQL, func(tx *sql.Tx) error {
-		row, err := one(tx, `SELECT d.* FROM ixl_deliveries d JOIN ixl_objects o USING(object_key)
-			WHERE o.status='active' AND d.scope_id=? AND d.destination_id=? AND `+condition+`
-			AND NOT EXISTS (SELECT 1 FROM ixl_deliveries p WHERE p.scope_id=d.scope_id AND p.destination_id=d.destination_id
+		row, err := one(tx, `SELECT d.* FROM ixl_deliveries d JOIN ixl_objects o ON o.object_key=d.object_key
+			LEFT JOIN ixl_deliveries p ON p.scope_id=d.scope_id AND p.destination_id=d.destination_id
 				AND p.object_key=d.object_key AND p.local_key=d.local_key AND p.cdc_order<d.cdc_order
-				AND p.status NOT IN ('accepted','published','abandoned'))
+				AND p.status NOT IN ('accepted','published','abandoned')
+			WHERE o.status='active' AND d.scope_id=? AND d.destination_id=? AND `+condition+`
+			AND p.delivery_id IS NULL
 			ORDER BY d.cdc_order LIMIT 1 FOR UPDATE OF d SKIP LOCKED`, args...)
 		if err != nil || row == nil {
 			return err

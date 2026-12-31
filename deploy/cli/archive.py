@@ -5,11 +5,12 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 from pathlib import Path
 from host import BASE, STATE, MASTER, available, fail, schemas, store
 from messages import msg
-from service import run, start, stop
+from service import run, start, stop, PYTHON, compose_command, native_options
 
 FILES = ("config", "metadata", "admin.crt", "admin.key", "server.crt", "server.key", "install-source", "mysql-ca.pem", "openai")
 
@@ -22,12 +23,12 @@ def signature(path):
     return digest.hexdigest()
 
 
-def authenticate(folder):
+def authenticate(folder, legacy):
     manifest = folder / "manifest"
     if not hmac.compare_digest(signature(manifest), (folder / "signature").read_text()):
         fail("invalid")
     info = json.loads(manifest.read_text())
-    if info["schema"] != schemas()[0] or not {"config", "tables.sql"} <= info["files"].keys():
+    if info["schema"] != schemas(legacy)[0] or not {"config", "tables.sql"} <= info["files"].keys():
         fail("invalid")
     for item, digest in info["files"].items():
         if item not in (*FILES, "tables.sql") or not hmac.compare_digest(signature(folder / item), digest):
@@ -40,7 +41,7 @@ def credentials():
 
 
 @contextlib.contextmanager
-def client(mode, restore=None):
+def client(mode, restore=None, legacy=False):
     target = {}
     for field in ("host", "database"):
         target[field] = input(msg(field) + " > ")
@@ -50,7 +51,12 @@ def client(mode, restore=None):
     if restore and target != restore["target"]:
         fail("invalid", target["database"])
     auth = credentials()
-    ca = Path(input(msg("ca") + " > ")).expanduser().resolve()
+    certificate = input(msg("ca") + " > ")
+    if legacy:
+        ca = Path(certificate).expanduser().read_text() if certificate else None
+        yield dict(auth=auth, ca=ca, target=target, restore=bool(restore)), target
+        return
+    ca = Path(certificate).expanduser().resolve()
     if not ca.is_file():
         fail("missing", ca)
     program = "mysql" if restore else "mysqldump"
@@ -79,16 +85,39 @@ def client(mode, restore=None):
         yield prefix + ["--defaults-file=" + str(mount / "client.cnf")], target
 
 
-def backup(mode):
-    spec, tables = schemas()
+def archive_legacy(mode, owner, request, sql):
+    args = ["-I", "-B", "-m", "duavia.mysql_archive"]
+    options = {}
+    if mode == "docker":
+        command = compose_command("run", "--rm", "--no-deps", "-T", "--pull", "never",
+                                  "--entrypoint", "python", "duavia", *args)
+    else:
+        command = [str(PYTHON), *args]
+        options = native_options(owner)
+    target = subprocess.DEVNULL if request["restore"] else sql
+    request["tables"] = schemas(True)[1]
+    with subprocess.Popen(command, cwd=BASE, stdin=subprocess.PIPE, stdout=target, **options) as process:
+        with process.stdin as stream:
+            stream.write(json.dumps(request).encode() + b"\n")
+            if request["restore"]:
+                shutil.copyfileobj(sql, stream)
+        if process.wait():
+            fail("invalid", "tables.sql")
+
+
+def backup(mode, owner, legacy):
+    spec, tables = schemas(legacy)
     destination = BASE / "backups"
     destination.mkdir(exist_ok=True, mode=0o700)
     folder = Path(tempfile.mkdtemp(dir=destination, prefix="duavia-"))
-    with client(mode) as (command, target):
+    with client(mode, legacy=legacy) as (command, target):
         args = ["--single-transaction", "--quick", "--hex-blob", "--triggers", "--no-tablespaces",
                 "--set-gtid-purged=OFF", "--skip-lock-tables", "--default-character-set=utf8mb4"]
         with (folder / "tables.sql").open("xb") as sql:
-            run(*command, *args, target["database"], *tables, stdout=sql)
+            if legacy:
+                archive_legacy(mode, owner, command, sql)
+            else:
+                run(*command, *args, target["database"], *tables, stdout=sql)
     for name in FILES:
         source = STATE / name
         if source.is_file() and not source.is_symlink():
@@ -97,19 +126,22 @@ def backup(mode):
     manifest = folder / "manifest"
     store(manifest, json.dumps(dict(target=target, schema=spec, files=files)))
     store(folder / "signature", signature(manifest))
-    authenticate(folder)
+    authenticate(folder, legacy)
     print(folder)
     return folder
 
 
-def restore(mode, owner, folder):
-    info = authenticate(folder)
-    with client(mode, info) as (command, target):
+def restore(mode, owner, folder, legacy):
+    info = authenticate(folder, legacy)
+    with client(mode, info, legacy) as (command, target):
         stop(mode)
         store(STATE / "paused", "1", owner)
         store(STATE / "reconcile", "1", owner)
         with (folder / "tables.sql").open("rb") as sql:
-            run(*command, "--binary-mode", target["database"], stdin=sql)
+            if legacy:
+                archive_legacy(mode, owner, command, sql)
+            else:
+                run(*command, "--binary-mode", target["database"], stdin=sql)
         for name in FILES:
             if name in info["files"]:
                 store(STATE / name, (folder / name).read_bytes(), owner)

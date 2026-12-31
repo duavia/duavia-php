@@ -96,7 +96,8 @@ class Writes:
         if business.defer(self.db, setting, self.keys.scope, request, self.before):
             self.before = None
             return None
-        if setting["mode"] != "rest":
+        context = setting["mode"] != "rest" and self.source is None
+        if context:
             execute(self.db, """INSERT INTO ixl_write_context(connection_id,scope_id,origin_connection_id,correlation_id,root_event_id)
                                 VALUES(CONNECTION_ID(),%s,%s,%s,%s)""", self.keys.scope, self.keys.connection, correlation, root)
         payload = dict(request_id=request, scope_id=self.keys.scope, connection_id=self.keys.connection,
@@ -116,6 +117,6 @@ class Writes:
                 INSERT INTO ixl_causality(scope_id,root_event_id,object_key,logical_identity,request_id,operation,effect)
                 VALUES(%s,%s,%s,MD5(%s),%s,%s,%s) ON DUPLICATE KEY UPDATE request_id=%s,operation=%s,effect=%s
             """, self.keys.scope, root, self.s.key, local, request, op, body, request, op, body)
-        if setting["mode"] != "rest":
+        if context:
             execute(self.db, "DELETE FROM ixl_write_context WHERE connection_id=CONNECTION_ID()")
         return external

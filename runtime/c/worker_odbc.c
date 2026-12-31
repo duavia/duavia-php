@@ -40,7 +40,7 @@ void w_odbc_open(DB *db,J cfg){
             "(CONNECT_DATA=(SERVICE_NAME=%s))(SECURITY=(SSL_SERVER_DN_MATCH=YES)));UID=%s;PWD=%s;",
             host,I(cfg,"port"),name,escaped(V(cfg,"user")),escaped(V(cfg,"password")));
         rc=SQLDriverConnect(c->handle,NULL,(SQLCHAR *)connect,SQL_NTS,NULL,0,NULL,SQL_DRIVER_NOPROMPT);
-    }else if(eq(db->driver,"sqlserver")&&*V(cfg,"user")){
+    }else if(*V(cfg,"user")){
         rc=SQLConnect(c->handle,(SQLCHAR *)V(cfg,"dsn"),SQL_NTS,(SQLCHAR *)V(cfg,"user"),SQL_NTS,
             (SQLCHAR *)V(cfg,"password"),SQL_NTS);
     }else{
@@ -65,21 +65,23 @@ static void check_stmt(SQLHSTMT stmt,SQLRETURN rc){
     SQLINTEGER native=0;
     SQLGetDiagRec(SQL_HANDLE_STMT,stmt,1,state,&native,note,sizeof note,NULL);
     SQLFreeHandle(SQL_HANDLE_STMT,stmt);
+    if(native==1062||native==1451||native==1452)fail(409,"constraint");
+    if(native==1205||native==1213)fail(409,"conflict");
     if(native==1466||native==1555||native==8180||native==8181)fail(409,"cdc-retention");
     fail(!strncmp((char *)state,"23",2)?409:503,"source-query");
 }
 
-static J data_value(SQLHSTMT stmt,int column){
+static J data_value(SQLHSTMT stmt,int column,bool binary){
     char buf[8192];
     SQLLEN size;
     struct printbuf *p=printbuf_new();
     require(p!=NULL,"source-memory");
     for(;;){
-        SQLRETURN rc=SQLGetData(stmt,column,SQL_C_CHAR,buf,sizeof buf,&size);
+        SQLRETURN rc=SQLGetData(stmt,column,binary?SQL_C_BINARY:SQL_C_CHAR,buf,sizeof buf,&size);
         if(rc==SQL_NO_DATA)break;
         if(!SQL_SUCCEEDED(rc)){printbuf_free(p);check_stmt(stmt,rc);}
         if(size==SQL_NULL_DATA){printbuf_free(p);return NULL;}
-        size_t used=strnlen(buf,sizeof buf);
+        size_t used=binary?(size==SQL_NO_TOTAL||size>(SQLLEN)sizeof buf?sizeof buf:(size_t)size):strnlen(buf,sizeof buf);
         if(printbuf_memappend(p,buf,(int)used)<0||p->bpos>64*1024*1024){
             printbuf_free(p);SQLFreeHandle(SQL_HANDLE_STMT,stmt);fail(413,"source-size");
         }
@@ -95,7 +97,7 @@ J w_odbc_query(DB *db,const char *q,J args,int64_t *affected){
     SourceODBC *conn=db->conn;
     w_require(SQL_SUCCEEDED(SQLAllocHandle(SQL_HANDLE_STMT,conn->handle,&stmt)),503,"source-statement");
     SQLSetStmtAttr(stmt,SQL_ATTR_QUERY_TIMEOUT,(SQLPOINTER)60,0);
-    check_stmt(stmt,SQLPrepare(stmt,(SQLCHAR *)q,SQL_NTS));
+    if(len(args))check_stmt(stmt,SQLPrepare(stmt,(SQLCHAR *)q,SQL_NTS));
     SQLLEN *sizes=alloc((len(args)+1)*sizeof(*sizes));
     each(args,i){
         J v=at(args,i);
@@ -105,7 +107,7 @@ J w_odbc_query(DB *db,const char *q,J args,int64_t *affected){
         check_stmt(stmt,SQLBindParameter(stmt,i+1,SQL_PARAM_INPUT,SQL_C_CHAR,n>4000?SQL_LONGVARCHAR:SQL_VARCHAR,
             n?n:1,0,(SQLPOINTER)value,n+1,sizes+i));
     }
-    SQLRETURN rc=SQLExecute(stmt);
+    SQLRETURN rc=len(args)?SQLExecute(stmt):SQLExecDirect(stmt,(SQLCHAR *)q,SQL_NTS);
     J out=arr();
     if(affected)*affected=0;
     while(rc!=SQL_NO_DATA){
@@ -113,17 +115,24 @@ J w_odbc_query(DB *db,const char *q,J args,int64_t *affected){
         SQLSMALLINT count=0;
         check_stmt(stmt,SQLNumResultCols(stmt,&count));
         if(count>0){
-            J fields=arr();
+            J fields=arr(),numbers=arr(),binaries=arr();
             for(SQLSMALLINT i=1;i<=count;i++){
                 SQLCHAR name[512];
-                check_stmt(stmt,SQLDescribeCol(stmt,i,name,sizeof name,NULL,NULL,NULL,NULL,NULL));
+                SQLSMALLINT type=0;
+                check_stmt(stmt,SQLDescribeCol(stmt,i,name,sizeof name,NULL,&type,NULL,NULL,NULL));
+                push(numbers,boolean(db->managed&&(type==SQL_INTEGER||type==SQL_BIGINT||type==SQL_TINYINT||type==SQL_SMALLINT)));
+                push(binaries,boolean(eq(db->driver,"mysql-odbc")&&(type==SQL_BINARY||type==SQL_VARBINARY||type==SQL_LONGVARBINARY)));
                 if(eq(db->driver,"oracle"))for(SQLCHAR *p=name;*p;p++)*p=(SQLCHAR)tolower(*p);
                 push(fields,txt((char *)name));
             }
             while((rc=SQLFetch(stmt))!=SQL_NO_DATA){
                 check_stmt(stmt,rc);
                 J row=obj();
-                each(fields,i)put(row,str(at(fields,i)),data_value(stmt,(int)i+1));
+                each(fields,i){
+                    J value=data_value(stmt,(int)i+1,yes(at(binaries,i)));
+                    if(value&&yes(at(numbers,i)))value=integer(num(value));
+                    put(row,str(at(fields,i)),value);
+                }
                 push(out,row);
             }
         }else if(affected){

@@ -29,7 +29,8 @@ static const char *data(Image *p,J keys){
 }
 static const char *view(Image *p){
     J s=p->shape,list=get(s,"fields");
-    J cols=A(txt(fmt("%s COLLATE utf8mb4_0900_bin AS _scope",p->scope)),txt(fmt("CAST(%s AS BINARY) AS _key",p->id)),
+    const char *collation=p->db->version<80017?"utf8mb4_bin":"utf8mb4_0900_bin";
+    J cols=A(txt(fmt("%s COLLATE %s AS _scope",p->scope,collation)),txt(fmt("CAST(%s AS BINARY) AS _key",p->id)),
         txt(fmt("%s AS _data",data(p,NULL))));
     each(list,i){
         J f=at(list,i);
@@ -72,6 +73,7 @@ static const char *capture(DB *db,J s,const char *table,const char *event){
     return stmt;
 }
 J statements(DB *db,J s,bool external){
+    if(mysql_legacy(db))return obj();
     const char *key=val(s,"key"),*evt=fmt("ixl_evt_%s",key);
     J result=O(evt,txt(fmt("CREATE OR REPLACE SQL SECURITY INVOKER VIEW %s AS SELECT * FROM ixl_outbox WHERE object_key='%s'",quote(db,evt),key)));
     if(external)return result;

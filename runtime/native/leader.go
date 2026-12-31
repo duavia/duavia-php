@@ -40,6 +40,7 @@ func (s *Server) leader() {
 	for s.ctx.Err() == nil {
 		s.coordinate()
 		s.update(M{"exclusive": false, "mysql": false})
+		s.workersChanged()
 		s.save("health", jsonText(s.health()))
 		select {
 		case <-s.ctx.Done():
@@ -60,15 +61,22 @@ func (s *Server) coordinate() {
 		return
 	}
 	defer conn.ExecContext(context.Background(), "SELECT RELEASE_LOCK(?)", name)
+	var connectionID int64
+	if mysql40() && conn.QueryRowContext(s.ctx,"SELECT CONNECTION_ID()").Scan(&connectionID)!=nil{return}
 	defer s.update(M{"exclusive": false})
 	if s.exists("reconcile") {
 		s.update(M{"cdc": "reconciliation_required"})
 	}
 	s.update(M{"exclusive": true, "mysql": true})
+	s.workersChanged()
 	previous := ""
 	for s.ctx.Err() == nil {
 		ctx, cancel := context.WithTimeout(s.ctx, 5*time.Second)
-		e = conn.QueryRowContext(ctx, "SELECT IS_USED_LOCK(?)=CONNECTION_ID()", name).Scan(&owned)
+		if mysql40() {
+			e=conn.QueryRowContext(ctx,"SELECT CONNECTION_ID()=?",connectionID).Scan(&owned)
+		} else {
+			e = conn.QueryRowContext(ctx, "SELECT IS_USED_LOCK(?)=CONNECTION_ID()", name).Scan(&owned)
+		}
 		cancel()
 		if e != nil || owned != 1 {
 			return

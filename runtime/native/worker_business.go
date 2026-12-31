@@ -9,8 +9,8 @@ import (
 
 func (w *workerMutation) businessRoute() error {
 	route, err := one(w.tx, `SELECT r.mode,r.target,r.token,r.route_id,a.status,a.before_data,a.route_id AS reviewed
-   FROM ixl_inbox i LEFT JOIN ixl_business_routes r USING(scope_id,object_key,operation)
-   LEFT JOIN ixl_business_reviews a USING(scope_id,request_id)
+   FROM ixl_inbox i LEFT JOIN ixl_business_routes r ON r.scope_id=i.scope_id AND r.object_key=i.object_key AND r.operation=i.operation
+   LEFT JOIN ixl_business_reviews a ON a.scope_id=i.scope_id AND a.request_id=i.request_id
    WHERE i.request_id=? AND i.scope_id=? AND i.object_key=? AND i.operation=? FOR SHARE`, w.request, w.scope, w.key, w.op)
 	if err != nil {
 		return err

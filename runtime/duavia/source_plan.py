@@ -1,4 +1,5 @@
 from .mysql_catalog import Catalog, Grants, rows
+from .mysql_watch import prepare
 from .shape import require
 from .source_catalog import inspect_source
 from .source_db import source_connection
@@ -7,12 +8,14 @@ from .source_db import source_connection
 class ExternalCatalog(Catalog):
     def __init__(self, db):
         self.db = db.install()
+        self.legacy = db.config.get("legacyMysql")
         self.writes = db.config["source"]["writes"]
         with source_connection(db) as source:
             self.tables = inspect_source(source)
+            prepare(db, source)
             self.dialect = source.dialect
         self.repeatable = True
-        self.installed = {x["name"]: x["ddl"] for x in rows(self.db, """
+        self.installed = {} if self.legacy else {x["name"]: x["ddl"] for x in rows(self.db, """
             SELECT TABLE_NAME AS name,VIEW_DEFINITION AS ddl FROM information_schema.VIEWS
             WHERE TABLE_SCHEMA=DATABASE()""")}
 
@@ -22,7 +25,8 @@ class ExternalCatalog(Catalog):
 
     def privileges(self, shape):
         grants = Grants(self.db)
-        grants.check("ixl_evt_" + shape.key, "CREATE VIEW", "SHOW VIEW", "DROP")
+        if not self.legacy:
+            grants.check("ixl_evt_" + shape.key, "CREATE VIEW", "SHOW VIEW", "DROP")
         grants.check("ixl_source_rows", "SELECT", "INSERT", "DELETE")
         if set(shape.operations).intersection(("create", "update", "delete")):
             require(self.writes and not any(self.table(t)["readOnly"] for t in shape.tables), "source-read-only")
@@ -52,8 +56,9 @@ def source_plan(db, plan):
         return
     with source_connection(db) as source:
         tables = inspect_source(source)
+        prepare(db, source)
         plan["source"] = dict(driver=cfg["driver"], tables=list(tables))
-        if not cfg["writes"]:
+        if not cfg["writes"] or cfg.get("internal"):
             return
         if db.ready() or db.exists("source-installed"):
             source.query("SELECT request_id,payload FROM ixl_receipts WHERE 1=0")

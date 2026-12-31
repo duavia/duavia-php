@@ -39,6 +39,7 @@ void w_insert(DB *db,J event,J cid,J endpoint,J body){
     execute(db,"INSERT INTO ixl_deliveries(delivery_id,scope_id,destination_id,object_key,local_key,event_id,"
         "request_id,routed_to,body) VALUES(?,?,?,?,?,?,?,?,?)",id,get(event,"scope_id"),cid,get(event,"object_key"),
         get(event,"local_key"),get(event,"event_id"),get(event,"request_id"),endpoint,txt(json(body)));
+    db->wakes|=WAKE_DELIVERY;
 }
 
 static void enqueue(J event,J def,J data,J route,J selected){
@@ -67,20 +68,15 @@ static void enqueue(J event,J def,J data,J route,J selected){
     w_insert(sql,event,txt(cid),get(endpoint,"address"),body);
 }
 
-void w_plan(Channel *channel,J cmd){
-    begin(sql);
-    J event=one(sql,"SELECT * FROM ixl_outbox WHERE event_id=? FOR UPDATE",get(cmd,"id"));
-    w_require(event,503,"missing-outbox-event");
-    if(get(event,"planned_at")){
-        commit(sql);
-        w_send(channel,O("skip",boolean(true)));
-        return;
-    }
-    J row=one(sql,"SELECT definition FROM ixl_objects WHERE object_key=?",get(event,"object_key"));
-    J def=w_decode(row,"definition"),data=w_decode(event,"data");
-    w_require(def&&data,409,"outbox-definition");
+static void plan_targets(Channel *channel,J event,J def,J data){
     J targets=w_grants(event,data),list=arr();
-    apiEachObject(targets,name,target){(void)name;push(list,get(target,"acl"));}
+    apiEachObject(targets,name,target){
+        if(channel){push(list,get(target,"acl"));continue;}
+        if(S(event,"origin_connection_id",name)||(get(event,"destination_id")&&!S(event,"destination_id",name)))continue;
+        J selected=w_fields(get(target,"acl"),def,event);
+        if(contains(selected,"id"))enqueue(event,def,data,get(target,"route"),selected);
+    }
+    if(!channel)return;
     w_send(channel,O("operation",get(event,"operation"),"origin",get(event,"origin_connection_id"),
         "destination",get(event,"destination_id"),"fields",get(apiOps(def,"read"),"fields"),
         "exportFields",apiUnion(NULL,get(apiOps(def,"export"),"fields")),"targets",list));
@@ -97,10 +93,25 @@ void w_plan(Channel *channel,J cmd){
         json_object_object_del(targets,cid);
         w_send(channel,O("ok",boolean(true)));
     }
+}
+
+void w_plan(Channel *channel,J cmd){
+    begin(sql);
+    J event=one(sql,"SELECT * FROM ixl_outbox WHERE event_id=? FOR UPDATE",get(cmd,"id"));
+    w_require(event,503,"missing-outbox-event");
+    if(get(event,"planned_at")){
+        commit(sql);
+        if(channel)w_send(channel,O("skip",boolean(true)));
+        return;
+    }
+    J row=one(sql,"SELECT definition FROM ixl_objects WHERE object_key=?",get(event,"object_key"));
+    J def=w_decode(row,"definition"),data=w_decode(event,"data");
+    w_require(def&&data,409,"outbox-definition");
+    plan_targets(channel,event,def,data);
     J pos=apiSelect(cmd,"file pos row");
     w_once(execute(sql,"UPDATE ixl_outbox SET planned_at=UTC_TIMESTAMP(6),cdc_position=? WHERE event_id=?",
         txt(json(pos)),get(cmd,"id")));
     commit(sql);
     publish(V(event,"scope_id"));
-    w_send(channel,O("ok",boolean(true)));
+    if(channel)w_send(channel,O("ok",boolean(true)));
 }

@@ -7,6 +7,7 @@ from .db import Fault
 from .engine import Engine
 from .rest_delivery import route, stored_route
 from .shape import expected_fields, name
+from .worker_signals import DISPATCH
 from . import masking, rest_transform
 
 
@@ -45,7 +46,8 @@ class Publication:
         if row["planned_at"]:
             return
         key = name(row["object_key"])
-        cur.execute(f"SELECT * FROM ixl_evt_{key} WHERE event_id=%s", (identifier,))
+        table = "ixl_outbox" if getattr(cur.connection, "mysql_version", 80400) < 80000 else f"ixl_evt_{key}"
+        cur.execute(f"SELECT * FROM {table} WHERE event_id=%s", (identifier,))
         event = cur.fetchone()
         if not event:
             raise Fault(503, "missing-event-view")
@@ -112,7 +114,9 @@ class Publication:
         body = {**body, "delivery_id": identifier}
         cur.execute("""INSERT INTO ixl_deliveries(delivery_id,scope_id,destination_id,object_key,local_key,event_id,
             request_id,routed_to,body) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (identifier, scope, connection, key, local, event, request, url, json.dumps(body, ensure_ascii=False)))
+            (identifier, scope, connection, key, local, event, request, url,
+             json.dumps(body, ensure_ascii=getattr(cur.connection, "mysql_version", 80400) < 50503)))
+        DISPATCH.after_commit(cur.connection, (scope, connection))
 
     def callback(self, scope, connection, request_id, result, dml=True):
         conn = self.db.dml() if dml else self.db.sql()

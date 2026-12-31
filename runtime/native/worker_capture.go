@@ -11,6 +11,9 @@ func (s *Server) workerPoint(init bool) (M, error) {
 	if err != nil {
 		return nil, err
 	}
+	if yes(s.Config["legacyMysql"]) {
+		return s.outboxPoint(point,init)
+	}
 	cdc, err := s.connect(s.Config, obj(s.Config["cdc"]))
 	if err != nil {
 		return nil, err
@@ -24,7 +27,7 @@ func (s *Server) workerPoint(init bool) (M, error) {
 		if !init {
 			return nil, fault(409, "reconciliation-required")
 		}
-		cursor, err := one(cdc, "SHOW BINARY LOG STATUS")
+		cursor, err := one(cdc, binaryLogStatus(s.Config))
 		if err != nil {
 			return nil, err
 		}
@@ -61,6 +64,9 @@ func (s *Server) workerPoint(init bool) (M, error) {
 }
 
 func (s *Server) workerCapture(ctx context.Context) (err error) {
+	if yes(s.Config["legacyMysql"]) {
+		return s.captureOutbox(ctx)
+	}
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	defer func() {

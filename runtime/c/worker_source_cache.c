@@ -27,13 +27,30 @@ void w_change(DB *db,J def,const char *scope,J old,J next,J origin,J root_id,J c
         }
         if(len(fields))expected=txt(json(fields));
     }
-    if(next){
+    if(next&&mysql_legacy(db)){
+        if(old)execute(db,"UPDATE ixl_source_rows SET data=? WHERE object_key=? AND scope_id=? AND local_key=?",
+            data,key,txt(scope),local);
+        else execute(db,"INSERT INTO ixl_source_rows(object_key,scope_id,local_key,data) VALUES(?,?,?,?)",key,txt(scope),local,data);
+    }else if(next){
         execute(db,"INSERT INTO ixl_source_rows(object_key,scope_id,local_key,data) VALUES(?,?,?,?) "
             "AS incoming ON DUPLICATE KEY UPDATE data=incoming.data",key,txt(scope),local,data);
     }else execute(db,"DELETE FROM ixl_source_rows WHERE object_key=? AND scope_id=? AND local_key=?",key,txt(scope),local);
+    J event=txt(uuid());
+    if(!*str(root_id))root_id=event;
+    if(!*str(correlation))correlation=event;
     execute(db,"INSERT INTO ixl_outbox(event_id,root_event_id,correlation_id,origin_connection_id,"
         "object_key,scope_id,local_key,operation,data,expected) VALUES(?,?,?,?,?,?,?,?,?,?)",
-        txt(uuid()),txt(str(root_id)),txt(str(correlation)),origin,key,txt(scope),local,txt(op),data,expected);
+        event,root_id,correlation,origin,key,txt(scope),local,txt(op),data,expected);
+    if(!mysql_legacy(db))return;
+    db->wakes|=WAKE_OUTBOX;
+    J prior=one(db,"SELECT operation FROM ixl_causality WHERE scope_id=? AND root_event_id=? AND object_key=? "
+        "AND logical_identity=MD5(?) FOR UPDATE",txt(scope),root_id,key,local);
+    if(prior)execute(db,"UPDATE ixl_causality SET effect=? WHERE scope_id=? AND root_event_id=? AND object_key=? "
+        "AND logical_identity=MD5(?)",data,txt(scope),root_id,key,local);
+    else execute(db,"INSERT INTO ixl_causality(scope_id,root_event_id,object_key,logical_identity,operation,effect) "
+        "VALUES(?,?,?,MD5(?),?,?)",txt(scope),root_id,key,local,txt(op),data);
+    if(!next)execute(db,"UPDATE ixl_identity_map SET status='deleted' WHERE scope_id=? AND object_key=? AND local_key=?",
+        txt(scope),key,local);
 }
 
 typedef struct{J model,seen,batch;bool changed;} Scan;
@@ -43,15 +60,17 @@ static void flush(Scan *scan){
     w_require(running(),503,"paused");
     void *point=mark();
     J args=A(get(scan->model,"key")),stored=obj();
-    char *pairs=alloc(6*len(scan->batch)+1),*p=pairs;
+    bool old=sql->version&&sql->version<40100;
+    char *pairs=alloc(36*len(scan->batch)+1),*p=pairs;
     each(scan->batch,i){
         J item=at(scan->batch,i);
-        p+=sprintf(p,"%s(?,?)",i?",":"");
+        if(old)p+=sprintf(p,"%s(scope_id=? AND local_key=?)",i?" OR ":"");
+        else p+=sprintf(p,"%s(?,?)",i?",":"");
         push(args,get(item,"scope"));
         push(args,get(get(item,"row"),"id"));
     }
     J previous=query_args(sql,fmt("SELECT scope_id,local_key,data FROM ixl_source_rows WHERE object_key=? "
-        "AND (scope_id,local_key) IN (%s) FOR UPDATE",pairs),args);
+        "AND %s(%s) FOR UPDATE",old?"":"(scope_id,local_key) IN ",pairs),args);
     each(previous,i){
         J item=at(previous,i);
         put(stored,json(A(get(item,"scope_id"),get(item,"local_key"))),w_decode(item,"data"));
@@ -85,8 +104,8 @@ bool w_compare(DB *db,J model){
         w_require(running(),503,"paused");
         void *point=mark();
         J page=rows(sql,"SELECT scope_id,local_key FROM ixl_source_rows WHERE object_key=? "
-            "AND (scope_id,local_key)>(?,?) ORDER BY scope_id,local_key LIMIT 500 FOR UPDATE",
-            get(model,"key"),get(last,"scope_id"),get(last,"local_key"));
+            "AND (scope_id>? OR (scope_id=? AND local_key>?)) ORDER BY scope_id,local_key LIMIT 500 FOR UPDATE",
+            get(model,"key"),get(last,"scope_id"),get(last,"scope_id"),get(last,"local_key"));
         each(page,i){
             J item=at(page,i);
             const char *scope=V(item,"scope_id"),*local=V(item,"local_key");

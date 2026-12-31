@@ -61,6 +61,10 @@ def configuration(payload):
             and type(options["database"]) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,57}", options["database"]), "mysql-host")
     if options["mysqlCa"]:
         require(isinstance(options["mysqlCa"], str), "mysql-ca")
+    if payload.get("mysqlDsn"):
+        dsn = payload["mysqlDsn"]
+        require(type(dsn) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", dsn), "mysql-dsn")
+        options["mysqlDsn"] = dsn
     accounts = {role: credentials(payload.get(role)) for role in ("install", "runtime", "dml", "cdc")}
     require(len({c["user"] for c in accounts.values()}) == 4, "distinct-logins")
     accounts.pop("install")
@@ -70,12 +74,12 @@ def configuration(payload):
 
 
 def preflight(db):
+    from .mysql_install import inspect_server
     connection = db.install()
-    server = rows(connection, """SELECT @@version AS release_name, @@log_bin AS binary_log,
-        @@binlog_format AS bin_format, @@binlog_row_image AS row_image, @@server_id AS source_id,
-        @@server_uuid AS source_uuid, @@global.transaction_isolation AS isolation_level,
-        @@global.log_bin_trust_function_creators AS trusted_triggers""")[0]
-    require(server["release_name"].startswith("8.4."), "mysql-8-4")
+    server = inspect_server(db)
+    if db.config.get("legacyMysql"):
+        Grants(connection).check("*", "CREATE")
+        return server
     require(server["binary_log"] and server["bin_format"] == "ROW" and server["row_image"] == "FULL", "binlog-settings")
     require(server["source_id"] and server["source_id"] != db.config["serverId"], "replication-id")
     installer = Grants(connection)
@@ -86,11 +90,13 @@ def preflight(db):
         require(source["source_uuid"] == server["source_uuid"] and source["source_db"] == db.config["database"], "mysql-source")
     with pymysql.connect(**Capture(db).connection(), database=db.config["database"],
                          cursorclass=pymysql.cursors.DictCursor) as cdc:
+        cdc.mysql_version = db.config["mysqlVersion"]
         privileges = Grants(cdc)
         privileges.check("*", "REPLICATION CLIENT", "REPLICATION SLAVE")
         require(rows(cdc, "SELECT @@server_uuid AS uuid")[0]["uuid"] == server["source_uuid"], "mysql-cdc")
-        require(rows(cdc, "SHOW BINARY LOG STATUS"), "binlog-disabled")
-        require(all(int(r["Server_id"]) != db.config["serverId"] for r in rows(cdc, "SHOW REPLICAS")), "replication-id")
+        require(rows(cdc, Capture(db).status_sql()), "binlog-disabled")
+        replicas = "SHOW REPLICAS" if db.config["mysqlVersion"] >= 80022 else "SHOW SLAVE HOSTS"
+        require(all(int(r["Server_id"]) != db.config["serverId"] for r in rows(cdc, replicas)), "replication-id")
     return server
 
 
@@ -112,7 +118,8 @@ def access_after_install(db):
     dml.check("ixl_business_routes", "SELECT")
     dml.check("ixl_business_reviews", "SELECT", "INSERT")
     dml.check("ixl_inbox", "SELECT", "UPDATE")
-    dml.check("ixl_write_context", "INSERT", "DELETE")
+    if not db.config.get("legacyMysql"):
+        dml.check("ixl_write_context", "INSERT", "DELETE")
     dml.check("ixl_identity_map", "SELECT", "INSERT")
     dml.check("ixl_causality", "SELECT", "INSERT", "UPDATE")
     dml.check("ixl_deliveries", "INSERT")
@@ -120,6 +127,9 @@ def access_after_install(db):
         for user in (runtime, dml):
             user.check("ixl_source_rows", "SELECT", "INSERT", "UPDATE", "DELETE")
             user.check("ixl_outbox", "INSERT")
+            if db.config.get("legacyMysql"):
+                user.check("ixl_causality", "SELECT", "INSERT", "UPDATE")
+                user.check("ixl_identity_map", "UPDATE")
 
 
 @contextmanager

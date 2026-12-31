@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__.'/vendor/autoload.php';
+require_once __DIR__.'/mysql.php';
 
 function fail(int $status, string $code = 'unavailable', int $retryAfter = 3)
 {
@@ -121,12 +122,29 @@ function database(array $config): PDO
 {
     $home = getenv('DUAVIA_HOME');
     $login = $config['runtime'];
+    $version = (int)($config['mysqlVersion'] ?? 80400);
+    $charset = $version < 50503 ? 'utf8' : 'utf8mb4';
+    if (!empty($config['mysqlDsn'])) {
+        $dsn = $config['mysqlDsn'];
+        if (empty($config['legacyMysql']) || !preg_match('/\A[A-Za-z0-9._-]{1,64}\z/', $dsn) ||
+            !preg_match('/\A[A-Za-z0-9._-]{1,57}\z/', $config['database'])) fail(503);
+        $db = new DuaviaDatabase('odbc:DSN='.$dsn, $login['user'], $login['password'],
+            [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_CASE=>PDO::CASE_LOWER]);
+        $db->legacy = true;
+        $db->version = $version;
+        $db->odbc = true;
+        $db->exec('USE `'.$config['database'].'`');
+        if ($version >= 40100) $db->exec('SET NAMES '.$charset);
+        if ($version >= 40103) $db->exec("SET SESSION time_zone='+00:00'");
+        return $db;
+    }
     $mysql = PHP_VERSION_ID >= 80400 ? 'Pdo\Mysql::ATTR_' : 'PDO::MYSQL_ATTR_';
     $ca = empty($config['mysqlCa']) ? (ini_get('openssl.cafile') ?: openssl_get_cert_locations()['default_cert_file'])
                                    : $home.'/mysql-ca.pem';
     if (!is_readable($ca)) fail(503);
-    $options = [PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
-        constant($mysql.'INIT_COMMAND')=>"SET time_zone='+00:00'",constant($mysql.'SSL_CA')=>$ca];
+    $options = [PDO::ATTR_EMULATE_PREPARES=>$version < 40103,PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
+        constant($mysql.'FOUND_ROWS')=>true,constant($mysql.'SSL_CA')=>$ca];
+    if ($version >= 40103) $options[constant($mysql.'INIT_COMMAND')] = "SET time_zone='+00:00'";
     if (defined($mysql.'SSL_VERIFY_SERVER_CERT')) {
         $options[constant($mysql.'SSL_VERIFY_SERVER_CERT')] = true;
     } elseif (defined($mysql.'READ_DEFAULT_FILE') && is_readable($home.'/mysql-verify.cnf')) {
@@ -134,8 +152,11 @@ function database(array $config): PDO
     } else {
         fail(503);
     }
-    $db = new PDO("mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=utf8mb4",
+    $db = new DuaviaDatabase("mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=$charset",
         $login['user'],$login['password'],$options);
-    if (!$db->query("SHOW SESSION STATUS LIKE 'Ssl_cipher'")->fetchColumn(1)) fail(503);
+    $db->version = $version;
+    $db->legacy = !empty($config['legacyMysql']);
+    $status = $version < 50002 ? "SHOW STATUS LIKE 'Ssl_cipher'" : "SHOW SESSION STATUS LIKE 'Ssl_cipher'";
+    if (!$db->query($status)->fetchColumn(1)) fail(503);
     return $db;
 }

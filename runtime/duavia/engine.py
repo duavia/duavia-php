@@ -46,7 +46,9 @@ class Engine(DatabaseAdapter):
         catalog = self.catalog()
         shape = Shape(copy.deepcopy(definition))
         validate(shape, catalog)
-        migration = Migration(catalog, shape.key, event_view(shape) if self.external else statements(shape))
+        desired = {} if self.db.config.get("legacyMysql") else (
+            event_view(shape) if self.external else statements(shape, self.db.config.get("mysqlVersion", 80400)))
+        migration = Migration(catalog, shape.key, desired)
         review = dict(ddl=[sql for _, _, sql in migration.changes], contract=shape.definition,
                       schema=[catalog.table(t) for t in shape.tables])
         rule = resolve_filter(shape, catalog) if resolve_filter else None
@@ -83,7 +85,7 @@ class Engine(DatabaseAdapter):
             if not self.db.exclusive():
                 raise Fault(503, "not-exclusive")
             db = self.db.install()
-            catalog = Catalog(db)
+            catalog = self.catalog()
             for record in rows(db, "SELECT object_key FROM ixl_objects ORDER BY object_key"):
                 Migration(catalog, record["object_key"], {}).apply()
 

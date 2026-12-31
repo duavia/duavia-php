@@ -2,5 +2,11 @@
   "limit": "SELECT setting_value AS rpm FROM ixl_settings WHERE setting_key='api_requests_per_ip'",
   "count": "INSERT INTO ixl_ip_limits(address,minute_id,hits) SELECT IF(IS_IPV4_MAPPED(ip),RIGHT(ip,4),ip),UNIX_TIMESTAMP() DIV 60,1 FROM (SELECT INET6_ATON(?) AS ip) AS peer ON DUPLICATE KEY UPDATE hits=IF(minute_id<UNIX_TIMESTAMP() DIV 60,1,hits+IF(hits<=?,1,0)),minute_id=GREATEST(minute_id,UNIX_TIMESTAMP() DIV 60)",
   "observed": "SELECT hits,60-MOD(UNIX_TIMESTAMP(),60) AS retry_after FROM ixl_ip_limits JOIN (SELECT INET6_ATON(?) AS ip) AS peer ON address=IF(IS_IPV4_MAPPED(ip),RIGHT(ip,4),ip)",
-  "allowed": "SELECT COUNT(*) AS listed,MAX(OCTET_LENGTH(first_ip)=IF(IS_IPV4_MAPPED(ip),4,OCTET_LENGTH(ip)) AND IF(IS_IPV4_MAPPED(ip),RIGHT(ip,4),ip) BETWEEN first_ip AND last_ip) AS permitted FROM ixl_connection_networks CROSS JOIN (SELECT INET6_ATON(?) AS ip) AS peer WHERE scope_id=? AND connection_id=?"
+  "allowed": "SELECT COUNT(*) AS listed,MAX(OCTET_LENGTH(first_ip)=IF(IS_IPV4_MAPPED(ip),4,OCTET_LENGTH(ip)) AND IF(IS_IPV4_MAPPED(ip),RIGHT(ip,4),ip) BETWEEN first_ip AND last_ip) AS permitted FROM ixl_connection_networks CROSS JOIN (SELECT INET6_ATON(?) AS ip) AS peer WHERE scope_id=? AND connection_id=?",
+  "legacy": {
+    "init": "INSERT IGNORE INTO ixl_ip_limits(address,minute_id,hits) VALUES(?,FLOOR(UNIX_TIMESTAMP()/60),0)",
+    "count": "UPDATE ixl_ip_limits SET hits=IF(minute_id<FLOOR(UNIX_TIMESTAMP()/60),1,hits+IF(hits<=?,1,0)),minute_id=GREATEST(minute_id,FLOOR(UNIX_TIMESTAMP()/60)) WHERE address=?",
+    "observed": "SELECT hits,60-MOD(UNIX_TIMESTAMP(),60) AS retry_after FROM ixl_ip_limits WHERE address=?",
+    "allowed": "SELECT COUNT(*) AS listed,MAX(LENGTH(first_ip)=LENGTH(?) AND ? BETWEEN first_ip AND last_ip) AS permitted FROM ixl_connection_networks WHERE scope_id=? AND connection_id=?"
+  }
 }

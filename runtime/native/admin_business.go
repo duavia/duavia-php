@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-const admReviewQueue = ` FROM ixl_business_reviews r JOIN ixl_inbox i USING(request_id,scope_id)
-    JOIN ixl_connections c USING(scope_id,connection_id)
+const admReviewQueue = ` FROM ixl_business_reviews r JOIN ixl_inbox i ON i.request_id=r.request_id AND i.scope_id=r.scope_id
+    JOIN ixl_connections c ON c.scope_id=i.scope_id AND c.connection_id=i.connection_id
     WHERE r.scope_id=? AND r.status='pending' AND i.status='pending'`
 
 var admWrites = []string{"create", "update", "delete"}

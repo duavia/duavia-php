@@ -9,6 +9,7 @@ import (
 
 func workerBeyond(durable, point M) bool {
 	file, prior := str(durable["binlog_file"]), str(point["file"])
+	if file=="outbox" && prior=="outbox" {return true}
 	if file == prior {
 		return num(durable["binlog_pos"]) > num(point["pos"])
 	}
@@ -34,9 +35,9 @@ func workerPurge(tx DB, days int) error {
 		return err
 	}
 	captures, err := rows(tx, `SELECT o.event_id,o.cdc_position FROM ixl_outbox o
-  WHERE o.planned_at<DATE_SUB(UTC_TIMESTAMP(6),INTERVAL ? DAY)
-  AND NOT EXISTS (SELECT 1 FROM ixl_deliveries d WHERE d.event_id=o.event_id
-    AND (d.status NOT IN ('accepted','published','abandoned') OR d.updated_at>=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL ? DAY)))
+  LEFT JOIN ixl_deliveries d ON d.event_id=o.event_id
+    AND (d.status NOT IN ('accepted','published','abandoned') OR d.updated_at>=DATE_SUB(UTC_TIMESTAMP(6),INTERVAL ? DAY))
+  WHERE o.planned_at<DATE_SUB(UTC_TIMESTAMP(6),INTERVAL ? DAY) AND d.delivery_id IS NULL
   ORDER BY o.planned_at LIMIT 100 FOR UPDATE SKIP LOCKED`, days, days)
 	if err != nil {
 		return err
@@ -112,6 +113,7 @@ func (s *Server) workerExpire(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if mysql40(){return s.expireLegacy(ctx,replay,dedup)}
 	for _, item := range []struct {
 		q    string
 		days int

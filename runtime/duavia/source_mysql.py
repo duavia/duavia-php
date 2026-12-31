@@ -80,6 +80,8 @@ def _legacy_keys(source, item, identifier, database):
 def mysql_catalog(source):
     info = source.query("SELECT VERSION() AS server_version, DATABASE() AS dbname")[0]
     version = tuple(int(v) for v in re.findall(r"\d+", info["server_version"])[:3])
+    source.mysql_version = sum(n * f for n, f in zip(version, (10000, 100, 1)))
+    source.mysql_database = info["dbname"]
     modern_keys = not source.legacy and version >= (5, 1, 10)
     query = "SHOW FULL COLUMNS FROM " if version >= (4, 1) else "SHOW COLUMNS FROM "
     tables = {}
@@ -87,6 +89,8 @@ def mysql_catalog(source):
         name = status["name"]
         engine = status.get("engine", status.get("type"))
         if not engine or not supported(name) or status.get("comment") == "SEQUENCE":
+            continue
+        if source.internal and engine.lower() != "innodb":
             continue
         identifier = source.quote(name)
         item = table(name, engine, engine.lower() != "innodb")

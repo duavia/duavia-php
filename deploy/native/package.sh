@@ -11,10 +11,14 @@ mkdir "$tmp/dist"
 install -m 755 "$legacy" "$tmp/dist/duavia"
 cp duavia .dockerignore "$tmp/"
 case "$edition" in
-    js)
+    js|java)
         common=$tmp/core
         mkdir "$tmp/web" "$common"
-        cp web/*.json web/*.mjs web/nginx.conf web/native.sh "$tmp/web/"
+        if [ "$edition" = java ]; then
+            cp -R web/src web/pom.xml web/nginx.conf "$tmp/web/"
+        else
+            cp web/*.json web/*.mjs web/nginx.conf web/native.sh "$tmp/web/"
+        fi
         cp docker-bake.hcl Dockerfile "$tmp/" ;;
     php)
         mkdir -p "$common/runtime/duavia/web"

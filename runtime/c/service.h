@@ -11,7 +11,11 @@
 #include <signal.h>
 typedef struct json_object *J;
 typedef struct database DB;
-struct database { void *conn; const char *driver; int64_t last; bool active; };
+struct database { void *conn; const char *driver; int64_t last; bool active,managed; int version; unsigned wakes; };
+enum { WAKE_OUTBOX=1,WAKE_DELIVERY=2,WAKE_SOURCE=4 };
+void wake_init(void);
+void wake_post(unsigned flags);
+int wake_wait(unsigned flag,int timeout,int extra);
 J external_query(DB *db,const char *q,J args,int64_t *affected);
 void external_transaction(DB *db,const char *verb);
 void external_close(void *db);
@@ -84,6 +88,13 @@ bool running(void);
 void reload_config(void);
 
 DB *connect_db(J cfg,J login);
+const char *mysql_status(J cfg);
+const char *mysql_identity(J cfg);
+char *mysql_schema(const char *data,int version);
+const char *mysql_statement(DB *db,const char *q,J *args);
+const char *mysql_replace(const char *text,const char *old,const char *replacement);
+void mysql_session(DB *db,int version);
+bool mysql_legacy(DB *db);
 DB *source_db(J cfg);
 const char *dialect(DB *db);
 const char *quote(DB *db,const char *name);

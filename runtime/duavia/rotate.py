@@ -5,6 +5,7 @@ from contextlib import closing
 
 from .admin_session import audit
 from .db import Db, Fault, HOME
+from .mysql_catalog import owns_lock
 
 
 def require(condition):
@@ -26,14 +27,19 @@ class Rotation:
     def acquire(self):
         source = json.loads(self.plain(self.current.read("install-source")))
         with self.current.sql().cursor() as cur:
-            cur.execute("SELECT GET_LOCK(%s,0) AS acquired,@@server_uuid AS uuid,DATABASE() AS db", (self.lock,))
+            if self.current.config.get("legacyMysql"):
+                from .mysql_install import source_uuid
+                cur.execute("SELECT GET_LOCK(%s,0) AS acquired,%s AS uuid,DATABASE() AS db,CONNECTION_ID() AS session_no",
+                            (self.lock, source_uuid(self.current.config)))
+            else:
+                cur.execute("SELECT GET_LOCK(%s,0) AS acquired,@@server_uuid AS uuid,DATABASE() AS db", (self.lock,))
             row = cur.fetchone()
+            self.session_no = row.get("session_no")
             require(row["acquired"] == 1 and source == dict(uuid=row["uuid"], database=row["db"]))
 
     def owned(self, cur):
         require(self.current.exists("paused"))
-        cur.execute("SELECT IS_USED_LOCK(%s)=CONNECTION_ID() AS owned", (self.lock,))
-        require(cur.fetchone()["owned"] == 1)
+        require(owns_lock(cur, self.lock, self.session_no))
 
     def files(self, write):
         names = {"config", "metadata", "install-source"}

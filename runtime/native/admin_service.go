@@ -110,6 +110,7 @@ func (s *Server) adminControl(action string) error {
 		s.update(M{"cdc": "stopped"})
 	}
 	s.update(M{"paused": s.exists("paused")})
+	s.workersChanged()
 	s.publish("")
 	return nil
 }

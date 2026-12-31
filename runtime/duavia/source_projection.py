@@ -90,6 +90,6 @@ class Projection:
         require(fields["id"] and len(fields["id"].encode()) <= 1024 and 0 < len(scope) <= 96, "source-key")
         return scope, fields
 
-    def records(self):
-        for row in self.db.stream(self.select):
+    def records(self, lock=False):
+        for row in self.db.stream(self.select + (" LOCK IN SHARE MODE" if lock else "")):
             yield self.decode(row)

@@ -3,13 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__.'/admin_audit.php';
 
-function adminRun(PDO $db, string $sql, array $params = []): PDOStatement
-{
-    $query = $db->prepare($sql);
-    $query->execute($params);
-    return $query;
-}
-
 function adminBase64(string $bytes): string
 {
     return rtrim(strtr(base64_encode($bytes),'+/','-_'),'=');
@@ -50,7 +43,12 @@ function adminActor(PDO $db, string $scope, bool $events): array
         if (!hash_equals($session['csrf'],$_SERVER['HTTP_X_CSRF'] ?? '')) fail(403,'csrf');
         $active = adminRun($db,'UPDATE ixl_sessions SET expires_at=UTC_TIMESTAMP(6)+INTERVAL 30 MINUTE
             WHERE verifier=? AND expires_at>UTC_TIMESTAMP(6)',[adminVerifier()]);
-        if ($active->rowCount() !== 1) fail(401,'session');
+        if ($active->rowCount() !== 1) {
+            if (!$db->odbc) fail(401,'session');
+            $active->closeCursor();
+            if (!adminRun($db,'SELECT 1 FROM ixl_sessions WHERE verifier=? AND expires_at>UTC_TIMESTAMP(6)',
+                [adminVerifier()])->fetchColumn()) fail(401,'session');
+        }
     }
     return ['admin'=>$session['admin'],'login'=>$session['user'],'scope'=>$scope,'roles'=>$roles];
 }

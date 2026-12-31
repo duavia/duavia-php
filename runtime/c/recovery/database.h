@@ -4,6 +4,7 @@
 typedef struct {
     unsigned char material[32];
     const char *id,*lock;
+    J session;
     DB *db;
 } Rotation;
 

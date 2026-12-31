@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 )
 
 func workerBackpressure(tx DB, scope, cid string) (bool, error) {
@@ -10,9 +9,10 @@ func workerBackpressure(tx DB, scope, cid string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	state, err := one(tx, `SELECT backpressure,(SELECT COUNT(*) FROM ixl_deliveries d WHERE d.scope_id=c.scope_id
-   AND d.destination_id=c.connection_id AND d.status NOT IN ('accepted','published','abandoned')) AS backlog
-   FROM ixl_connections c WHERE c.scope_id=? AND c.connection_id=?`, scope, cid)
+	state, err := one(tx, `SELECT c.backpressure,COUNT(d.delivery_id) AS backlog FROM ixl_connections c
+   LEFT JOIN ixl_deliveries d ON d.scope_id=c.scope_id AND d.destination_id=c.connection_id
+   AND d.status NOT IN ('accepted','published','abandoned')
+   WHERE c.scope_id=? AND c.connection_id=? GROUP BY c.backpressure`, scope, cid)
 	if err != nil {
 		return false, err
 	}
@@ -32,10 +32,11 @@ func (s *Server) workerExport(ctx context.Context) error {
 		return nil
 	}
 	changed := ""
-	err := transaction(s.SQL, func(tx *sql.Tx) error {
-		row, err := one(tx, `SELECT e.* FROM ixl_exports e JOIN ixl_objects o USING(object_key)
-   JOIN ixl_connections c USING(scope_id,connection_id)
-   JOIN ixl_initial_exports i USING(scope_id,connection_id,object_key,batch_id,request_id)
+	err := s.workerTransaction(s.SQL, func(tx *workerTx) error {
+		row, err := one(tx, `SELECT e.* FROM ixl_exports e JOIN ixl_objects o ON e.object_key=o.object_key
+   JOIN ixl_connections c ON c.scope_id=e.scope_id AND c.connection_id=e.connection_id
+   JOIN ixl_initial_exports i ON i.scope_id=e.scope_id AND i.connection_id=e.connection_id
+   AND i.object_key=e.object_key AND i.batch_id=e.batch_id AND i.request_id=e.request_id
    WHERE e.status='pending' AND o.status='active' AND c.status='active'
    ORDER BY e.created_at LIMIT 1 FOR UPDATE SKIP LOCKED`)
 		if err != nil || row == nil {
@@ -107,6 +108,12 @@ func (s *Server) workerExport(ctx context.Context) error {
     VALUES(?,?,?,?,?,?)`, row["batch_id"], key, item["_key"], scope, cid, item["_data"])
 			if err != nil {
 				return err
+			}
+			if yes(s.Config["legacyMysql"]) {
+				tx.outbox=true
+				err=exec(tx,`INSERT INTO ixl_outbox(event_id,root_event_id,correlation_id,batch_id,scope_id,object_key,destination_id,local_key,operation,data)
+					VALUES(?,?,?,?,?,?,?,?,'export',?)`,uuid(),row["batch_id"],row["batch_id"],row["batch_id"],scope,key,cid,item["_key"],item["_data"])
+				if err!=nil{return err}
 			}
 			count++
 		}

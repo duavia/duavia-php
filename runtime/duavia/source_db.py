@@ -38,7 +38,7 @@ def source_config(data):
 
 
 def connect(config):
-    cfg = config.copy()
+    cfg = {k: v for k, v in config.items() if k not in ("binlogFile", "mysqlVersion")}
     driver = cfg.pop("driver")
     cfg.pop("writes")
     if driver == "sqlite":
@@ -68,7 +68,8 @@ def connect(config):
         conn = oracledb.connect(**cfg, protocol="tcps", ssl_context=tls, ssl_server_dn_match=True, tcp_connect_timeout=8)
         conn.call_timeout = 60000
         return conn
-    conn = pymysql.connect(**cfg, charset="utf8mb4", ssl=tls, connect_timeout=8, read_timeout=60,
+    charset = "utf8" if driver == "mysql" and config.get("mysqlVersion", 0) < 50503 else "utf8mb4"
+    conn = pymysql.connect(**cfg, charset=charset, ssl=tls, connect_timeout=8, read_timeout=60,
                            write_timeout=60, init_command="SET SESSION time_zone='+00:00'")
     if not conn._secure:
         conn.close()
@@ -78,7 +79,7 @@ def connect(config):
 
 class Source:
     def __init__(self, cfg, conn):
-        self.conn = conn
+        self.conn, self.internal = conn, cfg.get("internal", False)
         self.legacy = cfg["driver"] == "mysql-odbc"
         self.dialect = "mysql" if self.legacy else cfg["driver"]
         self.mysql = self.dialect in ("mysql", "mariadb")
@@ -101,10 +102,7 @@ class Source:
             sql = re.sub("%s", lambda _: ":" + str(next(indexes)), sql)
         if self.sqlite:
             args = tuple(str(v) if isinstance(v, (Decimal, date)) else v for v in args)
-        if args:
-            cur.execute(sql, args)
-        else:
-            cur.execute(sql)
+        cur.execute(sql, args) if args else cur.execute(sql)
 
     def stream(self, sql, *args):
         cursor = self.conn.cursor(pymysql.cursors.SSCursor) if self.mysql and not self.legacy else (
@@ -168,6 +166,11 @@ class Source:
 @contextmanager
 def source_connection(db, *, write=False):
     cfg = db.config["source"]
+    if cfg.get("internal"):
+        from .mysql_internal import internal_source
+        with internal_source(db, write) as source:
+            yield source
+        return
     try:
         if cfg["driver"] == "postgresql":
             import psycopg
@@ -187,10 +190,7 @@ def source_connection(db, *, write=False):
             source = Source(cfg, conn)
             source.begin(write)
             yield source
-            if write:
-                conn.commit()
-            else:
-                conn.rollback()
+            conn.commit() if write else conn.rollback()
     except errors as exc:
         state = getattr(exc, "sqlstate", None) or str(exc.args[0] if exc.args else "")
         if state.startswith("23") or isinstance(exc, (sqlite3.IntegrityError, pymysql.IntegrityError)):

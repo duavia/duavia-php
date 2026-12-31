@@ -12,6 +12,7 @@ from .install_checks import access_after_install, configuration, credentials, in
 from .install_schema import Baseline
 from .mysql_catalog import rows, execute
 from .source_plan import source_plan, install_source
+from .worker_signals import SOURCE
 
 _guard = threading.RLock()
 _pending = None
@@ -53,6 +54,8 @@ def initialize(db, data):
     capture.initialize()
     db.set_metadata(Engine(db, Access(db)).discover())
     if db.ready():
+        db.save("config", db.seal(json.dumps(db.config)))
+        SOURCE.send()
         return {"configured": True}
     db.save("admin.crt", data["certificate"])
     db.save("admin.key", data["privateKey"])
@@ -60,6 +63,7 @@ def initialize(db, data):
         db.save("mysql-ca.pem", db.config["mysqlCa"])
     result = enrollment(db)
     db.save("config", db.seal(json.dumps(db.config)))
+    SOURCE.send()
     db.remove("token")
     return result
 
@@ -79,7 +83,10 @@ def migrate(db, action, data):
             return {"status": "uninstalled"}
         migration = Baseline(db, server)
         plan = migration.plan()
+        plan.update(mysqlVersion=db.config["mysqlVersion"], legacyMysql=db.config["legacyMysql"])
         source_plan(db, plan)
+        if db.config.get("source", {}).get("internal"):
+            server["binary_log"] = bool(db.config["source"].get("binlogFile"))
         if action == "doctor":
             return {"server": server, "pending": len(plan["ddl"])}
         if action == "plan":
@@ -117,6 +124,7 @@ def setup(db, action, payload):
 def status(db):
     result = db.status()
     if db.ready():
+        result.update(legacyMysql=db.config.get("legacyMysql", False), mysqlVersion=db.config.get("mysqlVersion", 80400))
         try:
             sql = db.sql()
             result.update(mysql=True, database=db.config["database"])

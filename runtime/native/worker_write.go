@@ -8,14 +8,15 @@ import (
 type workerMutation struct {
 	s                                                           *Server
 	model                                                       *shape
-	tx, store                                                   *sql.Tx
+	tx *workerTx
+	store *sql.Tx
 	source                                                      *sql.DB
 	driver, scope, cid, key, op, request, external, local, mode string
 	row, def, data, expected, before, after, route              M
 }
 
-func (s *Server) workerWrite(ctx context.Context, tx *sql.Tx, row, data, expected M) (string, error) {
-	w := workerMutation{s: s, tx: tx, store: tx, driver: "mysql", row: row, data: data, expected: expected,
+func (s *Server) workerWrite(ctx context.Context, tx *workerTx, row, data, expected M) (string, error) {
+	w := workerMutation{s: s, tx: tx, store: tx.Tx, driver: "mysql", row: row, data: data, expected: expected,
 		scope: str(row["scope_id"]), cid: str(row["connection_id"]), key: str(row["object_key"]),
 		request: str(row["request_id"]), op: str(row["operation"]), external: str(row["external_id"])}
 	var err error

@@ -5,7 +5,7 @@ def as_text(expr):
     return f"CAST({expr} AS CHAR CHARACTER SET utf8mb4)"
 
 
-def wire(field, expr):
+def wire(field, expr, version):
     if field.get("mapping"):
         return expr
     kind = field["type"]
@@ -15,7 +15,8 @@ def wire(field, expr):
         return f"DATE_FORMAT({expr},'%Y-%m-%d')"
     if kind == "datetime":
         if field.get("instant"):
-            expr = f"CAST({expr} AT TIME ZONE '+00:00' AS DATETIME(6))"
+            expr = (f"CAST({expr} AT TIME ZONE '+00:00' AS DATETIME(6))" if version >= 80022
+                    else f"TIMESTAMPADD(MICROSECOND,UNIX_TIMESTAMP({expr})*1000000,'1970-01-01 00:00:00')")
         return f"DATE_FORMAT({expr},'%Y-%m-%dT%H:%i:%s.%fZ')"
     if kind == "boolean":
         return f"CAST(IF({expr} IS NULL,NULL,IF({expr}=0,'false','true')) AS JSON)"
@@ -23,8 +24,9 @@ def wire(field, expr):
 
 
 class Projection:
-    def __init__(self, s, changing=None, image=None, present=True, prefix="v"):
+    def __init__(self, s, changing=None, image=None, present=True, prefix="v", version=80400):
         self.s = s
+        self.version = version
         self.changing = changing
         self.present = present
         self.aliases = {s.root: image if s.root == changing else "r"}
@@ -77,7 +79,7 @@ class Projection:
         values = []
         for key in fields if fields is not None else self.s.fields:
             f = self.s.fields[key]
-            values.append(f"'{key}'," + wire(f, self.expression(f)))
+            values.append(f"'{key}'," + wire(f, self.expression(f), self.version))
         return "JSON_OBJECT(" + ",".join(values) + ")"
 
     def view(self):
@@ -88,11 +90,11 @@ class Projection:
                 + " AS SELECT " + ",".join(cols) + " FROM " + quote(self.s.root) + " r" + self.joins)
 
 
-def capture(s, table, event):
+def capture(s, table, event, version):
     direct = table == s.root
     insert, delete = event == "INSERT", event == "DELETE"
-    old = Projection(s, table, "OLD", not insert, "a")
-    now = Projection(s, table, "NEW", not delete, "b")
+    old = Projection(s, table, "OLD", not insert, "a", version)
+    now = Projection(s, table, "NEW", not delete, "b", version)
     result = old if direct and delete else now
     compare = not direct or not (insert or delete)
     where = []
@@ -118,17 +120,19 @@ def event_view(s):
                  + f" AS SELECT * FROM ixl_outbox WHERE object_key='{s.key}'"}
 
 
-def statements(s):
-    result = {"ixl_src_" + s.key: Projection(s).view(), **event_view(s)}
+def statements(s, version=80400):
+    result = {"ixl_src_" + s.key: Projection(s, version=version).view(), **event_view(s)}
     for index, table in enumerate(s.tables):
         for event in ("INSERT", "UPDATE", "DELETE"):
             key = f"ixl_cap_{s.key}_{index}_{event[0]}"
             stmt = f"CREATE TRIGGER {quote(key)} AFTER {event} ON {quote(table)} FOR EACH ROW "
-            body = capture(s, table, event)
+            body = capture(s, table, event, version)
             if table == s.root and event == "UPDATE":
                 immutable = s.identity + ([s.tenant] if s.tenant else [])
                 conditions = [f"NOT (CAST(OLD.{quote(k)} AS BINARY) <=> CAST(NEW.{quote(k)} AS BINARY))" for k in immutable]
                 body = ("BEGIN IF " + " OR ".join(conditions) + " THEN SIGNAL SQLSTATE '45000' "
                         "SET MESSAGE_TEXT='immutable-object-key'; END IF; " + body + "; END")
             result[key] = stmt + body
+    if version < 80017:
+        result = {key: ddl.replace("utf8mb4_0900_bin", "utf8mb4_bin") for key, ddl in result.items()}
     return result

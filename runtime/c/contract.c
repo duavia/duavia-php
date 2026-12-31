@@ -67,7 +67,8 @@ J validate_shape(J s,J metadata,J previous,J source){
     each(names,i){
         const char *name=str(at(names,i));
         J t=named(get(metadata,"tables"),name);
-        if(!t||(!source&&!apiIs(t,"engine","InnoDB")))fail(422,fmt("missing-table-%s",name));
+        if(!t||((!source||yes(get(source,"internal")))&&strcasecmp(val(t,"engine"),"InnoDB")))
+            fail(422,fmt("missing-table-%s",name));
         push(selected,t);put(tables,name,t);
     }
     J keys=get(get(d,"identity"),"localKey"),links=get(s,"links");

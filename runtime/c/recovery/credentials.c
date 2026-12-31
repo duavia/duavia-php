@@ -11,20 +11,19 @@ static J keys(const SealedField *f,J row){
     return args;
 }
 
-static const char *condition(const SealedField *f,const char *op){
-    if(f->second)return fmt("(%s,%s)%s(?,?)",f->first,f->second,op);
-    return fmt("%s%s?",f->first,op);
-}
-
 static J page(Rotation *r,const SealedField *f,J last){
     const char *primary=f->second?fmt("%s,%s",f->first,f->second):f->first;
     const char *q=fmt("SELECT %s,%s%s FROM %s WHERE %s IS NOT NULL",primary,f->column,f->key?",key_id":"",f->table,f->column);
-    if(last)q=fmt("%s AND %s",q,condition(f,">"));
-    return query_args(r->db,fmt("%s ORDER BY %s LIMIT 100 FOR UPDATE",q,primary),last?keys(f,last):arr());
+    J args=arr();
+    if(last&&f->second){
+        q=fmt("%s AND (%s>? OR (%s=? AND %s>?))",q,f->first,f->first,f->second);
+        args=A(get(last,f->first),get(last,f->first),get(last,f->second));
+    }else if(last){q=fmt("%s AND %s>?",q,f->first);args=keys(f,last);}
+    return query_args(r->db,fmt("%s ORDER BY %s LIMIT 100 FOR UPDATE",q,primary),args);
 }
 
 static void replace(Rotation *r,const SealedField *f,J row,const char *plain){
-    const char *where=condition(f,"=");
+    const char *where=f->second?fmt("%s=? AND %s=?",f->first,f->second):fmt("%s=?",f->first);
     J args=A(txt(seal_with(r->material,r->id,plain))),id=keys(f,row);
     if(f->key)push(args,txt(r->id));
     each(id,i)push(args,at(id,i));

@@ -129,6 +129,9 @@ func (w *workerMutation) assignment(key string, value any) string {
 	case "oracle":
 		return c + "=CAST(? AS TIMESTAMP(9))+COALESCE(CAST(" + c + " AS TIMESTAMP(9))-CAST(TRUNC(" + c + ") AS TIMESTAMP(9)),INTERVAL '0' SECOND)"
 	}
+	if mysql40() {
+		return c+"=CONCAT(?,COALESCE(IF(LENGTH("+c+")=14,DATE_FORMAT("+c+",' %H:%i:%s'),SUBSTR("+c+",11)),''))"
+	}
 	return c + "=CONCAT(?,COALESCE(SUBSTR(" + c + ",11),''))"
 }
 

@@ -14,16 +14,22 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
+	"github.com/duavia/duavia-core/runtime/native/mysqlcompat"
 )
 
 type rotation struct {
 	old, next vault
 	conn      *sql.Conn
 	lock      string
+	cfg       settings
+	connectionID int64
 }
 
 type settings struct {
 	Host, Database, MySQLCa string
+	MySQLDsn string
+	MySQLVersion int
+	LegacyMysql bool
 	Port                    json.Number
 	Runtime                 struct{ User, Password string }
 }
@@ -43,15 +49,21 @@ func (cfg settings) connect() *sql.DB {
 		c.TLS.RootCAs = x509.NewCertPool()
 		need(c.TLS.RootCAs.AppendCertsFromPEM([]byte(cfg.MySQLCa)))
 	}
-	c.Apply(mysql.Charset("utf8mb4", ""))
-	c.Params = map[string]string{"time_zone": "'+00:00'"}
-	connector, err := mysql.NewConnector(c)
+	if cfg.MySQLVersion==0 {cfg.MySQLVersion=80400}
+	c.Apply(mysql.Charset(mysqlcompat.Charset(cfg.MySQLVersion), ""))
+	db,err:=mysqlcompat.Open(c,cfg.MySQLDsn,cfg.MySQLVersion)
 	check(err)
-	return sql.OpenDB(connector)
+	return db
 }
 
 func (r *rotation) own(tx *sql.Tx) {
 	regular(filepath.Join(state, "paused"))
+	if r.cfg.LegacyMysql && r.cfg.MySQLVersion<40100 {
+		var current int64
+		check(tx.QueryRow("SELECT CONNECTION_ID()").Scan(&current))
+		need(r.connectionID==current)
+		return
+	}
 	var owned int
 	check(tx.QueryRow("SELECT IS_USED_LOCK(?)=CONNECTION_ID()", r.lock).Scan(&owned))
 	need(owned == 1)
@@ -72,7 +84,12 @@ func (r *rotation) acquire() {
 	check(json.Unmarshal(r.load("install-source"), &source))
 	var held int
 	var uuid, database string
-	check(r.conn.QueryRowContext(context.Background(), "SELECT GET_LOCK(?,0),@@server_uuid,DATABASE()", r.lock).Scan(&held, &uuid, &database))
+	if r.cfg.LegacyMysql {
+		check(r.conn.QueryRowContext(context.Background(),"SELECT GET_LOCK(?,0),CONNECTION_ID(),DATABASE()",r.lock).Scan(&held,&r.connectionID,&database))
+		uuid=identifier([]byte(r.cfg.Host+":"+r.cfg.Port.String()+"/"+r.cfg.Database))
+	} else {
+		check(r.conn.QueryRowContext(context.Background(), "SELECT GET_LOCK(?,0),@@server_uuid,DATABASE()", r.lock).Scan(&held, &uuid, &database))
+	}
 	need(held == 1 && uuid == source.UUID && database == source.Database)
 }
 
@@ -101,6 +118,7 @@ func rotateDatabase() {
 	r := rotation{old: keyring(read(master)), next: keyring(next)}
 	var cfg settings
 	check(json.Unmarshal(r.load("config"), &cfg))
+	r.cfg=cfg
 	db := cfg.connect()
 	defer db.Close()
 	conn, err := db.Conn(context.Background())

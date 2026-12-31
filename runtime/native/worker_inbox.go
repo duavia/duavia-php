@@ -37,7 +37,8 @@ func workerLocked(tx DB, task M) (M, error) {
 	return row, err
 }
 
-func (s *Server) workerComplete(tx DB, row, result M) error {
+func (s *Server) workerComplete(tx *workerTx, row, result M) error {
+	tx.inbox=true
 	request, scope, cid := str(row["request_id"]), str(row["scope_id"]), str(row["connection_id"])
 	result["request_id"] = request
 	err := workerOne(tx, "UPDATE ixl_inbox SET status=?,result=?,lease_until=NULL,lease_id=NULL WHERE request_id=?",
@@ -88,7 +89,7 @@ func (s *Server) workerDenied(pipe *workerPipe, task M, issue error) error {
 	if err != nil {
 		return err
 	}
-	return transaction(s.SQL, func(tx *sql.Tx) error {
+	return s.workerTransaction(s.SQL, func(tx *workerTx) error {
 		row, err := workerLocked(tx, task)
 		if err != nil {
 			return err
@@ -107,7 +108,7 @@ func (s *Server) workerDenied(pipe *workerPipe, task M, issue error) error {
 
 func (s *Server) workerTask(ctx context.Context, p *workerPipe, task M) error {
 	var failed error
-	err := transaction(s.DML, func(tx *sql.Tx) error {
+	err := s.workerTransaction(s.DML, func(tx *workerTx) error {
 		row, err := workerLocked(tx, task)
 		if err != nil {
 			return err
@@ -162,7 +163,6 @@ func (s *Server) workerTask(ctx context.Context, p *workerPipe, task M) error {
 	}
 	return err
 }
-
 func (s *Server) workerInbox(ctx context.Context) error {
 	child, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()

@@ -7,6 +7,7 @@ import (
 )
 
 type routeWork struct {
+	pending bool
 	active int
 	turn   int
 	busy   map[string]bool
@@ -14,6 +15,7 @@ type routeWork struct {
 }
 
 type workerScheduler struct {
+	waiting map[[2]string]bool
 	mu      sync.Mutex
 	slots   chan struct{}
 	work    map[[2]string]*routeWork
@@ -22,6 +24,10 @@ type workerScheduler struct {
 
 func (s *Server) workerDispatch(ctx context.Context) error {
 	queue := &workerScheduler{slots: make(chan struct{}, 32), work: map[[2]string]*routeWork{}, metrics: map[[2]string]M{}}
+	queue.waiting=map[[2]string]bool{}
+	var ready map[[2]string]bool
+	ticker:=time.NewTicker(500*time.Millisecond)
+	defer ticker.Stop()
 	for ctx.Err() == nil && s.running() {
 		routes, err := rows(s.SQL, `SELECT c.* FROM ixl_connections c JOIN ixl_scopes s USING(scope_id)
 			WHERE s.status='active' AND c.status='active' ORDER BY c.scope_id,c.connection_id`)
@@ -33,7 +39,8 @@ func (s *Server) workerDispatch(ctx context.Context) error {
 			return err
 		}
 		for _, route := range routes {
-			queue.schedule(ctx, s, route, settings)
+			if ready!=nil && !ready[[2]string{str(route["scope_id"]),str(route["connection_id"])}] {continue}
+			queue.schedule(ctx, s, route, settings,ready!=nil)
 		}
 		queue.mu.Lock()
 		snapshot := map[string]M{}
@@ -52,13 +59,16 @@ func (s *Server) workerDispatch(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(500 * time.Millisecond):
+		case <-ticker.C:
+			ready=nil
+		case <-s.wake.dispatch:
+			ready=s.wake.scheduled()
 		}
 	}
 	return nil
 }
 
-func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settings M) {
+func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settings M, immediate bool) {
 	pair := [2]string{str(route["scope_id"]), str(route["connection_id"])}
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -69,7 +79,7 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 		q.metrics[pair] = M{}
 	}
 	tasks := []string{"send"}
-	if route["channel"] == "aws" || route["channel"] == "cloudflare" {
+	if !immediate && (route["channel"] == "aws" || route["channel"] == "cloudflare") {
 		if route["queue_url"] != nil && route["destination"] != nil {
 			tasks = append(tasks, "queue_url")
 		}
@@ -85,6 +95,7 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 	for i := range tasks {
 		kind := tasks[(i+start)%len(tasks)]
 		if work.active >= num(settings["parallel_deliveries"]) {
+			if immediate {work.pending=true}
 			return
 		}
 		if work.busy[kind] || work.next[kind].After(time.Now()) {
@@ -93,6 +104,7 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 		select {
 		case q.slots <- struct{}{}:
 		default:
+			if immediate {q.waiting[pair]=true}
 			return
 		}
 		work.active++
@@ -100,7 +112,7 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 			work.busy[kind] = true
 		}
 		go func() {
-			defer func() { <-q.slots }()
+			sent:=false
 			run, cancel := context.WithTimeout(ctx, time.Duration(num(settings["lease_seconds"]))*time.Second)
 			defer cancel()
 			var err error
@@ -113,6 +125,7 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 					job, err = s.workerLease(route, settings, nil)
 					if err == nil && job != nil {
 						err = s.workerSend(run, job, settings, false)
+						sent=err==nil
 					}
 				case "monitor":
 					gauges, err = s.workerAWSMonitor(run, route)
@@ -128,6 +141,9 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 			q.mu.Lock()
 			defer q.mu.Unlock()
 			work.active--
+			<-q.slots
+			if sent || work.pending {s.wake.schedule(pair);work.pending=false}
+			for key:=range q.waiting {s.wake.schedule(key);delete(q.waiting,key)}
 			delete(work.busy, kind)
 			for k, v := range gauges {
 				q.metrics[pair][k] = v
@@ -141,42 +157,4 @@ func (q *workerScheduler) schedule(ctx context.Context, s *Server, route, settin
 			}
 		}()
 	}
-}
-
-func (s *Server) workerQueued(ctx context.Context, route, settings M, kind string, body M) error {
-	if !s.running() || body == nil {
-		return fault(409, "queue-payload")
-	}
-	q := route[kind]
-	owners, err := rows(s.SQL, `SELECT * FROM ixl_connections WHERE queue_url=? OR inbound_queue_url=?`, q, q)
-	if err != nil {
-		return err
-	}
-	if len(owners) != 1 {
-		return fault(409, "queue-owner")
-	}
-	current := owners[0]
-	if current["status"] != "active" || current["channel"] != route["channel"] || current[kind] != q ||
-		current["scope_id"] != route["scope_id"] || current["connection_id"] != route["connection_id"] ||
-		kind == "queue_url" && current["destination"] != route["destination"] {
-		return fault(409, "queue-owner")
-	}
-	if kind == "inbound_queue_url" {
-		_, err = s.apiEvent(str(route["scope_id"]), str(route["connection_id"]), str(body["event_id"]), body)
-		return err
-	}
-	job, err := s.workerLease(route, settings, body)
-	if err != nil {
-		return err
-	}
-	if job != nil {
-		return s.workerSend(ctx, job, settings, true)
-	}
-	stored, err := one(s.SQL, `SELECT body FROM ixl_deliveries WHERE scope_id=? AND destination_id=?
-		AND delivery_id=? AND status IN ('accepted','abandoned','failed','blocked','retry')`,
-		route["scope_id"], route["connection_id"], body["delivery_id"])
-	if err != nil {
-		return err
-	}
-	return require(stored != nil && jsonText(workerPublic(obj(decode(stored["body"])))) == jsonText(body), "divergent-delivery")
 }

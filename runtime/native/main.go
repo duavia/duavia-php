@@ -145,6 +145,10 @@ func (s *Server) web() ([]string, error) {
 	}
 	templates := []string{"nginx.conf"}
 	cmd := []string{"node", filepath.Join(dir, "server.mjs")}
+	jar := filepath.Join(dir, "duavia.jar")
+	if _, err := os.Stat(jar); err == nil {
+		cmd = []string{"java", "-Dduavia.root=" + filepath.Dir(dir), "-jar", jar}
+	}
 	if _, err := os.Stat(filepath.Join(dir, "pool.conf")); err == nil {
 		templates = append(templates, "pool.conf")
 		php := env("DUAVIA_FPM", "")

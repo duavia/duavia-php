@@ -10,10 +10,10 @@ J w_lease(J route,J settings,J message){
     }
     begin(sql);
     J job=at(query_args(sql,fmt("SELECT d.* FROM ixl_deliveries d JOIN ixl_objects o USING(object_key) "
-        "WHERE o.status='active' AND d.scope_id=? AND d.destination_id=? AND %s "
-        "AND NOT EXISTS (SELECT 1 FROM ixl_deliveries p WHERE p.scope_id=d.scope_id AND p.destination_id=d.destination_id "
+        "LEFT JOIN ixl_deliveries p ON p.scope_id=d.scope_id AND p.destination_id=d.destination_id "
         "AND p.object_key=d.object_key AND p.local_key=d.local_key AND p.cdc_order<d.cdc_order "
-        "AND p.status NOT IN ('accepted','published','abandoned')) "
+        "AND p.status NOT IN ('accepted','published','abandoned') "
+        "WHERE p.delivery_id IS NULL AND o.status='active' AND d.scope_id=? AND d.destination_id=? AND %s "
         "ORDER BY d.cdc_order LIMIT 1 FOR UPDATE OF d SKIP LOCKED",condition),args),0);
     if(!job){commit(sql);return NULL;}
     if(message&&!json_object_equal(message,w_public(w_decode(job,"body"))))fail(409,"divergent-delivery");
@@ -65,6 +65,7 @@ static void finish(Channel *channel,J job,J settings,J result){
         state,get(result,"code"),get(reply,"delay"),id,get(job,"scope_id"),get(job,"destination_id"),get(job,"lease_id")));
     w_once(execute(sql,"UPDATE ixl_delivery_attempts SET finished_at=UTC_TIMESTAMP(6),status=?,http_status=?,error_code=? "
         "WHERE delivery_id=? AND attempt_no=?",state,get(result,"status"),get(result,"code"),id,get(job,"attempt_no")));
+    if(apiIn(str(state),"accepted published abandoned"))sql->wakes|=WAKE_DELIVERY;
     commit(sql);
     publish(V(job,"scope_id"));
 }

@@ -77,9 +77,14 @@ func (w *workerMutation) apply(ctx context.Context) (string, error) {
 	}
 	if root != "" {
 		effect := jsonText(w.data)
-		err = exec(w.tx, `INSERT INTO ixl_causality(scope_id,root_event_id,object_key,logical_identity,request_id,operation,effect)
+		if mysql40(){
+			err=exec(w.tx,`INSERT INTO ixl_causality(scope_id,root_event_id,object_key,logical_identity,request_id,operation,effect)
+				VALUES(?,?,?,MD5(?),?,?,?)`,w.scope,root,w.key,w.local,w.request,w.op,effect)
+		} else {
+			err = exec(w.tx, `INSERT INTO ixl_causality(scope_id,root_event_id,object_key,logical_identity,request_id,operation,effect)
    VALUES(?,?,?,MD5(?),?,?,?) ON DUPLICATE KEY UPDATE request_id=?,operation=?,effect=?`,
 			w.scope, root, w.key, w.local, w.request, w.op, effect, w.request, w.op, effect)
+		}
 		if err != nil {
 			return "", err
 		}

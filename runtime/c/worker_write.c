@@ -19,7 +19,7 @@ static bool equivalent(J current,J data){
 }
 
 static J read_current(Mutation *m){
-    J current=m->store==dml?apiRecord(dml,m->scope,m->key,m->local,true):
+    J current=m->store==dml&&!get(config,"source")?apiRecord(dml,m->scope,m->key,m->local,true):
         source_record(m->store,m->def,m->scope,m->local);
     w_require(current&&apiMatches(sql,m->scope,m->cid,m->key,"inbound",m->op,current),404,"not-found");
     return current;
@@ -76,7 +76,7 @@ static const char *apply(Mutation *m){
     m->expected=normalize(m,m->expected);
     preconditions(m,mapped);
     if(w_defer(m))return NULL;
-    bool local=m->store==dml&&!apiIn(m->mode,"rest plugin");
+    bool local=m->store==dml&&!get(config,"source")&&!apiIn(m->mode,"rest plugin");
     if(local)execute(dml,"INSERT INTO ixl_write_context(connection_id,scope_id,origin_connection_id,correlation_id,root_event_id)"
         " VALUES(CONNECTION_ID(),?,?,?,?)",txt(m->scope),txt(m->cid),get(row,"correlation_id"),txt(root_id));
     if(apiIn(m->mode,"manual sql"))w_dml(m);
@@ -100,9 +100,9 @@ const char *w_write(J row,J data,J expected){
     J cfg=get(config,"source");
     if(!cfg)return apply(&m);
     w_require(B(cfg,"writes"),403,"source-read-only");
-    m.store=source_db(cfg);
-    begin(m.store);
-    J saved=one(m.store,"SELECT payload FROM ixl_receipts WHERE request_id=?",txt(m.request));
+    bool internal=B(cfg,"internal");
+    if(!internal){m.store=source_db(cfg);begin(m.store);}
+    J saved=internal?NULL:one(m.store,"SELECT payload FROM ixl_receipts WHERE request_id=?",txt(m.request));
     if(saved){
         J receipt=w_decode(saved,"payload");
         m.before=get(receipt,"old");m.after=get(receipt,"new");m.external=V(receipt,"external");
@@ -110,14 +110,19 @@ const char *w_write(J row,J data,J expected){
         if(eq(m.op,"create"))apiExternal(dml,m.scope,m.cid,m.key,V(m.after,"id"),m.external,false);
     }else{
         m.external=apply(&m);
-        if(!m.external||(!m.before&&!m.after)){rollback(m.store);return m.external;}
-        J receipt=O("old",m.before,"new",m.after,"external",txt(m.external));
-        execute(m.store,"INSERT INTO ixl_receipts(request_id,payload) VALUES(?,?)",txt(m.request),txt(json(receipt)));
+        if(!m.external||(!m.before&&!m.after)){
+            if(!internal)rollback(m.store);
+            return m.external;
+        }
+        if(!internal){
+            J receipt=O("old",m.before,"new",m.after,"external",txt(m.external));
+            execute(m.store,"INSERT INTO ixl_receipts(request_id,payload) VALUES(?,?)",txt(m.request),txt(json(receipt)));
+        }
     }
     J record=m.before?m.before:m.after;
     J prior=w_previous(dml,m.key,m.scope,V(record,"id"));
     w_change(dml,m.def,m.scope,prior,m.before,NULL,NULL,NULL);
     w_change(dml,m.def,m.scope,m.before,m.after,txt(m.cid),get(row,"root_event_id"),get(row,"correlation_id"));
-    commit(m.store);
+    if(!internal)commit(m.store);
     return m.external;
 }

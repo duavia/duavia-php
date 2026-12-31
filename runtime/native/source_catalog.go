@@ -64,7 +64,7 @@ func normalizeColumn(r M) M {
 	delete(r, "autoincrement")
 	return r
 }
-func mysqlSourceTables(db DB) ([]M, error) {
+func mysqlSourceTables(db DB,internal bool) ([]M, error) {
 	result := []M{}
 	version, e := mysqlSourceVersion(db)
 	if e != nil {
@@ -86,7 +86,7 @@ func mysqlSourceTables(db DB) ([]M, error) {
 		if engine == "" {
 			engine = str(r["type"])
 		}
-		if !validTable(name) || engine == "" || r["comment"] == "SEQUENCE" {
+		if !validTable(name) || engine == "" || r["comment"] == "SEQUENCE" || internal && !strings.EqualFold(engine,"InnoDB") {
 			continue
 		}
 		t := tableInfo(name, engine)

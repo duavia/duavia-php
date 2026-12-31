@@ -3,11 +3,21 @@
 
 J worker_point(int init){
     J point=one(sql,"SELECT * FROM ixl_cdc_offsets WHERE slot=1");
+    if(mysql_legacy(sql)){
+        const char *id=mysql_identity(config);
+        if(!point){
+            w_require(init,409,"reconciliation-required");
+            execute(sql,"INSERT INTO ixl_cdc_offsets(slot,source_uuid,binlog_file,binlog_pos) VALUES(1,?,'outbox',4)",txt(id));
+            point=one(sql,"SELECT * FROM ixl_cdc_offsets WHERE slot=1");
+        }
+        w_require(S(point,"source_uuid",id)&&S(point,"binlog_file","outbox"),409,"source-changed");
+        return point;
+    }
     DB *reader=connect_db(config,get(config,"cdc"));
     J source=one(reader,"SELECT @@server_uuid AS uuid");
     if(!point){
         w_require(init,409,"reconciliation-required");
-        J cursor=one(reader,"SHOW BINARY LOG STATUS");
+        J cursor=one(reader,mysql_status(config));
         w_require(cursor,409,"binlog-disabled");
         w_require(!one(sql,"SELECT event_id FROM ixl_outbox LIMIT 1"),409,"unreconciled-outbox");
         execute(sql,"INSERT INTO ixl_cdc_offsets(slot,source_uuid,binlog_file,binlog_pos) VALUES(1,?,?,?)",
@@ -36,9 +46,28 @@ void w_checkpoint(Channel *channel,J message){
     w_send(channel,O("ok",boolean(true)));
 }
 
+static void capture_outbox(void){
+    update(O("cdc",txt("running"),"cdc_lag_ms",integer(0)));
+    while(!stopping&&running()){
+        void *start=mark();
+        J events=rows(sql,"SELECT event_id,outbox_order FROM ixl_outbox WHERE planned_at IS NULL ORDER BY outbox_order LIMIT 100");
+        each(events,i){
+            if(stopping||!running())break;
+            void *item=mark();
+            J event=at(events,i);
+            w_plan(NULL,O("id",get(event,"event_id"),"file",txt("outbox"),"pos",integer(4),"row",get(event,"outbox_order")));
+            release(item);
+        }
+        if(!len(events))wake_wait(WAKE_OUTBOX,30000,-1);
+        release(start);
+    }
+    update(O("cdc",txt("stopped")));
+}
+
 void w_capture(void){
     J point=worker_point(1);
     w_require(!B(point,"blocked"),409,"reconciliation-required");
+    if(mysql_legacy(sql)){capture_outbox();return;}
     J cfg=apiSelect(config,"host port database serverId");
     put(cfg,"mode",txt("capture"));
     put(cfg,"user",get(get(config,"cdc"),"user"));

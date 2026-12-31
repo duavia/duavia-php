@@ -80,8 +80,8 @@ function adminRegister(PDO $db, array $ceremony, $key, array $proof): array
         if (!is_string($key) || !is_file($path)) fail(403,'invalid-enrollment');
         $enrollment = decodeData(decrypt(file_get_contents($path)));
         if ($enrollment['expires'] < time() || !hash_equals($enrollment['token'],$key)) fail(403,'invalid-enrollment');
-        adminRun($db,"INSERT INTO ixl_admins(admin_id,login,credential_id,public_key,signature_count,status,recovery)
-            VALUES(?,?,?,?,?,'active',?)",array_merge([$admin,$login],$params));
+        adminRun($db,"INSERT INTO ixl_admins(admin_id,login,credential_id,public_key,signature_count,status,recovery,created_at)
+            VALUES(?,?,?,?,?,'active',?,UTC_TIMESTAMP(6))",array_merge([$admin,$login],$params));
         adminRun($db,"INSERT INTO ixl_admin_roles(scope_id,admin_id,role) VALUES ('default',?,'Admin')",[$admin]);
     } else {
         if ($admin !== adminKey($db,$login,$key)) fail(401,'passkey');
@@ -105,9 +105,11 @@ function adminFinish(PDO $db, string $origin, array $body)
         if ($registration) {
             list($admin,$login,$recovery) = adminRegister($db,$ceremony,$body['key'] ?? null,$proof);
         } else {
-            $account = adminRun($db,"SELECT admin_id,login,signature_count,public_key FROM ixl_admins
+            $account = adminRun($db,"SELECT admin_id,login,signature_count,HEX(public_key) AS public_key FROM ixl_admins
                 WHERE credential_id=? AND status='active' FOR UPDATE",[$proof['id']])->fetch(PDO::FETCH_ASSOC);
-            if (!$account || !adminVerify($account,$proof)) fail(401,'passkey');
+            if (!$account || !is_string($account['public_key'])) fail(401,'passkey');
+            $account['public_key'] = hex2bin($account['public_key']);
+            if ($account['public_key']===false || !adminVerify($account,$proof)) fail(401,'passkey');
             $admin = $account['admin_id'];
             $login = $account['login'];
             adminRun($db,'UPDATE ixl_admins SET signature_count=? WHERE admin_id=?',[$proof['count'],$admin]);

@@ -26,16 +26,7 @@ function visibleExport(array $row)
 function exportsApi(PDO $db, array $client, array $route)
 {
     $limit = pageLimit();
-    $sql = "SELECT e.batch_id,e.object_key,e.status,e.captured,o.definition,
-        p.fields AS export_fields,r.fields AS read_fields,d.fields AS out_fields
-        FROM ixl_exports e JOIN ixl_objects o USING(object_key)
-        JOIN ixl_permissions p USING(scope_id,connection_id,object_key)
-        JOIN ixl_permissions r USING(scope_id,connection_id,object_key)
-        JOIN ixl_permissions d USING(scope_id,connection_id,object_key)
-        WHERE e.scope_id=? AND e.connection_id=? AND o.status='active'
-        AND p.direction='inbound' AND p.operation='export'
-        AND r.direction='inbound' AND r.operation='read'
-        AND d.direction='outbound' AND d.operation='export' ";
+    $sql = decodeData(file_get_contents(__DIR__.'/../contracts/export-access.json'))['authorized'];
     if (!isset($route[1])) {
         $context = array_merge($client,['export-list']);
         $rows = adminRun($db,$sql.'AND e.batch_id>? ORDER BY e.batch_id LIMIT '.($limit+1),
@@ -53,9 +44,16 @@ function exportsApi(PDO $db, array $client, array $route)
     if (!$entry) fail(404,'not-found');
     if (!isset($route[2])) sendJson(deliveryStats($db,$client,$entry));
     $context = array_merge($client,['items',$batch]);
-    $rows = adminRun($db,'SELECT local_key,data FROM ixl_export_items
+    $identity = $db->odbc ? 'HEX(local_key) AS local_key' : 'local_key';
+    $rows = adminRun($db,'SELECT '.$identity.',data FROM ixl_export_items
         WHERE scope_id=? AND connection_id=? AND batch_id=? AND local_key>? ORDER BY local_key LIMIT '.($limit+1),
         array_merge($client,[$batch,cursorFor($context) ?? '']))->fetchAll(PDO::FETCH_ASSOC);
+    if ($db->odbc) {
+        foreach ($rows as $index=>$item) {
+            $rows[$index]['local_key'] = hex2bin($item['local_key']);
+            if ($rows[$index]['local_key']===false) fail(503);
+        }
+    }
     $items = work('project',array_merge($client,[$entry['object_key'],array_slice($rows,0,$limit)]));
     pageResult($context,$items,count($rows)>$limit ? $rows[$limit-1]['local_key'] : null);
 }

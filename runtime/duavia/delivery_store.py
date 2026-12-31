@@ -18,9 +18,10 @@ def limits(db):
 def can_export(db, scope, connection):
     settings = limits(db)
     with db.sql().cursor() as cur:
-        cur.execute("""SELECT backpressure,(SELECT COUNT(*) FROM ixl_deliveries d WHERE d.scope_id=c.scope_id
-            AND d.destination_id=c.connection_id AND d.status NOT IN ('accepted','published','abandoned')) AS backlog
-            FROM ixl_connections c WHERE c.scope_id=%s AND c.connection_id=%s""", (scope, connection))
+        cur.execute("""SELECT c.backpressure,COUNT(d.delivery_id) AS backlog FROM ixl_connections c
+            LEFT JOIN ixl_deliveries d ON d.scope_id=c.scope_id AND d.destination_id=c.connection_id
+            AND d.status NOT IN ('accepted','published','abandoned')
+            WHERE c.scope_id=%s AND c.connection_id=%s GROUP BY c.backpressure""", (scope, connection))
         row = cur.fetchone()
         high = settings.get("backlog_high", 10000)
         low = min(high, settings.get("backlog_low", 5000))
@@ -40,10 +41,10 @@ def lease(db, route, settings, message=None):
         args += (message["delivery_id"],)
     with db.tx(), db.sql().cursor() as cur:
         cur.execute(f"""SELECT d.* FROM ixl_deliveries d JOIN ixl_objects o ON o.object_key=d.object_key
-            WHERE o.status='active' AND d.scope_id=%s AND d.destination_id=%s AND {condition}
-            AND NOT EXISTS (SELECT 1 FROM ixl_deliveries p WHERE p.scope_id=d.scope_id AND p.destination_id=d.destination_id
+            LEFT JOIN ixl_deliveries p ON p.scope_id=d.scope_id AND p.destination_id=d.destination_id
                 AND p.object_key=d.object_key AND p.local_key=d.local_key AND p.cdc_order<d.cdc_order
-                AND p.status NOT IN ('accepted','published','abandoned'))
+                AND p.status NOT IN ('accepted','published','abandoned')
+            WHERE o.status='active' AND d.scope_id=%s AND d.destination_id=%s AND {condition} AND p.delivery_id IS NULL
             ORDER BY d.cdc_order LIMIT 1 FOR UPDATE OF d SKIP LOCKED""", args)
         row = cur.fetchone()
         if not row:

@@ -32,7 +32,7 @@ static J columns(const char *ddl){
             size_t n=strspn(name,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_");
             require(n>0&&n<=64,"migration-column");
             const char *key=fmt("%.*s",(int)n,name);
-            if(!adm_in(key,"PRIMARY INDEX FOREIGN CHECK UNIQUE"))push(result,txt(key));
+        if(!adm_in(key,"PRIMARY INDEX FOREIGN CHECK UNIQUE KEY"))push(result,txt(key));
             start=p+1;
         }else if(*p=='(')depth++;
         else if(*p==')')depth--;
@@ -50,11 +50,10 @@ void adm_verify(DB *db,J step,J actual){
         size_t n=strlen(ddl),m=strlen(str(actual));
         require(actual&&n>=m&&eq(ddl+n-m,str(actual)),fmt("trigger-definition-%s",name));
     }else{
-        J found=rows(db,"SELECT COLUMN_NAME AS name FROM information_schema.COLUMNS "
-            "WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? ORDER BY ORDINAL_POSITION",txt(name));
-        J names=arr();
-        each(found,i)push(names,get(at(found,i),"name"));
-        require(strstr(str(actual),"ENGINE=InnoDB")&&json_object_equal(columns(ddl),names),fmt("table-definition-%s",name));
+        J found=rows(db,fmt("SHOW COLUMNS FROM %s",quote(db,name))),names=arr();
+        each(found,i)push(names,get(at(found,i),"Field"));
+        const char *engine=db->version&&db->version<40100?"TYPE=InnoDB":"ENGINE=InnoDB";
+        require(strcasestr(str(actual),engine)&&json_object_equal(columns(ddl),names),fmt("table-definition-%s",name));
     }
 }
 

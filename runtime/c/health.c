@@ -65,11 +65,14 @@ void update(J patch){
 void coordinate(void){
     reload_config();
     const char *name=fmt("duavia.%s",val(config,"database"));
-    if(!yes(get(one(sql,"SELECT GET_LOCK(?,0) AS ok",txt(name)),"ok")))fail(409,"not-exclusive");
+    J locked=one(sql,"SELECT GET_LOCK(?,0) AS ok,CONNECTION_ID() AS session_no",txt(name));
+    if(!yes(get(locked,"ok")))fail(409,"not-exclusive");
     update(O("exclusive",boolean(true),"mysql",boolean(true),"cdc",txt(exists("reconcile")?"reconciliation_required":"stopped")));
     while(!stopping){
         void *m=mark();
-        if(!yes(get(one(sql,"SELECT IS_USED_LOCK(?)=CONNECTION_ID() AS ok",txt(name)),"ok")))break;
+        J check=sql->version<40100?one(sql,"SELECT CONNECTION_ID()=? AS ok",get(locked,"session_no")):
+            one(sql,"SELECT IS_USED_LOCK(?)=CONNECTION_ID() AS ok",txt(name));
+        if(!yes(get(check,"ok")))break;
         struct statvfs space;
         const char *disk="ok";
         if(!statvfs(home,&space)){

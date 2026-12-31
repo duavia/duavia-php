@@ -10,6 +10,12 @@ func (w *workerMutation) writeSource(ctx context.Context, cfg M) (string, error)
 	if !yes(cfg["writes"]) {
 		return "", fault(403, "source-read-only")
 	}
+	if yes(cfg["internal"]) {
+		w.source,w.driver=w.s.DML,str(cfg["driver"])
+		id,e:=w.apply(ctx)
+		if e!=nil || id=="" || w.before==nil && w.after==nil {return id,e}
+		return id,w.reflectSource()
+	}
 	var err error
 	w.source, err = w.s.source(cfg)
 	if err != nil {
@@ -58,22 +64,23 @@ func (w *workerMutation) writeSource(ctx context.Context, cfg M) (string, error)
 	default:
 		return "", err
 	}
+	if err=w.reflectSource();err!=nil{return "",err}
+	return w.external,w.store.Commit()
+}
+
+func (w *workerMutation) reflectSource() error {
 	record := w.before
 	if record == nil {
 		record = w.after
 	}
 	prior, err := workerPrevious(w.tx, w.key, w.scope, str(record["id"]))
 	if err != nil {
-		return "", err
+		return err
 	}
 	if err = workerSourceChange(w.tx, w.def, w.scope, prior, w.before, nil, nil, nil); err != nil {
-		return "", err
+		return err
 	}
-	err = workerSourceChange(w.tx, w.def, w.scope, w.before, w.after, w.cid, w.row["root_event_id"], w.row["correlation_id"])
-	if err != nil {
-		return "", err
-	}
-	return w.external, w.store.Commit()
+	return workerSourceChange(w.tx, w.def, w.scope, w.before, w.after, w.cid, w.row["root_event_id"], w.row["correlation_id"])
 }
 
 func workerPrevious(db DB, key, scope, local string) (M, error) {
@@ -89,7 +96,7 @@ func workerPrevious(db DB, key, scope, local string) (M, error) {
 	return data, nil
 }
 
-func workerSourceChange(db DB, def M, scope string, old, next M, origin, root, correlation any) error {
+func workerSourceChange(db *workerTx, def M, scope string, old, next M, origin, root, correlation any) error {
 	if jsonText(old) == jsonText(next) {
 		return nil
 	}
@@ -121,6 +128,10 @@ func workerSourceChange(db DB, def M, scope string, old, next M, origin, root, c
 	var err error
 	if next == nil {
 		err = exec(db, "DELETE FROM ixl_source_rows WHERE object_key=? AND scope_id=? AND local_key=?", key, scope, local)
+	} else if oldMysql() && old!=nil {
+		err=exec(db,"UPDATE ixl_source_rows SET data=? WHERE object_key=? AND scope_id=? AND local_key=?",payload,key,scope,local)
+	} else if oldMysql() {
+		err=exec(db,"INSERT INTO ixl_source_rows(object_key,scope_id,local_key,data) VALUES(?,?,?,?)",key,scope,local,payload)
 	} else {
 		err = exec(db, `INSERT INTO ixl_source_rows(object_key,scope_id,local_key,data) VALUES(?,?,?,?)
     AS incoming ON DUPLICATE KEY UPDATE data=incoming.data`, key, scope, local, payload)
@@ -128,7 +139,14 @@ func workerSourceChange(db DB, def M, scope string, old, next M, origin, root, c
 	if err != nil {
 		return err
 	}
+	id:=uuid()
+	if oldMysql() {
+		if str(root)=="" {root=id}
+		if str(correlation)=="" {correlation=id}
+		if err=outboxEffect(db,scope,key,local,str(root),op,payload);err!=nil{return err}
+	}
+	db.outbox=true
 	return exec(db, `INSERT INTO ixl_outbox(event_id,root_event_id,correlation_id,origin_connection_id,
     object_key,scope_id,local_key,operation,data,expected) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-		uuid(), str(root), str(correlation), origin, key, scope, local, op, payload, expected)
+		id, str(root), str(correlation), origin, key, scope, local, op, payload, expected)
 }

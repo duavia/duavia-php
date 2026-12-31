@@ -7,6 +7,7 @@
   <a href="https://duavia.eu/en/how-it-works/">How it works</a> &nbsp; · &nbsp;
   <a href="#installation">Install</a> &nbsp; · &nbsp;
   <a href="https://github.com/duavia/duavia-js">JavaScript edition</a> &nbsp; · &nbsp;
+  <a href="https://github.com/duavia/duavia-java">Java edition</a> &nbsp; · &nbsp;
   <a href="contracts/README.md">API contracts</a> &nbsp; · &nbsp;
   <a href="https://duavia.eu/en/compatibility/">Compatibility</a>
 </p>
@@ -58,12 +59,15 @@ Fetch `GET /api/openapi.json` with the connection’s bearer token to see its au
 
 ## Choose a capture mode
 
-Every installation uses **MySQL 8.4 with InnoDB** for Duavia’s own state. Enable row-based binary logging with full row images (`ROW` and `FULL`). The monolith can share that database or run independently.
+Duavia stores its own state in **MySQL 4.x, 5.x, 8.x or 9.x with InnoDB**. Setup detects the version and selects a capture mode. The monolith can share this database or use an independent source.
 
 | Mode | How changes are captured |
 | :--- | :--- |
-| **Shared MySQL 8.4** | Review and approve the generated views and triggers. A trigger records an event in the same transaction as the source write. The change data capture reader follows committed events in the binary log. |
-| **Independent source** | Duavia compares successive snapshots of the mapped records. Several writes between scans can appear as a single change. Choose this mode when the latest observed state is sufficient. |
+| **Shared MySQL 8.x or 9.x** | Approve the generated views and triggers. A trigger records an Outbox event in the same transaction as the source write. The worker follows committed events in the binary log. Enable row logging and full row images (`ROW`, `FULL`). |
+| **Shared MySQL 4.x or 5.x** | [Enable the local binary log](docs/operations.md#configure-legacy-mysql) and set `DUAVIA_MYSQL_BINLOG_DIR` during installation. A Linux file notification wakes the selected coordinator to read committed data immediately. Rapid writes can merge before the read completes. |
+| **Independent source** | MySQL 4.x and 5.x require a local binlog. MySQL 8.x and 9.x can use local notifications. PostgreSQL, SQL Server and Oracle offer [native capture](docs/integrations.md). Sources without event capture use periodic snapshot comparison. |
+
+For internal MySQL 4.0 through 4.1.2, configure a credential-free unixODBC DSN and run the database in UTC. With Docker, make the driver and DSN available both on the host and in the service container. See [storage, accounts and recovery](docs/operations.md#prepare-duavia-storage) before installation.
 
 Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ and Oracle Database 12.2+ over TCPS. SQL Server, MySQL 4.x and early MySQL 5.x use ODBC. The C service also uses the [Oracle ODBC driver](docs/operations.md#choose-the-application-database).
 
@@ -72,7 +76,7 @@ Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQ
 
 ## Installation
 
-This is the PHP edition. Both [PHP](https://github.com/duavia/duavia-php) and [JavaScript](https://github.com/duavia/duavia-js) share the same React Admin Center in English, Romanian, German, French, Spanish and Italian.
+This is the PHP edition. [PHP](https://github.com/duavia/duavia-php), [JavaScript](https://github.com/duavia/duavia-js) and [Java with Spring Boot](https://github.com/duavia/duavia-java) share the React Admin Center in English, Romanian, German, French, Spanish and Italian.
 
 Choose **C** to compile the coordinator, worker, setup and recovery tools in C. This path requires neither Go nor Python at build time or during operation. **Go** builds the corresponding Go programs without Python. Both choices work on Linux with [native dependencies](docs/operations.md#select-a-host) or Docker Compose v2 and Buildx.
 

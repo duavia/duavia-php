@@ -112,9 +112,10 @@ J adm_list(J actor,J body){
         J term=get(filters,str(at(names,i)));
         require(json_object_is_type(term,json_type_string)&&(!*str(term)||adm_id(term,256)),"filters");
     }
-    const char *q=fmt("SELECT * FROM (SELECT %s FROM %s",spec->projection,spec->table);
+    bool flat=sql->version&&sql->version<40100;
+    const char *q=fmt("%sSELECT %s FROM %s",flat?"":"SELECT * FROM (",spec->projection,spec->table);
     if(*spec->scope){q=fmt("%s WHERE %s=?",q,spec->scope);push(args,scope);}
-    q=fmt("%s) AS v WHERE 1=1",q);
+    q=fmt("%s%s",q,flat?" HAVING 1=1":") AS v WHERE 1=1");
     if(*adm_string(filters,"channel")&&contains(columns,"connection_id")&&!contains(columns,"channel")){
         J matches=rows(sql,"SELECT connection_id FROM ixl_connections WHERE scope_id=? AND channel=?",scope,get(filters,"channel"));
         if(!len(matches))return O("columns",columns,"rows",arr(),"more",boolean(false));
@@ -140,6 +141,7 @@ J adm_list(J actor,J body){
         if(!eq(order,name)&&!adm_in(name,skip))q=fmt("%s,v.%s",q,name);
     }
     push(args,integer(page*30));
+    if(flat)q=mysql_replace(q,"v.","");
     J data=query_args(sql,fmt("%s LIMIT 31 OFFSET ?",q),args);
     bool more=len(data)>30;
     if(more)json_object_array_del_idx(data,30,1);

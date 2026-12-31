@@ -14,7 +14,7 @@ all: duavia-service duavia-recovery duavia-standards
 duavia-service: $(OBJECTS)
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
-duavia-recovery: $(RECOVERY) $(COMMON) database.o worker_source_db.o worker_odbc.o worker_check.o
+duavia-recovery: $(RECOVERY) $(COMMON) database.o mysql_compat.o mysql_state.o worker_wake.o worker_source_db.o worker_odbc.o worker_check.o
 	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
 
 duavia-standards: $(PACK) $(COMMON)

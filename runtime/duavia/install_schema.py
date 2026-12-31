@@ -3,17 +3,23 @@ import re
 import uuid
 from .db import ROOT, Fault
 from .mysql_catalog import rows, execute
+from .mysql_install import legacy_schema, legacy_tables, verify_legacy
 from .shape import quote, require
 
 JOURNAL = "ixl_ddl_steps"
 MASKS = "ALTER TABLE ixl_permissions ADD COLUMN masks JSON"
 
 
-def definitions():
+def definitions(version=80400):
     objects = {}
-    for file in ("schema.sql", "admin.sql", "cdc.sql", "business_logic.sql", "reconciliation.sql", "source_cdc.sql"):
+    files = ("schema.sql", "admin.sql", "cdc.sql", "business_logic.sql", "reconciliation.sql", "source_cdc.sql")
+    for file in (("legacy.sql",) if version < 80000 else files):
         for sql in (ROOT / "sql" / file).read_text().split(";"):
             text = sql.strip()
+            if version < 80000:
+                text = legacy_schema(text, version)
+            elif version < 80017:
+                text = text.replace("utf8mb4_0900_bin", "utf8mb4_bin")
             if text:
                 match = re.match(r"CREATE (TABLE|TRIGGER) (ixl_[a-z0-9_]+)", text)
                 require(match, "migration-syntax")
@@ -26,7 +32,7 @@ def definition(db, key, trigger):
         active = rows(db, """SELECT ACTION_STATEMENT AS statement_body FROM information_schema.TRIGGERS
                             WHERE TRIGGER_SCHEMA=DATABASE() AND TRIGGER_NAME=%s""", key)
         return active[0]["statement_body"] if active else None
-    if not rows(db, """SELECT TABLE_NAME FROM information_schema.TABLES
+    if getattr(db, "mysql_version", 80400) >= 80000 and not rows(db, """SELECT TABLE_NAME FROM information_schema.TABLES
                       WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s AND TABLE_TYPE='BASE TABLE'""", key):
         return None
     ddl = rows(db, "SHOW CREATE TABLE " + quote(key))[0]["Create Table"]
@@ -55,8 +61,10 @@ class Baseline:
         self.source = {"database": db.config["database"], "uuid": server["source_uuid"]}
         self.steps = []
         self.pending = json.loads(db.open(db.read("install-step"))) if db.exists("install-step") else {}
-        expected = definitions()
-        tables = {r["TABLE_NAME"] for r in rows(self.sql, """
+        version = db.config["mysqlVersion"]
+        self.legacy = db.config["legacyMysql"]
+        expected = definitions(version)
+        tables = legacy_tables(self.sql) if self.legacy else {r["TABLE_NAME"] for r in rows(self.sql, """
             SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_TYPE='BASE TABLE'
         """) if r["TABLE_NAME"].lower().startswith("ixl_")}
         for key in sorted(tables - expected.keys()):
@@ -74,7 +82,7 @@ class Baseline:
             trigger = ddl.startswith("CREATE TRIGGER")
             if remove and not trigger:
                 continue
-            existing = definition(self.sql, key, trigger)
+            existing = None if self.legacy and key not in tables else definition(self.sql, key, trigger)
             state = managed.get(key)
             if existing is None:
                 if not remove:
@@ -83,14 +91,14 @@ class Baseline:
                     self.steps.append((key, ddl, None, False))
                 continue
             if state and state["status"] == "applied":
-                if key == "ixl_permissions" and state["installed_ddl"] == existing and not remove and (
+                if not self.legacy and key == "ixl_permissions" and state["installed_ddl"] == existing and not remove and (
                         state["desired_ddl"] == ddl.replace("record_filter JSON,masks JSON,", "record_filter JSON,")):
                     self.steps.append((key, ddl, existing, False))
                     continue
                 if state["installed_ddl"] != existing or state["desired_ddl"] != ddl:
                     raise Fault(409, "definition-changed-" + key)
             elif self.pending == dict(self.source, key=key, ddl=ddl):
-                if key == "ixl_permissions" and state and state["previous_ddl"] == existing:
+                if not self.legacy and key == "ixl_permissions" and state and state["previous_ddl"] == existing:
                     self.steps.append((key, ddl, existing, False))
                     continue
                 self.verify(key, ddl, existing)
@@ -105,6 +113,8 @@ class Baseline:
             require(observed is None, "trigger-removal-" + key)
         elif sql.startswith("CREATE TRIGGER"):
             require(observed and sql.endswith(observed), "trigger-definition-" + key)
+        elif self.legacy:
+            verify_legacy(self.sql, key, observed, list(columns(sql)))
         else:
             actual = rows(self.sql, """SELECT COLUMN_NAME FROM information_schema.COLUMNS
                 WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s ORDER BY ORDINAL_POSITION""", key)

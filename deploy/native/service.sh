@@ -15,6 +15,16 @@ compose(){
 }
 prepare_service(){
     mkdir -p "$state"
+    binlog_dir=${DUAVIA_MYSQL_BINLOG_DIR:-}
+    if [ -z "$binlog_dir" ] && [ -f "$base/mysql-binlog-dir" ]; then
+        binlog_dir=$(cat "$base/mysql-binlog-dir")
+    fi
+    if [ -n "$binlog_dir" ]; then
+        binlog_dir=$(realpath "$binlog_dir")
+        case "$binlog_dir" in /|*[!A-Za-z0-9._/-]*) printf 'DUAVIA_MYSQL_BINLOG_DIR\n' >&2; exit 2 ;; esac
+        [ -d "$binlog_dir" ] || { printf 'DUAVIA_MYSQL_BINLOG_DIR\n' >&2; exit 2; }
+        printf '%s' "$binlog_dir" >"$base/mysql-binlog-dir"
+    fi
     if [ -f "$state/config" ]; then [ -f "$base/master" ]; fi
     if [ ! -f "$base/master" ]; then openssl rand -out "$base/master" 32; fi
     if [ ! -f "$state/cli" ]; then openssl rand -hex 48 >"$state/cli"; fi
@@ -28,10 +38,14 @@ prepare_service(){
         if [ "$edition" = php ]; then
             docker build --target native-php -f deploy/Dockerfile --build-arg "CONNECTOR=$worker" -t "duavia-php:$worker" .
         else
-            CONNECTOR=$worker docker buildx bake native-js
+            CONNECTOR=$worker docker buildx bake "native-$edition"
         fi
         sed -e "s#image: ghcr.io/duavia/duavia:main#image: duavia-$edition:$worker\n    pull_policy: never#" \
             -e '/PYTHONDONTWRITEBYTECODE/d' "$core/deploy/compose.yaml" >"$base/compose.yaml"
+        if [ -n "$binlog_dir" ]; then
+            sed -i -e '/^    environment:$/a\      DUAVIA_MYSQL_BINLOG_DIR: /run/duavia-binlog' \
+                -e "/^    volumes:$/a\\      - $binlog_dir:/run/duavia-binlog:ro" "$base/compose.yaml"
+        fi
         printf 'DUAVIA_UID=%s\nDUAVIA_GID=%s\n' "$uid" "$gid" >"$base/.env"
         if [ -n "${DUAVIA_NETWORK:-}" ]; then
             case "$DUAVIA_NETWORK" in *[!A-Za-z0-9._-]*) exit 2 ;; esac
@@ -60,6 +74,10 @@ build_native(){
     if [ "$edition" = php ]; then
         cp -R runtime/duavia/web "$build/duavia/web"
         (cd "$build/duavia/web"; composer install --no-dev --no-interaction --prefer-dist --no-progress)
+    elif [ "$edition" = java ]; then
+        mvn -B -ntp -Dmaven.test.skip=true -f web/pom.xml package
+        mkdir "$build/duavia/web"
+        cp web/target/duavia.jar web/nginx.conf "$build/duavia/web/"
     else
         mkdir "$build/duavia/web"
         cp web/*.mjs web/*.json web/nginx.conf "$build/duavia/web/"
@@ -76,6 +94,7 @@ build_native(){
 #!/bin/sh
 export DUAVIA_HOME="$state" DUAVIA_MASTER="$base/master" DUAVIA_ROOT="$base/native/duavia"
 export PATH="$base/native/bin:$base/native/tools/node_modules/.bin:$PATH"
+export DUAVIA_MYSQL_BINLOG_DIR="$binlog_dir"
 export DUAVIA_FPM="${DUAVIA_FPM:-}"
 export DUAVIA_BIND=127.0.0.1 DUAVIA_TRUSTED_PROXIES="${DUAVIA_TRUSTED_PROXIES:-}"
 exec "$base/native/bin/duavia-service"

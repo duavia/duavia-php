@@ -23,14 +23,14 @@ static void perform(J route,J settings,const char *kind,int report){
     _exit(0);
 }
 
-static void schedule(J route,J settings,J metrics,J next,size_t turn){
+static void schedule(J route,J settings,J metrics,J next,size_t turn,bool priority){
     const char *scope=V(route,"scope_id"),*cid=V(route,"connection_id");
     const char *identity=json(A(txt(scope),txt(cid)));
     if(!get(metrics,scope))put(metrics,scope,obj());
     if(!get(get(metrics,scope),cid))put(get(metrics,scope),cid,obj());
     J gauges=get(get(metrics,scope),cid);
     J actions=A(txt("send"));
-    if(S(route,"channel","aws")||S(route,"channel","cloudflare")){
+    if(!priority&&(S(route,"channel","aws")||S(route,"channel","cloudflare"))){
         if(get(route,"queue_url")&&get(route,"destination"))push(actions,txt("queue_url"));
         if(get(route,"inbound_queue_url"))push(actions,txt("inbound_queue_url"));
         if(S(route,"channel","aws")&&(get(route,"sns_dlq")||get(route,"sqs_dlq")))push(actions,txt("monitor"));
@@ -79,21 +79,32 @@ static void schedule(J route,J settings,J metrics,J next,size_t turn){
     }
 }
 
+static int64_t milliseconds(void){
+    struct timespec value;
+    if(clock_gettime(CLOCK_MONOTONIC,&value))fail(503,"clock");
+    return value.tv_sec*1000+value.tv_nsec/1000000;
+}
+
 void w_dispatch(void){
     J metrics=obj(),next=obj();
     size_t turn=0;
+    int64_t deadline=0;
     while(running()&&!stopping){
         void *point=mark();
+        bool priority=milliseconds()<deadline;
         J routes=rows(sql,"SELECT c.* FROM ixl_connections c JOIN ixl_scopes s USING(scope_id) "
             "WHERE s.status='active' AND c.status='active' ORDER BY c.scope_id,c.connection_id");
         J settings=w_settings();
         each(routes,i){
-            if(running())schedule(at(routes,i),settings,metrics,next,turn);
+            if(running())schedule(at(routes,i),settings,metrics,next,turn,priority);
         }
-        turn++;
-        update(O("queue_metrics",metrics));
+        if(!priority){
+            turn++;
+            update(O("queue_metrics",metrics));
+            deadline=milliseconds()+500;
+        }
         release(point);
-        usleep(500000);
+        wake_wait(WAKE_DELIVERY,(int)W_MAX(0,deadline-milliseconds()),-1);
     }
 }
 

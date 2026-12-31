@@ -72,6 +72,9 @@ def save(db, user, action, body):
             after = snapshot(cur, db, user, action, updated)
             delta = dict(before=before, after=after) if before != after else None
             audit(cur, user.scope, user.login, action, label, "ok", correlation, delta)
+            if action in ("apply", "partnerApply", "integrationApply", "objectState") and db.config.get("source", {}).get("binlogFile"):
+                from .worker_signals import SOURCE
+                SOURCE.after_commit(conn, "refresh")
     except Exception as error:
         with db.sql().cursor() as cur:
             audit(cur, user.scope, user.login, action, label, "denied", correlation)

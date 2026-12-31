@@ -101,10 +101,10 @@ def apply(dml, db, setting, local, payload):
         result = plugin(dml, setting["target"], payload)
     else:
         require(mode == "rest" and setting["status"] == "dispatch", "business-route")
-        if dml.source:
+        if dml.source and not dml.source.internal:
             dml.source.conn.rollback()
         result = send(db, setting, payload)
-        if dml.source:
+        if dml.source and not dml.source.internal:
             dml.source.begin(True)
     if op == "create":
         require(type(result) in (str, int) and 0 < len(str(result)) <= 160, "business-local-id")

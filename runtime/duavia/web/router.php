@@ -62,6 +62,7 @@ function installation(string $path, string $raw, string $origin)
         !hash_equals(trim(file_get_contents($home.'/token')),$data->token)) fail(403,'invalid-token');
     if (time()-filemtime($home.'/token')>900) fail(403,'expired-token');
     unset($data->token);
+    if (!empty($data->mysqlDsn) && !extension_loaded('pdo_odbc')) fail(422,'mysql-pdo-odbc');
     sendJson(work('install',[$parts[2],$data]));
 }
 

@@ -45,13 +45,18 @@ def records(cur, actor, body):
     if view in {"access", "scopes", "credentials"}:
         actor.require("Admin", view == "scopes")
     table, scope, default, projection = VIEWS[view]
-    names = [expr.split()[-1] for expr in re.split(r",(?![^()]*\))", projection)]
+    version = getattr(cur.connection, "mysql_version", 80400)
+    if version < 50503:
+        identity = "local_key" if version < 40100 else "CONVERT(local_key USING utf8)"
+        projection = projection.replace("CONVERT(local_key USING utf8mb4)", identity)
+    columns = {expr.split()[-1]: expr.split(" AS ")[0] for expr in re.split(r",(?![^()]*\))", projection)}
+    names = list(columns)
     key = body.get("sort", default)
     page = body.get("page", 0)
     require(key in names and type(page) is int and 0 <= page <= 100000000, "invalid")
     where = f" WHERE {scope}=%s" if scope else ""
     args = [actor.scope] if scope else []
-    sql = f"SELECT * FROM (SELECT {projection} FROM {table}{where}) AS v WHERE 1=1"
+    sql = f"SELECT {projection} FROM {table}" + (where or " WHERE 1=1")
     filters = body.get("filters", {})
     require(isinstance(filters, dict) and all(isinstance(v, str) and len(v) <= 256 for v in filters.values()), "filters")
     if filters.get("channel") and "connection_id" in names and "channel" not in names:
@@ -60,25 +65,25 @@ def records(cur, actor, body):
         choices = [item["connection_id"] for item in cur.fetchall()]
         if not choices:
             return dict(columns=names, rows=[], more=False)
-        sql += " AND v.connection_id IN %s"
+        sql += f" AND {columns['connection_id']} IN %s"
         args.append(tuple(choices))
     for name in names:
         if filters.get(name):
-            sql += f" AND v.{name}=%s"
+            sql += f" AND {columns[name]}=%s"
             args.append(filters[name])
     if "created_at" in names:
         for name, op in (("from", ">="), ("to", "<")):
             if filters.get(name):
-                sql += f" AND v.created_at{op}%s"
+                sql += f" AND {columns['created_at']}{op}%s"
                 try:
                     args.append(datetime.fromisoformat(filters[name]).astimezone(timezone.utc).replace(tzinfo=None))
                 except (ValueError, OverflowError):
                     raise Fault(422, "filters") from None
-    sql += f" ORDER BY v.{key} " + ("ASC" if body.get("asc") else "DESC")
+    sql += f" ORDER BY {columns[key]} " + ("ASC" if body.get("asc") else "DESC")
     skip = {key, "fields", "record_filter", "masks", "result", "cdc_position", "destination", "callback", "differences",
             "topic_arn", "queue_url", "inbound_queue_url", "sns_dlq", "sqs_dlq"}
-    sql += "".join(",v." + name for name in names if name not in skip)
-    cur.execute(sql + " LIMIT 31 OFFSET %s", (*args, page * 30))
+    sql += "".join("," + expr for name, expr in columns.items() if name not in skip)
+    cur.execute(sql + f" LIMIT {page * 30},31", tuple(args) or None)
     items = list(cur.fetchall())
     if view == "connections":
         admin_networks.attach(cur, actor.scope, items[:30])

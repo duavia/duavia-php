@@ -2,12 +2,12 @@
 
 static bool pressure(const char *scope,const char *conn){
     J settings=w_settings();
-    J status=one(sql,"SELECT backpressure,(SELECT COUNT(*) FROM ixl_deliveries d WHERE d.scope_id=c.scope_id "
-        "AND d.destination_id=c.connection_id AND d.status NOT IN ('accepted','published','abandoned')) AS backlog "
-        "FROM ixl_connections c WHERE c.scope_id=? AND c.connection_id=?",txt(scope),txt(conn));
+    J status=one(sql,"SELECT backpressure FROM ixl_connections WHERE scope_id=? AND connection_id=?",txt(scope),txt(conn));
+    J jobs=one(sql,"SELECT COUNT(*) AS backlog FROM ixl_deliveries WHERE scope_id=? AND destination_id=? "
+        "AND status NOT IN ('accepted','published','abandoned')",txt(scope),txt(conn));
     int high=I(settings,"backlog_high");
     if(B(status,"backpressure"))high=W_MIN(high,I(settings,"backlog_low"));
-    bool paused=I(status,"backlog")>=high;
+    bool paused=I(jobs,"backlog")>=high;
     if(paused!=B(status,"backpressure"))
         execute(sql,"UPDATE ixl_connections SET backpressure=? WHERE scope_id=? AND connection_id=?",boolean(paused),txt(scope),txt(conn));
     return paused;
@@ -56,9 +56,13 @@ void w_export(void){
         if(!allowed)continue;
         execute(sql,"INSERT INTO ixl_export_items(batch_id,object_key,local_key,scope_id,connection_id,data) VALUES(?,?,?,?,?,?)",
             batch,txt(key),get(item,"_key"),txt(scope),txt(cid),get(item,"_data"));
+        if(mysql_legacy(sql))execute(sql,"INSERT INTO ixl_outbox(event_id,root_event_id,correlation_id,batch_id,"
+            "scope_id,object_key,destination_id,local_key,operation,data) VALUES(?,?,?,?,?,?,?,?,'export',?)",
+            txt(uuid()),batch,batch,batch,txt(scope),txt(key),txt(cid),get(item,"_key"),get(item,"_data"));
         count++;
     }
     bool more=len(page)>500;
+    if(count&&mysql_legacy(sql))sql->wakes|=WAKE_OUTBOX;
     const char *cursor=more?json(A(get(at(page,499),"_key"))):"null";
     w_once(execute(sql,"UPDATE ixl_exports SET cursor_data=?,captured=captured+?,status=? WHERE batch_id=?",
         txt(cursor),integer(count),txt(more?"pending":"completed"),batch));

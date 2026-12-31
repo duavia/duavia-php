@@ -8,7 +8,9 @@ from .db import Db, HOME, Fault
 from .delivery import Delivery
 from .events import publish
 from .jobs import process,export_batch
+from .mysql_catalog import owns_lock
 from .source_sync import synchronize
+from .worker_signals import OUTBOX, DISPATCH, SOURCE
 from .reconciliation import process as reconcile_batch
 
 
@@ -37,15 +39,15 @@ class Workers:
                     try:
                         with db.sql().cursor() as cur:
                             name='duavia.'+db.config['database']
-                            cur.execute('SELECT GET_LOCK(%s,0) AS acquired',(name,))
-                            if cur.fetchone()['acquired']:
+                            cur.execute('SELECT GET_LOCK(%s,0) AS acquired,CONNECTION_ID() AS session_no',(name,))
+                            lock=cur.fetchone()
+                            if lock['acquired']:
                                 db.update_status(exclusive=True,mysql=True)
                                 if db.exists('reconcile'):
                                     db.update_status(cdc='reconciliation_required')
                                 previous = None
                                 while not self.end.is_set():
-                                    cur.execute('SELECT IS_USED_LOCK(%s)=CONNECTION_ID() AS owned',(name,))
-                                    if not cur.fetchone()['owned']:
+                                    if not owns_lock(cur,name,lock['session_no']):
                                         raise Fault(503,'lock-lost')
                                     total,used,_=shutil.disk_usage(HOME)
                                     disk='critical' if used/total>=.9 else 'warning' if used/total>=.8 else 'ok'
@@ -67,16 +69,27 @@ class Workers:
                         db.update_status(exclusive=False)
             self.end.wait(3)
 
-    def cycle(self,action,delay):
+    def cycle(self,action,delay,signal=None):
+        deadline = 0
         while not self.end.is_set():
+            hints = signal.wait(self.end, deadline-time.monotonic()) if signal else set()
+            if self.end.is_set():
+                return
+            due = deadline <= time.monotonic() or None in hints
             try:
                 with closing(Db()) as db:
                     if db.running() and db.ready() and not db.exists('reconcile'):
-                        action(db)
+                        if signal is DISPATCH and hints and None not in hints:
+                            Delivery(db).dispatch(hints)
+                        if due or signal is not DISPATCH:
+                            action(db)
             except Exception as error:
                 logging.error('%s %s',action.__name__,type(error).__name__)
                 self.end.wait(3)
-            self.end.wait(delay)
+            if signal is None:
+                self.end.wait(delay)
+            elif due:
+                deadline = time.monotonic() + delay
 
     def receive(self):
         from .binlog import connector
@@ -90,7 +103,7 @@ class Workers:
         self.cycle(drain,.25)
 
     def capture(self):
-        self.cycle(lambda db:Capture(db).run(),1)
+        self.cycle(lambda db:Capture(db).run(),1,OUTBOX)
 
     def dispatch(self):
         last=0
@@ -101,13 +114,32 @@ class Workers:
             if time.monotonic()-last>60:
                 last=time.monotonic()
                 service.expire()
-        self.cycle(tick,.5)
+        self.cycle(tick,.5,DISPATCH)
 
     def export(self):
         self.cycle(export_batch,1)
 
     def source(self):
-        self.cycle(synchronize,5)
+        from .mysql_watch import required, monitor
+        delay = 0
+        while not self.end.is_set():
+            SOURCE.wait(self.end, delay)
+            if self.end.is_set():
+                return
+            try:
+                with closing(Db()) as db:
+                    if not db.ready() or not db.running() or db.exists("reconcile"):
+                        delay = None
+                    elif required(db):
+                        monitor(db, self.end)
+                        delay = 0
+                    else:
+                        synchronize(db)
+                        delay = 5
+            except Exception as error:
+                logging.error("Source %s", error.code if isinstance(error, Fault) else type(error).__name__)
+                self.end.wait(3)
+                delay = 0
 
     def reconciliation(self):
         self.cycle(reconcile_batch,1)

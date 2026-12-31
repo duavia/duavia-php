@@ -13,6 +13,14 @@ def execute(db, sql, *args):
         return cur.rowcount, cur.lastrowid
 
 
+def owns_lock(cur, name, session_no):
+    if getattr(cur.connection, "mysql_version", 80400) < 40100:
+        cur.execute("SELECT CONNECTION_ID() AS session_no")
+        return cur.fetchone()["session_no"] == session_no
+    cur.execute("SELECT IS_USED_LOCK(%s)=CONNECTION_ID() AS owned", (name,))
+    return cur.fetchone()["owned"] == 1
+
+
 class Catalog:
     def __init__(self, db):
         self.db = db
@@ -120,12 +128,35 @@ class Catalog:
         check("ixl_write_context", "SELECT")
 
 
+def active_roles(db):
+    if getattr(db, "mysql_version", 80400) >= 80019:
+        return rows(db, "SELECT ROLE_NAME,ROLE_HOST FROM information_schema.ENABLED_ROLES")
+    role_list = rows(db, "SELECT CURRENT_ROLE() AS active_roles")[0]["active_roles"]
+    if role_list == "NONE":
+        return []
+    import re
+    roles = []
+    token = r"\x60((?:[^\x60]|\x60\x60)*)\x60"
+    pattern = re.compile(r"\s*" + token + "@" + token + r"(?:,|$)")
+    while role_list:
+        match = pattern.match(role_list)
+        require(match, "invalid-credentials")
+        role, host = (part.replace(chr(96) * 2, chr(96)) for part in match.groups())
+        roles.append(dict(ROLE_NAME=role, ROLE_HOST=host))
+        role_list = role_list[match.end():]
+    return roles
+
+
 class Grants:
     def __init__(self, db):
+        if getattr(db, "mysql_version", 80400) < 80000:
+            from .mysql_install import legacy_grants
+            self.grants = legacy_grants(db)
+            return
         current = rows(db, "SELECT CURRENT_USER() AS account")[0]["account"]
         user, _, host = current.rpartition("@")
         principals = [f"'{user}'@'{host}'"]
-        for r in rows(db, "SELECT ROLE_NAME,ROLE_HOST FROM information_schema.ENABLED_ROLES"):
+        for r in active_roles(db):
             principals.append(f"'{r['ROLE_NAME']}'@'{r['ROLE_HOST']}'")
         self.grants = {}
         for query in (
@@ -138,5 +169,7 @@ class Grants:
 
     def check(self, table, *permissions):
         effective = self.grants.get("*", set()) | self.grants.get(table, set())
+        if "ALL PRIVILEGES" in effective:
+            return
         for permission in permissions:
             require(permission in effective, f"grant-{table}-" + permission.lower().replace(" ", "-"))

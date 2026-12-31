@@ -108,6 +108,7 @@ void external_close(void *ptr){
 }
 
 DB *source_db(J cfg){
+    if(B(cfg,"internal"))return connect_db(cfg,cfg);
     if(S(cfg,"driver","mysql")||S(cfg,"driver","mariadb"))return connect_db(cfg,cfg);
     DB *db=alloc(sizeof(*db));
     *db=(DB){.driver=copy(V(cfg,"driver"))};

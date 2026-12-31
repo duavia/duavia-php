@@ -10,8 +10,9 @@ static int compare(const void *a,const void *b){return strcmp(str(*(J const *)a)
 
 static const char *schema(J tables){
     const char *folder=variable("DUAVIA_SQL"),*definitions="";
-    for(int i=0;parts[i];i++){
-        const char *data=file_text(fmt("%s/%s.sql",folder,parts[i]));
+    bool legacy=yes(get(config,"legacyMysql"));
+    for(int i=0;legacy?i==0:parts[i]!=NULL;i++){
+        const char *data=file_text(fmt("%s/%s.sql",folder,legacy?"legacy":parts[i]));
         definitions=fmt("%s%s%s",definitions,i?"\n":"",data);
         for(const char *p=data;(p=strstr(p,"CREATE TABLE "));){
             p+=13;
@@ -27,7 +28,7 @@ static const char *schema(J tables){
     const char *needed[]={"ixl_inbox","ixl_outbox","ixl_cdc_offsets","ixl_cdc_history","ixl_source_cdc",
         "ixl_business_routes","ixl_reconciliations",NULL};
     for(int i=0;needed[i];i++)require(contains(tables,needed[i]),"schema");
-    json_object_array_sort(tables,compare);
+    if(!legacy)json_object_array_sort(tables,compare);
     return md5hex(definitions,strlen(definitions));
 }
 
@@ -123,6 +124,9 @@ void archive_host(const char *action,const char *path){
     size_t size=0;
     key=read_file(master,&size);
     require(size==32,"invalid-master");
+    initialize_key(master);
+    config=decode(unseal(load("config")));
+    require(config!=NULL,"invalid-config");
     J tables=arr();
     const char *spec=schema(tables);
     if(eq(action,"backup")){backup(spec,tables);return;}

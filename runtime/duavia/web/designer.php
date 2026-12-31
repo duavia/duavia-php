@@ -154,9 +154,13 @@ function saveDraft(PDO $db, array $actor, array $body): array
         if ($json === false) throw new InvalidArgumentException('invalid');
         $db->beginTransaction();
         $before = draftSnapshot($db, $key);
-        $update = !empty($body['createOnly']) ? '' : ' AS fresh ON DUPLICATE KEY UPDATE draft=fresh.draft,
-            label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)';
-        adminRun($db, 'INSERT INTO ixl_objects(object_key,label,draft) VALUES(?,?,?)'.$update, [$key, $definition['label'], $json]);
+        if ($before !== null && empty($body['createOnly'])) {
+            adminRun($db, 'UPDATE ixl_objects SET draft=?,label=IF(definition IS NULL,?,label),updated_at=UTC_TIMESTAMP(6)
+                WHERE object_key=?', [$json,$definition['label'],$key]);
+        } else {
+            adminRun($db, 'INSERT INTO ixl_objects(object_key,label,draft,updated_at) VALUES(?,?,?,UTC_TIMESTAMP(6))',
+                [$key,$definition['label'],$json]);
+        }
         adminAudit($db, $actor, 'draft', $key, 'ok', $before, draftSnapshot($db, $key));
         $db->commit();
     } catch (Throwable $error) {

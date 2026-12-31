@@ -1,12 +1,46 @@
 #include "admin.h"
 
+static char *role_part(char **cursor){
+    char *start=*cursor,*out=start;
+    require(*start=='\x60',"role-name");
+    for(char *p=start+1;*p;p++){
+        if(*p=='\x60'){
+            if(p[1]!='\x60'){*out=0;*cursor=p+1;return start;}
+            p++;
+        }
+        *out++=*p;
+    }
+    fail(422,"role-name");
+}
+
+static J active_roles(DB *db){
+    if(db->version>=80019)return rows(db,"SELECT ROLE_NAME AS name,ROLE_HOST AS host FROM information_schema.ENABLED_ROLES");
+    J roles=arr();
+    char *text=copy(val(one(db,"SELECT CURRENT_ROLE() AS active_roles"),"active_roles"));
+    if(eq(text,"NONE"))return roles;
+    while(*text){
+        char *user=role_part(&text);
+        require(*text=='@',"role-name");
+        text++;
+        char *host=role_part(&text);
+        push(roles,O("name",txt(user),"host",txt(host)));
+        if(*text){
+            require(*text==',',"role-name");
+            text++;
+            while(*text==' ')text++;
+        }
+    }
+    return roles;
+}
+
 static J privileges(DB *db){
+    if(mysql_legacy(db))return adm_old_privileges(db);
     char *user=copy(val(one(db,"SELECT CURRENT_USER() AS account"),"account"));
     char *host=strrchr(user,'@');
     require(host&&host>user,"invalid-credentials");
     *host++=0;
     J args=A(txt(fmt("'%s'@'%s'",user,host)));
-    J roles=rows(db,"SELECT ROLE_NAME AS name,ROLE_HOST AS host FROM information_schema.ENABLED_ROLES");
+    J roles=active_roles(db);
     const char *params="?";
     each(roles,i){
         J role=at(roles,i);
@@ -35,11 +69,14 @@ static void check(J rights,const char *tables,const char *privileges){
     J names=adm_split(tables," "),perms=adm_split(privileges,",");
     each(names,i)each(perms,j){
         const char *key=str(at(names,i)),*priv=str(at(perms,j));
-        if(!has(get(rights,"*"),priv)&&!has(get(rights,key),priv))fail(422,fmt("grant-%s-%s",key,priv));
+        if(!has(get(rights,"*"),priv)&&!has(get(rights,key),priv)&&
+            !has(get(rights,"*"),"ALL PRIVILEGES")&&!has(get(rights,key),"ALL PRIVILEGES"))
+            fail(422,fmt("grant-%s-%s",key,priv));
     }
 }
 
 void adm_access(DB *runtime,DB *write,bool external){
+    if(runtime->version<40102)return;
     J app=privileges(runtime),dmlRights=privileges(write);
     check(app,"ixl_scopes","SELECT");
     check(app,"ixl_connection_networks","SELECT,INSERT,DELETE");
@@ -51,7 +88,12 @@ void adm_access(DB *runtime,DB *write,bool external){
     check(dmlRights,"ixl_business_routes","SELECT");
     check(dmlRights,"ixl_business_reviews ixl_identity_map","SELECT,INSERT");
     check(dmlRights,"ixl_inbox","SELECT,UPDATE");
-    check(dmlRights,"ixl_write_context","INSERT,DELETE");
+    if(!mysql_legacy(write))check(dmlRights,"ixl_write_context","INSERT,DELETE");
+    else{
+        check(dmlRights,"ixl_identity_map","UPDATE");
+        check(app,"ixl_identity_map","UPDATE");
+        check(app,"ixl_causality","SELECT,INSERT,UPDATE");
+    }
     check(dmlRights,"ixl_causality","SELECT,INSERT,UPDATE");
     check(dmlRights,"ixl_deliveries","INSERT");
     if(external){
@@ -62,21 +104,18 @@ void adm_access(DB *runtime,DB *write,bool external){
     }
 }
 
-J adm_preflight(DB *db,J cfg,DB *cdc){
-    J server=one(db,"SELECT @@version AS release_name,@@log_bin AS binary_log,"
-        "@@binlog_format AS bin_format,@@binlog_row_image AS row_image,@@server_id AS source_id,"
-        "@@server_uuid AS source_uuid,@@global.transaction_isolation AS isolation_level,"
-        "@@global.log_bin_trust_function_creators AS trusted_triggers");
-    require(!strncmp(val(server,"release_name"),"8.4.",4),"mysql-8-4");
-    require(num(get(server,"binary_log"))==1&&eq(val(server,"bin_format"),"ROW")&&eq(val(server,"row_image"),"FULL"),"binlog-settings");
+void adm_preflight(DB *db,J cfg,DB *cdc,J server){
+    if(mysql_legacy(db)){
+        if(db->version>=40102)check(privileges(db),"*","CREATE");
+        return;
+    }
     int64_t id=num(get(cfg,"serverId")),source=num(get(server,"source_id"));
     require(source>0&&source!=id,"replication-id");
     J installer=privileges(db);
     check(installer,"*","CREATE,CREATE VIEW,SHOW VIEW,TRIGGER,DROP");
     require(num(get(server,"trusted_triggers"))==1||has(get(installer,"*"),"SUPER"),"trigger-creation-disabled");
     check(privileges(cdc),"*","REPLICATION CLIENT,REPLICATION SLAVE");
-    require(one(cdc,"SHOW BINARY LOG STATUS")!=NULL,"binlog-disabled");
-    J replicas=rows(cdc,"SHOW REPLICAS");
+    require(one(cdc,mysql_status(cfg))!=NULL,"binlog-disabled");
+    J replicas=rows(cdc,db->version>=80022?"SHOW REPLICAS":"SHOW SLAVE HOSTS");
     each(replicas,i)require(num(get(at(replicas,i),"Server_id"))!=id,"replication-id");
-    return server;
 }

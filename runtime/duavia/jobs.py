@@ -7,6 +7,7 @@ from .engine import Engine
 from .events import publish
 from .inbox import Inbox, identifier
 from .mysql_catalog import rows, execute
+from .worker_signals import SOURCE
 
 
 def reserve(db):
@@ -29,6 +30,8 @@ def finish(db,conn,row,result,dml=True):
     execute(conn,"""UPDATE ixl_inbox SET status=%s,result=%s,lease_until=NULL,lease_id=NULL
         WHERE request_id=%s""",result['status'],json.dumps(result),row['request_id'])
     Delivery(db).callback(row['scope_id'],row['connection_id'],row['request_id'],result,dml=dml)
+    if db.config.get("source", {}).get("binlogFile") and "operation" in row:
+        SOURCE.after_commit(conn, "resume")
 
 
 def process(db):
@@ -93,8 +96,12 @@ def export_batch(db):
         page=Engine(db,acl).page(definition,s,c,'export',fields,filters,None,after,500,True)
         for item in page['items']:
             local=item.pop('_key')
+            payload=json.dumps(item)
             execute(conn,"""INSERT INTO ixl_export_items(batch_id,object_key,local_key,scope_id,connection_id,data)
-                VALUES(%s,%s,%s,%s,%s,%s)""",b,k,local,s,c,json.dumps(item))
+                VALUES(%s,%s,%s,%s,%s,%s)""",b,k,local,s,c,payload)
+            if db.config.get("legacyMysql"):
+                from .mysql_outbox import export
+                export(conn,b,k,local,s,c,payload)
         status='pending' if page['next'] else 'completed'
         execute(conn,"UPDATE ixl_exports SET cursor_data=%s,captured=captured+%s,status=%s WHERE batch_id=%s",
                 json.dumps(page['next']),len(page['items']),status,b)

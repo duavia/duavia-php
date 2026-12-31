@@ -75,6 +75,18 @@ static const char *options(J target,const char *dir){
 }
 
 void client_sql(J target,J tables,int fd,bool importing){
+    if(yes(get(config,"legacyMysql"))){
+        const char *user=line(),*password=line(),*ca=line();
+        require(*user&&*password,"client-input");
+        if(*ca&&!*val(config,"mysqlDsn")){
+            if(!strncmp(ca,"~/",2))ca=fmt("%s/%s",variable("HOME"),ca+2);
+            char *path=realpath(ca,NULL);
+            require(path!=NULL,"client-ca");defer(free,path);
+            put(config,"mysqlCa",txt(file_text(path)));
+        }
+        legacy_archive(target,O("user",txt(user),"password",txt(password)),tables,fd,importing);
+        return;
+    }
     Private *client=alloc(sizeof(*client));
     client->dir=mkdtemp(fmt("%s/.mysql-XXXXXX",base));
     require(client->dir!=NULL,"client-dir");

@@ -82,7 +82,7 @@ J source_catalog(J cfg,bool install){
         if(eq(d,"sqlserver"))kind="varchar(max)";
     }
     J result=O("tables",tables,"dialect",txt(d),"repeatableRead",boolean(true));
-    if(yes(get(cfg,"writes"))&&!exists("source-installed")&&!exists("config")){
+    if(yes(get(cfg,"writes"))&&!yes(get(cfg,"internal"))&&!exists("source-installed")&&!exists("config")){
         char *ddl=fmt("CREATE TABLE ixl_receipts (request_id VARCHAR(96) PRIMARY KEY, payload %s NOT NULL)%s",kind,suffix);
         if(install)execute(db,ddl);else put(result,"ddl",txt(ddl));
     }

@@ -2,19 +2,23 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"slices"
 )
 
 func (s *Server) workerSync(ctx context.Context) error {
+	if s.watchMysqlSource() {return s.watchMysql(ctx)}
+	return s.workerSnapshot(ctx)
+}
+
+func (s *Server) workerSnapshot(ctx context.Context) error {
 	cfg := obj(s.Config["source"])
 	if cfg == nil {
 		return nil
 	}
 	var state M
 	changed := false
-	err := transaction(s.SQL, func(tx *sql.Tx) error {
+	err := s.workerTransaction(s.SQL, func(tx *workerTx) error {
 		var err error
 		switch cfg["driver"] {
 		case "sqlserver", "oracle", "postgresql":
@@ -65,8 +69,9 @@ func (s *Server) workerSync(ctx context.Context) error {
 				ready = append(ready, key)
 				continue
 			}
-			current, err := one(tx, `SELECT definition FROM ixl_objects WHERE object_key=? AND status='active'
-     FOR UPDATE SKIP LOCKED`, key)
+			lock:=" FOR UPDATE"
+			if !s.watchMysqlSource(){lock+=" SKIP LOCKED"}
+			current, err := one(tx, "SELECT definition FROM ixl_objects WHERE object_key=? AND status='active'"+lock,key)
 			if err != nil {
 				return err
 			}
@@ -117,7 +122,7 @@ func (s *Server) workerSync(ctx context.Context) error {
 	return err
 }
 
-func (s *Server) workerAffected(ctx context.Context, tx, db DB, model *shape, keys map[workerPair]bool, changed *bool) error {
+func (s *Server) workerAffected(ctx context.Context, tx *workerTx, db DB, model *shape, keys map[workerPair]bool, changed *bool) error {
 	for pair := range keys {
 		if ctx.Err() != nil {
 			return ctx.Err()

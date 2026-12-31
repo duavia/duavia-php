@@ -44,7 +44,7 @@ def options(cur, db, scope, body):
         page = body.get("page", 0)
         require(type(page) is int and 0 <= page <= 1000000, "page")
         cur.execute("""SELECT r.request_id,i.object_key,i.operation,c.connection_key,i.external_id,r.created_at"""
-                    + QUEUE + " ORDER BY r.created_at,r.request_id LIMIT 25 OFFSET %s", (scope, page * 25))
+                    + QUEUE + f" ORDER BY r.created_at,r.request_id LIMIT {page * 25},25", (scope,))
         return dict(reviews=cur.fetchall(), count=count)
     cur.execute("SELECT object_key,operation,mode,target,route_id FROM ixl_business_routes WHERE scope_id=%s", (scope,))
     routes = {(r["object_key"], r["operation"]): r for r in cur.fetchall()}

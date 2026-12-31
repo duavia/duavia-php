@@ -30,6 +30,9 @@ func (s *Server) planObject(db DB, catalog, def M) (*objectPlan, error) {
 	p := &objectPlan{shape: sh, migration: admMigration{server: s, install: db}}
 	p.schema = sh.validate(catalog, obj(decode(old["definition"])), source)
 	p.desired = sh.statements(source != nil)
+	if yes(s.Config["legacyMysql"]) {
+		p.desired=M{}
+	}
 	prior, e := rows(db, "SELECT object_name,desired_ddl,installed_ddl,status FROM ixl_ddl_steps WHERE object_key=? ORDER BY started_at,step_no", sh.key)
 	if e != nil {
 		return nil, e

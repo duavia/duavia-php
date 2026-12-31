@@ -70,7 +70,7 @@ func (s *Server) apiHistory(scope, conn string, page M) (M, error) {
 		query += " AND d.cdc_order<?"
 		params = append(params, after)
 	}
-	records, err := rows(s.SQL, query+" ORDER BY d.cdc_order DESC LIMIT ?", append(params, limit+1)...)
+	records, err := rows(s.SQL, query+" ORDER BY d.cdc_order DESC LIMIT "+str(limit+1), params...)
 	if err != nil {
 		return nil, err
 	}

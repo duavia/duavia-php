@@ -116,9 +116,9 @@ def operation(args, mode, owner):
         status = cli("status")
         cli("pause")
         if action == "restore":
-            restore(mode, owner, Path(args.path).resolve())
+            restore(mode, owner, Path(args.path).resolve(), status.get("legacyMysql", False))
             return
-        backup(mode)
+        backup(mode, owner, status.get("legacyMysql", False))
         if action == "upgrade":
             stop(mode)
             prepare(mode, owner, upgrade=True)

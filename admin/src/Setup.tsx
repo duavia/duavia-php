@@ -10,7 +10,7 @@ const accounts=['install','runtime','dml','cdc']
 const fields=[
   ['token'],
   ['adminOrigin','apiOrigin','certificate','privateKey'],
-  ['host','port','database','serverId','mysqlCa'],
+  ['host','port','database','serverId','mysqlCa','mysqlDsn'],
   accounts.flatMap(a=>[a+'.user',a+'.password'])
 ]
 const icons=[ShieldCheck,FileKey,Database,Users,Cable,FileCode2]
@@ -37,6 +37,7 @@ export function Setup(){
       if(param)(data[group]??={})[param]=read(key)
       else data[key]=['serverId','port'].includes(key)?Number(read(key)):read(key)
     }
+    if(!data.mysqlDsn)delete data.mysqlDsn
     wait(true)
     try{
       if(step===4){
@@ -67,13 +68,13 @@ export function Setup(){
           const [name,kind]=key.split('.')
           const secret=key==='token'||kind==='password'
           const type=secret?'password':key.endsWith('Origin')?'url':['port','serverId'].includes(key)?'number':'text'
-          const props={required:name!=='mysqlCa',defaultValue:read(key),autoFocus:i===0,autoComplete:'off',spellCheck:false,
+          const props={required:!['mysqlCa','mysqlDsn'].includes(name),defaultValue:read(key),autoFocus:i===0,autoComplete:'off',spellCheck:false,
             onChange:(e:{target:{value:string}})=>{values.current[key]=e.target.value}}
-          const label=['dml','cdc'].includes(name)?name.toUpperCase():name==='serverId'?'CDC Server ID':t(name)
+          const label=['dml','cdc'].includes(name)?name.toUpperCase():name==='serverId'?'CDC Server ID':name==='mysqlDsn'?'MySQL ODBC DSN · '+t('optional'):t(name)
           return <label key={key}>{label}{kind?' · '+t(kind==='user'?'login':kind):''}
             {['certificate','privateKey','mysqlCa'].includes(name)?<textarea {...props} placeholder="PEM" rows={3}/>:
               <input {...props} type={type} min={1} max={key==='port'?65535:4294967295}
-                pattern={type==='url'?'https://[^\\/?#@]+':undefined} placeholder={type==='url'?'https://':undefined}/>}
+                pattern={key==='mysqlDsn'?'[a-zA-Z0-9._\\-]{1,64}':type==='url'?'https://[^\\/?#@]+':undefined} placeholder={type==='url'?'https://':undefined}/>}
           </label>
         })}
       </div>}

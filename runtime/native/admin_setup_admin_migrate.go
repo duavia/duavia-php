@@ -13,7 +13,16 @@ func (s *Server) adminMigrate(action string, body M, ready bool) (any, error) {
 	} else if !yes(s.health()["exclusive"]) {
 		return nil, fault(409, "not-exclusive")
 	}
-	pool, err := s.connect(cfg, admCredentials(login))
+	installer := admCredentials(login)
+	selected, err := s.selectMysql(cfg,installer,ready)
+	if err != nil {
+		return nil,err
+	}
+	cfg = selected
+	if action!="uninstall" {
+		if err=s.checkBinlog(cfg);err!=nil{return nil,err}
+	}
+	pool, err := s.connect(cfg, installer)
 	if err != nil {
 		return nil, err
 	}
@@ -36,6 +45,9 @@ func (s *Server) adminMigrate(action string, body M, ready bool) (any, error) {
 	}
 	accounts := map[string]*sql.DB{}
 	for _, role := range []string{"runtime", "dml", "cdc"} {
+		if role == "cdc" && yes(cfg["legacyMysql"]) {
+			continue
+		}
 		login, err := s.connect(cfg, obj(cfg[role]))
 		if err != nil {
 			return nil, err
@@ -47,7 +59,7 @@ func (s *Server) adminMigrate(action string, body M, ready bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	migration := admMigration{server: s, install: db, remove: action == "uninstall",
+	migration := admMigration{server: s, install: db, remove: action == "uninstall",version:mysqlVersion(cfg),
 		source: M{"database": cfg["database"], "uuid": server["source_uuid"]}}
 	if err = migration.inspect(); err != nil {
 		return nil, err
@@ -62,6 +74,7 @@ func (s *Server) adminMigrate(action string, body M, ready bool) (any, error) {
 		return M{"status": "uninstalled"}, nil
 	}
 	plan := migration.plan()
+	plan["mysqlVersion"],plan["legacyMysql"] = cfg["mysqlVersion"],cfg["legacyMysql"]
 	source := obj(cfg["source"])
 	var metadata M
 	if source != nil {
@@ -115,13 +128,18 @@ func (s *Server) adminMigrate(action string, body M, ready bool) (any, error) {
         ON DUPLICATE KEY UPDATE scope_key=scope_key`); err != nil {
 		return nil, err
 	}
-	if err = admAccess(accounts["runtime"], accounts["dml"], source != nil); err != nil {
+	if err = admAccess(accounts["runtime"], accounts["dml"], source != nil, cfg); err != nil {
 		return nil, err
 	}
 	if err = s.save("metadata", s.seal(jsonText(metadata))); err != nil {
 		return nil, err
 	}
 	if ready {
+		if mysqlVersion(s.Config)!=mysqlVersion(cfg) || s.Config["mysqlVersion"]==nil ||
+			jsonText(s.Config["source"])!=jsonText(cfg["source"]) {
+			if err=s.save("config",s.seal(jsonText(cfg))); err!=nil{return nil,err}
+			return M{"configured":true,"restart":true},nil
+		}
 		return M{"configured": true}, nil
 	}
 	if _, err = one(db, "SELECT RELEASE_LOCK(?) AS released", lock); err != nil {

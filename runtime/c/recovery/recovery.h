@@ -15,6 +15,7 @@ bool present(const char *path);
 void rotate_host(const char *action);
 void archive_host(const char *action,const char *path);
 void client_sql(J target,J tables,int fd,bool importing);
+void legacy_archive(J target,J login,J tables,int fd,bool importing);
 J client_target(void);
 void exact_read(int fd,void *data,size_t n);
 void exact_write(int fd,const void *data,size_t n);

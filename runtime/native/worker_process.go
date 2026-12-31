@@ -129,29 +129,39 @@ func workerRun(ctx context.Context, work func(context.Context) error) (err error
 }
 
 func (s *Server) workers(ctx context.Context) {
+	syncDelay:=5*time.Second
+	if s.watchMysqlSource(){syncDelay=0}
+	captureDelay:=time.Second
+	if yes(s.Config["legacyMysql"]){captureDelay=time.Minute}
 	for _, task := range []struct {
 		work  func(context.Context) error
 		delay time.Duration
+		wake workerSignal
 	}{
-		{s.workerCapture, time.Second},
-		{s.workerInbox, 250 * time.Millisecond},
-		{s.workerDispatch, 500 * time.Millisecond},
-		{s.workerExport, time.Second},
-		{s.workerSync, 5 * time.Second},
-		{s.workerExpire, time.Minute},
+		{s.workerCapture,captureDelay,s.wake.outbox},
+		{s.workerInbox, 250 * time.Millisecond,nil},
+		{s.workerDispatch, 500 * time.Millisecond,nil},
+		{s.workerExport, time.Second,nil},
+		{s.workerSync,syncDelay,s.wake.source},
+		{s.workerExpire, time.Minute,nil},
 	} {
 		go func() {
 			for ctx.Err() == nil {
 				delay := task.delay
+				wake:=task.wake
 				if s.running() && !s.exists("reconcile") {
 					if err := workerRun(ctx, task.work); err != nil {
 						delay = max(delay, 3*time.Second)
+						if wake!=nil {delay=3*time.Second;wake=nil}
 					}
 				}
+				var timer <-chan time.Time
+				if delay!=0 {timer=time.After(delay)}
 				select {
 				case <-ctx.Done():
 					return
-				case <-time.After(delay):
+				case <-wake:
+				case <-timer:
 				}
 			}
 		}()

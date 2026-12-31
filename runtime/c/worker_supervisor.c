@@ -5,7 +5,7 @@
 typedef void (*Work)(void);
 typedef struct{Work task;int interval;int timeout;pid_t pid;} Role;
 
-static void iteration(Work work){
+static bool iteration(Work work){
     void *point=mark();
     jmp_buf h;
     jmp_buf *previous=handler;
@@ -14,7 +14,7 @@ static void iteration(Work work){
         sql=NULL;dml=NULL;config=NULL;
         reload_config();
         if(running())work();
-    }else if(work==w_capture&&running()){
+    }else if(work==w_capture&&running()&&(!yes(get(config,"legacyMysql"))||eq(error_code,"source-changed"))){
         handler=previous;
         if(sql&&sql->active)rollback(sql);
         update(O("cdc",txt("reconciliation_required")));
@@ -23,7 +23,9 @@ static void iteration(Work work){
         publish("");
     }
     handler=previous;
+    bool watching=work==w_sync&&w_watches_log(get(config,"source"));
     release(point);
+    return watching;
 }
 
 static void supervise(Role role,pid_t parent){
@@ -33,13 +35,15 @@ static void supervise(Role role,pid_t parent){
     prctl(PR_SET_PDEATHSIG,SIGTERM);
     while(getppid()==parent&&!stopping){
         void *point=mark();
+        bool watched=false;
         if(running()&&!exists("reconcile")){
             alarm(role.timeout);
-            iteration(role.task);
+            watched=iteration(role.task);
             alarm(0);
         }
         release(point);
-        usleep(role.interval*1000);
+        if(role.task==w_sync)wake_wait(WAKE_SOURCE,watched?1000:role.interval,-1);
+        else usleep(role.interval*1000);
     }
     _exit(0);
 }

@@ -38,6 +38,11 @@ func sourceBind(driver, q string) string {
 	return strings.Join(parts, "")
 }
 func (s *Server) source(cfg M) (*sql.DB, error) {
+	if yes(cfg["internal"]) {
+		options:=M{"host":cfg["host"],"port":cfg["port"],"database":cfg["database"],
+			"mysqlCa":cfg["ca"],"mysqlDsn":cfg["dsn"],"mysqlVersion":cfg["mysqlVersion"]}
+		return s.connect(options,cfg)
+	}
 	driver := str(cfg["driver"])
 	dsn := ""
 	switch driver {
@@ -112,7 +117,7 @@ func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 	kind, suffix := "TEXT", ""
 	switch driver {
 	case "mysql", "mariadb", "mysql-odbc":
-		tables, e = mysqlSourceTables(db)
+		tables, e = mysqlSourceTables(db,yes(cfg["internal"]))
 		kind, suffix = "LONGTEXT", " ENGINE=InnoDB"
 		if driver == "mysql-odbc" {
 			driver = "mysql"
@@ -139,7 +144,7 @@ func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 		return nil, e
 	}
 	result := metadata(tables, driver)
-	if yes(cfg["writes"]) && !s.exists("source-installed") && !s.exists("config") {
+	if yes(cfg["writes"]) && !yes(cfg["internal"]) && !s.exists("source-installed") && !s.exists("config") {
 		ddl := "CREATE TABLE ixl_receipts (request_id VARCHAR(96) PRIMARY KEY, payload " + kind + " NOT NULL)" + suffix
 		if install {
 			e = exec(db, ddl)

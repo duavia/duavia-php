@@ -14,6 +14,11 @@ func sourceValue(f M, value any) (any, error) {
 		return nil, nil
 	}
 	raw := str(value)
+	if mysql40() && len(raw)==14 && (f["type"]=="date" || f["type"]=="datetime"){
+		if stamp,err:=time.Parse("20060102150405",raw);err==nil {
+			raw=stamp.Format("2006-01-02 15:04:05")
+		}
+	}
 	switch f["type"] {
 	case "integer":
 		n := json.Number(raw)
@@ -134,6 +139,11 @@ func (s *Server) projectRows(db DB, d M, scope, local string, visit func(string,
 			return nil
 		}
 		from += " WHERE " + strings.Join(terms, " AND ")
+		if _,transactional:=db.(*sql.Tx);transactional && yes(obj(s.Config["source"])["internal"]) {
+			from+=" FOR UPDATE"
+		}
+	} else if s.watchMysqlSource() {
+		from+=" LOCK IN SHARE MODE"
 	}
 	result, e := db.Query(sourceBind(driver, "SELECT "+strings.Join(selected, ",")+from), args...)
 	if e != nil {

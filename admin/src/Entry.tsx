@@ -47,7 +47,7 @@ export function Entry({children,steps}:{children:ReactNode,steps?:ReactNode}){
   const {t}=useLocale()
   return <main className="entry">
     <aside><Logo/><div><h1>{t('title')}<br/><em>{t('subtitle')}</em></h1><Signal/></div>
-    <span className="pair"><ShieldCheck size={18}/>{t('local')} · MySQL 8.4</span></aside>
+    <span className="pair"><ShieldCheck size={18}/>{t('local')} · MySQL</span></aside>
     <section><header><Logo/><Languages/></header><div className="entryBody">{steps}{children}</div></section>
   </main>
 }

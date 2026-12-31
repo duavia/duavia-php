@@ -10,8 +10,8 @@ import threading
 import time
 from pathlib import Path
 
-import pymysql
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from .worker_signals import wake
 
 HOME = Path(os.getenv('DUAVIA_HOME', '/var/lib/duavia'))
 MASTER = Path(os.getenv('DUAVIA_MASTER', '/run/secrets/master'))
@@ -78,12 +78,8 @@ class Db:
             c = self.config
             if not c:
                 raise Fault(503, 'setup-required')
-            login = credentials or c[role]
-            self._pool[role] = pymysql.connect(
-                host=c['host'], port=c['port'], database=c['database'], user=login['user'],
-                password=login['password'], charset='utf8mb4', ssl=self.tls(),
-                autocommit=True, cursorclass=pymysql.cursors.DictCursor, connect_timeout=6,
-                init_command="SET SESSION time_zone='+00:00', transaction_isolation='REPEATABLE-READ'")
+            from .mysql_session import connect
+            self._pool[role] = connect(self, credentials or c[role], role == "install")
         return self._pool[role]
 
     def sql(self):
@@ -108,6 +104,7 @@ class Db:
     @contextlib.contextmanager
     def _tx(self, conn):
         conn.begin()
+        conn.commit_signals = {}
         try:
             yield conn
             conn.commit()
@@ -115,6 +112,11 @@ class Db:
             if conn.open:
                 conn.rollback()
             raise
+        else:
+            for signal, keys in conn.commit_signals.items():
+                signal.send(keys)
+        finally:
+            del conn.commit_signals
 
     def tx(self):
         return self._tx(self.sql())
@@ -143,6 +145,8 @@ class Db:
     def update_status(self, **kwargs):
         with LOCK:
             STATE.update(kwargs)
+        if "exclusive" in kwargs or kwargs.get("cdc") == "reconciliation_required":
+            wake()
 
     def write_health(self):
         with LOCK:
@@ -159,6 +163,7 @@ class Db:
             raise Fault(409, 'reconciliation-required')
         else:
             self.remove('paused')
+        wake()
         self.write_health()
 
     def reconcile(self):

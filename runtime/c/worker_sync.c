@@ -19,7 +19,7 @@ static bool affected(DB *db,J model,J keys){
     return changed;
 }
 
-static bool synchronize(J cfg,J state){
+static bool synchronize(J cfg,J state,bool *deferred){
     J items=rows(sql,"SELECT definition FROM ixl_objects WHERE status='active' ORDER BY object_key");
     J models=arr();
     each(items,i){
@@ -41,10 +41,10 @@ static bool synchronize(J cfg,J state){
         if(full||has(changes.keys,key)){
             J current=one(sql,"SELECT definition FROM ixl_objects WHERE object_key=? AND status='active' "
                 "FOR UPDATE SKIP LOCKED",txt(key));
-            if(!current||!json_object_equal(w_decode(current,"definition"),model))continue;
+            if(!current||!json_object_equal(w_decode(current,"definition"),model)){*deferred=true;continue;}
             J pending=one(sql,"SELECT request_id FROM ixl_inbox WHERE object_key=? AND "
                 "(status='processing' OR (status='pending' AND attempt_no>0)) LIMIT 1",txt(key));
-            if(pending)continue;
+            if(pending){*deferred=true;continue;}
             void *point=mark();
             if(full?w_compare(db,model):affected(db,model,get(changes.keys,key)))changed=true;
             release(point);
@@ -58,9 +58,7 @@ static bool synchronize(J cfg,J state){
     return changed;
 }
 
-void w_sync(void){
-    J cfg=get(config,"source");
-    if(!cfg)return;
+bool w_sync_once(J cfg){
     begin(sql);
     J state=apiIn(V(cfg,"driver"),"sqlserver oracle postgresql")?
         one(sql,"SELECT * FROM ixl_source_cdc WHERE slot=1 FOR UPDATE"):NULL;
@@ -74,11 +72,20 @@ void w_sync(void){
                 txt(fmt("%.96s",error_code)),get(state,"configuration_id"));
             publish("");
         }
-        return;
+        if(!state)fail(error_status,error_code);
+        return false;
     }
     if(state)require(S(state,"driver",V(cfg,"driver")),"cdc-source");
-    bool changed=synchronize(cfg,state);
+    bool deferred=false,changed=synchronize(cfg,state,&deferred);
     commit(sql);
     handler=old;
     if(changed)publish("");
+    return !deferred;
+}
+
+void w_sync(void){
+    J cfg=get(config,"source");
+    if(!cfg)return;
+    if(w_watches_log(cfg))w_follow_log(cfg);
+    else w_sync_once(cfg);
 }

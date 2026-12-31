@@ -73,6 +73,8 @@ pid_t web_backend(void){
         render(web,"pool.conf",vars);
         return launch((char *[]){fpm(),"-F","-y",fmt("%s/pool.conf",home),NULL});
     }
+    if(!access(fmt("%s/duavia.jar",web),F_OK))
+        return launch((char *[]){"java",fmt("-Dduavia.root=%s",root),"-jar",fmt("%s/duavia.jar",web),NULL});
     return launch((char *[]){"node",fmt("%s/server.mjs",web),NULL});
 }
 pid_t nginx(void){

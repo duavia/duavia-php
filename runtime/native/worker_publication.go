@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"slices"
 )
 
@@ -50,7 +49,7 @@ func workerAllowed(event, definition, target M) []string {
 
 func (s *Server) workerPlan(channel *workerPipe, cmd M) (string, error) {
 	scope := ""
-	err := transaction(s.SQL, func(tx *sql.Tx) error {
+	err := s.workerTransaction(s.SQL, func(tx *workerTx) error {
 		event, err := one(tx, "SELECT * FROM ixl_outbox WHERE event_id=? FOR UPDATE", cmd["id"])
 		if err != nil {
 			return err
@@ -74,6 +73,9 @@ func (s *Server) workerPlan(channel *workerPipe, cmd M) (string, error) {
 		list, targets, err := workerTargets(tx, event, data)
 		if err != nil {
 			return err
+		}
+		if channel==nil {
+			return s.planOutbox(tx,event,def,data,list,targets)
 		}
 		err = channel.send(M{"operation": event["operation"], "origin": event["origin_connection_id"],
 			"destination": event["destination_id"], "fields": apiStrings(apiOps(def, "read")["fields"]),
@@ -112,14 +114,16 @@ func (s *Server) workerPlan(channel *workerPipe, cmd M) (string, error) {
 	return scope, err
 }
 
-func workerInsert(db DB, scope, cid, key string, local, event, request any, endpoint string, body M) error {
+func workerInsert(db *workerTx, scope, cid, key string, local, event, request any, endpoint string, body M) error {
+	if db.delivery==nil {db.delivery=map[[2]string]bool{}}
+	db.delivery[[2]string{scope,cid}]=true
 	id := uuid()
 	body["delivery_id"] = id
 	return exec(db, `INSERT INTO ixl_deliveries(delivery_id,scope_id,destination_id,object_key,local_key,event_id,
 		request_id,routed_to,body) VALUES(?,?,?,?,?,?,?,?,?)`, id, scope, cid, key, local, event, request, endpoint, jsonText(body))
 }
 
-func workerEnqueue(db DB, event, def, data, route M, fields []string) error {
+func workerEnqueue(db *workerTx, event, def, data, route M, fields []string) error {
 	scope, cid, key, op := str(event["scope_id"]), str(route["connection_id"]), str(event["object_key"]), str(event["operation"])
 	endpoint, mapping, snapshot, err := workerRoute(db, route, scope, cid, key, op)
 	if err != nil || endpoint == "" {

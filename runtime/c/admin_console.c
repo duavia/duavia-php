@@ -47,6 +47,7 @@ static J mutate(J actor,const char *action,J body){
     J after=adm_snapshot(actor,action,body,result);
     J changes=json_object_equal(before,after)?NULL:O("before",before,"after",after);
     adm_audit(actor,action,body,"ok",corr,changes);
+    if(adm_in(action,"replay abandon connectionState"))sql->wakes|=WAKE_DELIVERY;
     commit(sql);
     handler=old;
     publish(val(actor,"scope"));

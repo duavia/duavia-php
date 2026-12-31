@@ -143,8 +143,7 @@ func apiWindow(db DB, scope, key string, order []apiOrder, query, rule M, after 
 		}
 		sql += " ORDER BY " + keyColumn
 		if rule == nil && query == nil {
-			sql += " LIMIT ?"
-			args = append(args, limit+1)
+			sql += " LIMIT "+str(limit+1)
 		}
 	}
 	records, err := db.Query(sql, args...)

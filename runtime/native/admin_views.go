@@ -104,7 +104,12 @@ func (a admRequest) list() (M, error) {
 			query += ",v." + name
 		}
 	}
-	list, err := rows(a.db, query+" LIMIT 31 OFFSET ?", append(args, page*30)...)
+	if mysql40(){
+		query=strings.TrimPrefix(query,"SELECT * FROM (")
+		query=strings.Replace(query,") AS v WHERE 1=1"," HAVING 1=1",1)
+		query=strings.ReplaceAll(query,"v.","")
+	}
+	list, err := rows(a.db, query+" LIMIT "+str(page*30)+",31", args...)
 	if err != nil {
 		return nil, err
 	}

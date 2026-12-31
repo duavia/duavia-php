@@ -7,7 +7,7 @@ import (
 
 type admGrants map[string]map[string]bool
 
-func admPrivileges(db DB) (admGrants, error) {
+func admPrivileges(db DB, config M) (admGrants, error) {
 	user, err := one(db, "SELECT CURRENT_USER() AS account")
 	if err != nil {
 		return nil, err
@@ -18,7 +18,7 @@ func admPrivileges(db DB) (admGrants, error) {
 		return nil, fault(422, "invalid-credentials")
 	}
 	principals := []any{"'" + account[:at] + "'@'" + account[at+1:] + "'"}
-	roles, err := rows(db, "SELECT ROLE_NAME AS name,ROLE_HOST AS host FROM information_schema.ENABLED_ROLES")
+	roles, err := mysqlRoles(db,config)
 	if err != nil {
 		return nil, err
 	}
@@ -52,12 +52,16 @@ func (rights admGrants) check(table string, privileges ...string) {
 	}
 }
 
-func admAccess(runtime, dml DB, external bool) error {
-	app, err := admPrivileges(runtime)
+func admAccess(runtime, dml DB, external bool, config M) error {
+	privileges:=func(db DB)(admGrants,error){return admPrivileges(db,config)}
+	if yes(config["legacyMysql"]) {
+		privileges=func(db DB)(admGrants,error){return mysqlGrants(db,config)}
+	}
+	app, err := privileges(runtime)
 	if err != nil {
 		return err
 	}
-	write, err := admPrivileges(dml)
+	write, err := privileges(dml)
 	if err != nil {
 		return err
 	}
@@ -74,10 +78,18 @@ func admAccess(runtime, dml DB, external bool) error {
 	write.check("ixl_business_routes", "SELECT")
 	write.check("ixl_business_reviews", "SELECT", "INSERT")
 	write.check("ixl_inbox", "SELECT", "UPDATE")
-	write.check("ixl_write_context", "INSERT", "DELETE")
+	if !yes(config["legacyMysql"]) {
+		write.check("ixl_write_context", "INSERT", "DELETE")
+	}
 	write.check("ixl_identity_map", "SELECT", "INSERT")
 	write.check("ixl_causality", "SELECT", "INSERT", "UPDATE")
 	write.check("ixl_deliveries", "INSERT")
+	if yes(config["legacyMysql"]) {
+		for _,role:=range []admGrants{app,write} {
+			role.check("ixl_causality","SELECT","INSERT","UPDATE")
+			role.check("ixl_identity_map","UPDATE")
+		}
+	}
 	if external {
 		for _, role := range []admGrants{app, write} {
 			role.check("ixl_source_rows", "SELECT", "INSERT", "UPDATE", "DELETE")
@@ -88,42 +100,43 @@ func admAccess(runtime, dml DB, external bool) error {
 }
 
 func admPreflight(install DB, accounts map[string]*sql.DB, config M) (M, error) {
-	server, err := one(install, `SELECT @@version AS release_name,@@log_bin AS binary_log,
-        @@binlog_format AS bin_format,@@binlog_row_image AS row_image,@@server_id AS source_id,
-        @@server_uuid AS source_uuid,@@global.transaction_isolation AS isolation_level,
-        @@global.log_bin_trust_function_creators AS trusted_triggers`)
+	server, err := mysqlServer(install,config)
 	if err != nil {
 		return nil, err
 	}
-	admCheck(strings.HasPrefix(str(server["release_name"]), "8.4."), "mysql-8-4")
+	if yes(config["legacyMysql"]) {
+		return server,mysqlLegacyAccounts(accounts,config)
+	}
 	admCheck(num(server["binary_log"]) == 1 && server["bin_format"] == "ROW" && server["row_image"] == "FULL", "binlog-settings")
 	id := num(config["serverId"])
 	admCheck(num(server["source_id"]) > 0 && num(server["source_id"]) != id, "replication-id")
-	installer, err := admPrivileges(install)
+	installer, err := admPrivileges(install,config)
 	if err != nil {
 		return nil, err
 	}
 	installer.check("*", "CREATE", "CREATE VIEW", "SHOW VIEW", "TRIGGER", "DROP")
 	admCheck(num(server["trusted_triggers"]) == 1 || installer["*"]["SUPER"], "trigger-creation-disabled")
-	for _, account := range accounts {
+	for role, account := range accounts {
 		source, err := one(account, "SELECT @@server_uuid AS source_uuid,DATABASE() AS source_db")
 		if err != nil {
 			return nil, err
 		}
-		admCheck(source["source_uuid"] == server["source_uuid"] && source["source_db"] == config["database"], "mysql-source")
+		admCheck(source["source_uuid"] == server["source_uuid"] && (role=="cdc" || source["source_db"] == config["database"]), "mysql-source")
 	}
 	cdc := accounts["cdc"]
-	access, err := admPrivileges(cdc)
+	access, err := admPrivileges(cdc,config)
 	if err != nil {
 		return nil, err
 	}
 	access.check("*", "REPLICATION CLIENT", "REPLICATION SLAVE")
-	offset, err := one(cdc, "SHOW BINARY LOG STATUS")
+	offset, err := one(cdc, binaryLogStatus(config))
 	if err != nil {
 		return nil, err
 	}
 	admCheck(offset != nil, "binlog-disabled")
-	replicas, err := rows(cdc, "SHOW REPLICAS")
+	replicaQuery:="SHOW REPLICAS"
+	if mysqlVersion(config)<80022 {replicaQuery="SHOW SLAVE HOSTS"}
+	replicas, err := rows(cdc, replicaQuery)
 	if err != nil {
 		return nil, err
 	}

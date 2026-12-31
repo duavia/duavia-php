@@ -35,7 +35,26 @@ def systemd():
                           stderr=subprocess.DEVNULL).returncode == 0
 
 
+def binlog_dir():
+    location = BASE / "mysql-binlog-dir"
+    if location.exists():
+        return location.read_text()
+    return ""
+
+
+def configure_binlog():
+    value = os.getenv("DUAVIA_MYSQL_BINLOG_DIR") or binlog_dir()
+    if not value:
+        return ""
+    directory = Path(value).resolve()
+    if not directory.is_dir() or directory == Path("/") or not re.fullmatch(r"/[A-Za-z0-9._/-]+", str(directory)):
+        fail("missing", "DUAVIA_MYSQL_BINLOG_DIR")
+    store(BASE / "mysql-binlog-dir", str(directory))
+    return str(directory)
+
+
 def prepare(mode, owner, upgrade=False):
+    directory = configure_binlog()
     if mode == "docker":
         network = os.getenv("DUAVIA_NETWORK")
         if network:
@@ -43,7 +62,13 @@ def prepare(mode, owner, upgrade=False):
                 fail("missing", "DUAVIA_NETWORK")
             store(BASE / ".env", "DUAVIA_NETWORK=" + network + "\nDUAVIA_EXTERNAL_NETWORK=true\n")
         with zipfile.ZipFile(CLI) as package:
-            store(BASE / "compose.yaml", package.read("compose.yaml"))
+            compose_file = package.read("compose.yaml").decode()
+            if directory:
+                compose_file = compose_file.replace("    environment:\n",
+                    "    environment:\n      DUAVIA_MYSQL_BINLOG_DIR: /run/duavia-binlog\n", 1)
+                compose_file = compose_file.replace("    volumes:\n",
+                    f"    volumes:\n      - {directory}:/run/duavia-binlog:ro\n", 1)
+            store(BASE / "compose.yaml", compose_file)
         if (upgrade or not DEPLOY.exists()) and "pull_policy: never" not in (BASE / "compose.yaml").read_text():
             compose("pull")
     elif not DEPLOY.exists() or upgrade:
@@ -74,6 +99,7 @@ WorkingDirectory={BASE}
 Environment=DUAVIA_HOME={STATE}
 Environment=DUAVIA_MASTER={MASTER}
 Environment=DUAVIA_BIND=127.0.0.1
+Environment=DUAVIA_MYSQL_BINLOG_DIR={directory}
 Environment="PATH={os.environ['PATH']}"
 ExecStart={PYTHON} -m duavia
 Restart=on-failure
@@ -107,6 +133,7 @@ def native_options(owner):
             os.setuid(owner[0])
 
     env = dict(os.environ, DUAVIA_MASTER=str(MASTER), DUAVIA_HOME=str(STATE), DUAVIA_BIND="127.0.0.1")
+    env["DUAVIA_MYSQL_BINLOG_DIR"] = binlog_dir()
     return dict(env=env, preexec_fn=drop)
 
 

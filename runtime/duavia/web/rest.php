@@ -172,10 +172,14 @@ function saveRest(PDO $db, array $actor, array $body): array
         $allowed = restAllowed($map,decodeData($raw)['operations'],$route);
         $stored = json_encode(restCompile($map,$allowed),JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if ($stored===false) fail(422,'invalid-fields');
-        adminRun($db,'INSERT INTO ixl_rest_mappings(scope_id,connection_id,'.implode(',',$columns).')
-            VALUES(?,?,?,?,?,?,?,?,?,?) AS fresh ON DUPLICATE KEY UPDATE method=fresh.method,
-            path=fresh.path,fields=fresh.fields,format=fresh.format,root=fresh.root',
-            array_merge($ids,[$map['method'],$map['path'],$stored,$map['format'],$map['root']]));
+        $values = [$map['method'],$map['path'],$stored,$map['format'],$map['root']];
+        if ($before !== null) {
+            adminRun($db,'UPDATE ixl_rest_mappings SET method=?,path=?,fields=?,format=?,root=? WHERE '.$where,
+                array_merge($values,$ids));
+        } else {
+            adminRun($db,'INSERT INTO ixl_rest_mappings(scope_id,connection_id,'.implode(',',$columns).')
+                VALUES(?,?,?,?,?,?,?,?,?,?)',array_merge($ids,$values));
+        }
         $map['fields'] = (object)$map['fields'];
     }
     $after = restSnapshot($db,$where,$ids);

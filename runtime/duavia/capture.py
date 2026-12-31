@@ -16,6 +16,9 @@ class Capture:
     def __init__(self, db):
         self.db = db
 
+    def status_sql(self):
+        return "SHOW BINARY LOG STATUS" if self.db.config.get("mysqlVersion", 80400) >= 80200 else "SHOW MASTER STATUS"
+
     def connection(self):
         cfg = self.db.config
         return dict(host=cfg["host"], port=int(cfg["port"]), ssl=self.db.tls(), charset="utf8mb4",
@@ -26,13 +29,18 @@ class Capture:
             cur.execute("SELECT slot FROM ixl_cdc_offsets WHERE slot=1")
             if cur.fetchone():
                 return
+            if self.db.config.get("legacyMysql"):
+                from .mysql_install import source_uuid
+                cur.execute("""INSERT INTO ixl_cdc_offsets(slot,source_uuid,binlog_file,binlog_pos)
+                             VALUES(1,%s,'outbox',4)""", (source_uuid(self.db.config),))
+                return
             cur.execute("SELECT event_id FROM ixl_outbox LIMIT 1")
             if cur.fetchone():
                 raise Fault(409, "unreconciled-outbox")
             with pymysql.connect(**self.connection()) as conn, conn.cursor() as source:
                 source.execute("SELECT @@server_uuid")
                 uuid = source.fetchone()[0]
-                source.execute("SHOW BINARY LOG STATUS")
+                source.execute(self.status_sql())
                 point = source.fetchone()
                 if not point:
                     raise Fault(409, "binlog-disabled")
@@ -45,6 +53,11 @@ class Capture:
             point = cur.fetchone()
             if not point or (point["blocked"] and not repair):
                 raise Fault(409, "reconciliation-required")
+            if self.db.config.get("legacyMysql"):
+                from .mysql_install import source_uuid
+                if point["source_uuid"] != source_uuid(self.db.config) or point["binlog_file"] != "outbox":
+                    raise Fault(409, "source-changed")
+                return "outbox", 4
         with pymysql.connect(**self.connection()) as conn, conn.cursor() as source:
             source.execute("SELECT @@server_uuid")
             if source.fetchone()[0] != point["source_uuid"]:
@@ -149,6 +162,9 @@ class Capture:
             return
         try:
             file, pos = self.point()
+            if self.db.config.get("legacyMysql"):
+                from .mysql_outbox import plan
+                return plan(self.db)
             self.read(file, pos)
             if self.db.running():
                 raise Fault(503, "cdc-stopped")

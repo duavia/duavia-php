@@ -1,6 +1,5 @@
 import json
 from .db import Fault
-from .mysql_catalog import rows
 from .source_projection import Projection, identity, scalar
 from .shape import require
 
@@ -39,7 +38,7 @@ class Changes:
 
 
 def affected(db, conn, source, shape, keys, change):
-    from .source_sync import batches
+    from .source_sync import batches, previous_rows
     view = Projection(source, shape)
     cols = ([view.tenant] if shape.tenant else []) + view.columns['id']
     match = '(' + ' AND '.join(c + '=%s' for c in cols) + ')'
@@ -59,8 +58,7 @@ def affected(db, conn, source, shape, keys, change):
             require(pair in keys and pair not in new, 'source-identity')
             new[pair] = data
         pairs = tuple((scope, key.encode()) for scope, key in batch)
-        prior = rows(conn, """SELECT scope_id,local_key,data FROM ixl_source_rows
-                      WHERE object_key=%s AND (scope_id,local_key) IN %s FOR UPDATE""", shape.key, pairs)
+        prior = previous_rows(conn, shape.key, pairs, True)
         old = {(p['scope_id'], p['local_key'].decode()): json.loads(p['data']) for p in prior}
         for pair in batch:
             change(conn, shape, pair[0], old.get(pair), new.get(pair))

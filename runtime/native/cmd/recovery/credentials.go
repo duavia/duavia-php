@@ -46,7 +46,11 @@ func (f sealedField) page(tx *sql.Tx, last *record) []record {
 
 func (f sealedField) key(row record, op string) (string, []any) {
 	if strings.Contains(f.primary, ",") {
-		return "(" + f.primary + ")" + op + "(?,?)", []any{row.first, row.second}
+		first,second,_:=strings.Cut(f.primary,",")
+		if op==">" {
+			return "("+first+">? OR ("+first+"=? AND "+second+">?))",[]any{row.first,row.first,row.second}
+		}
+		return first+"=? AND "+second+"=?",[]any{row.first,row.second}
 	}
 	return f.primary + op + "?", []any{row.first}
 }

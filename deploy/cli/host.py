@@ -156,12 +156,13 @@ def wheel():
         return matches[0], bundle.read(matches[0])
 
 
-def schemas():
+def schemas(legacy=False):
     with zipfile.ZipFile(CLI) as archive:
         source = CLI if "duavia/sql/schema.sql" in archive.namelist() else io.BytesIO(wheel()[1])
     with zipfile.ZipFile(source) as package:
-        definitions = b"\n".join(package.read("duavia/sql/" + p + ".sql") for p in ("schema", "admin", "cdc"))
+        parts = ("legacy",) if legacy else ("schema", "admin", "cdc", "business_logic", "reconciliation", "source_cdc")
+        definitions = b"\n".join(package.read("duavia/sql/" + p + ".sql") for p in parts)
         tables = re.findall(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\x60?(ixl_[a-z0-9_]+)", definitions.decode(), re.I)
         if not {"ixl_inbox", "ixl_outbox", "ixl_cdc_offsets", "ixl_cdc_history"} <= set(tables):
             fail("invalid")
-        return hashlib.md5(definitions).hexdigest(), sorted(set(tables))
+        return hashlib.md5(definitions).hexdigest(), tables if legacy else sorted(set(tables))

@@ -6,7 +6,6 @@
 #include <sys/wait.h>
 #include <sys/socket.h>
 
-volatile sig_atomic_t stopping;
 void on_stop(int sig){(void)sig;stopping=1;}
 static pid_t children[5],clients[32];
 static int server_fd;
@@ -98,6 +97,7 @@ void serve(int fd){
     set_health(O("exclusive",boolean(false),"mysql",boolean(false),"cdc",txt("stopped"),"cdc_lag_ms",integer(0)));
     signal(SIGTERM,on_stop);signal(SIGINT,on_stop);signal(SIGPIPE,SIG_IGN);
     children[0]=web_backend();children[1]=nginx();
+    wake_init();
     time_t tick=0;
     struct pollfd s={.fd=fd,.events=POLLIN};
     while(!stopping){
