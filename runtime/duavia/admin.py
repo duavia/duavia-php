@@ -8,7 +8,7 @@ from .admin_audit import resource, snapshot
 from .admin_session import Actor, audit, random_id
 from .db import Fault
 from .events import publish
-from . import profile_ngds, rest_mapping
+from . import profile_ngds, rest_mapping, partner_access
 
 def change(cur, db, user, action, body):
     if action == "initialExport":
@@ -37,13 +37,17 @@ def save(db, user, action, body):
         raise Fault(404, "action")
     correlation = random_id()
     label = resource(action, body)
-    gate = objects.editor_lock if action in ("draft", "plan", "apply", "objectState", "refreshSchema") else contextlib.nullcontext()
+    partner = action in ("partnerPlan", "partnerApply")
+    gate = objects.editor_lock if partner or action in ("draft", "plan", "apply", "objectState", "refreshSchema") else contextlib.nullcontext()
     try:
         with gate, db.tx() as conn, conn.cursor() as cur:
             if action == "apply":
                 conn.commit()
             before = snapshot(cur, db, user, action, body)
-            result = change(cur, db, user, action, body)
+            if partner:
+                result = partner_access.provision(cur, db, user, action, body, correlation)
+            else:
+                result = change(cur, db, user, action, body)
             updated = {**body, **{k: result[k] for k in ("connection_id", "credential_id") if k in result}}
             after = snapshot(cur, db, user, action, updated)
             delta = dict(before=before, after=after) if before != after else None

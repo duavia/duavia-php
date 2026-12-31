@@ -82,9 +82,16 @@ class Migration:
                 self.db.commit()
                 raise Fault(409, "ddl-failed-" + obj) from error
 
-    def apply(self, shape=None, initialize=None):
-        execute(self.db, """INSERT INTO ixl_objects(object_key,status) VALUES(%s,'paused')
-                             ON DUPLICATE KEY UPDATE status='paused'""", self.key)
+    def apply(self, shape=None, initialize=None, activation=None):
+        if activation is None:
+            execute(self.db, """INSERT INTO ixl_objects(object_key,status) VALUES(%s,'paused')
+                                 ON DUPLICATE KEY UPDATE status='paused'""", self.key)
+        else:
+            state = rows(self.db, "SELECT status,draft,definition FROM ixl_objects WHERE object_key=%s", self.key)
+            if not state:
+                execute(self.db, "INSERT INTO ixl_objects(object_key,status) VALUES(%s,'paused')", self.key)
+            elif state[0] != dict(status="paused", draft=None, definition=None):
+                raise Fault(409, "partner-changed")
         self.db.commit()
         self.run()
         if shape is None:
@@ -97,10 +104,18 @@ class Migration:
             for table in shape.tables:
                 execute(self.db, """INSERT INTO ixl_dependencies(object_key,path_key,source_table)
                                     VALUES(%s,%s,%s)""", self.key, table, table)
-            execute(self.db, """UPDATE ixl_objects SET label=%s,definition=%s,plan=%s,draft=NULL,status='active'
-                                WHERE object_key=%s""", shape.definition.get("label", self.key),
-                    json.dumps(shape.definition), json.dumps(self.desired), self.key)
-            self.db.commit()
+            guard = ""
+            if activation is not None:
+                self.db.commit()
+                guard = " AND status='paused' AND draft IS NULL AND definition IS NULL"
+            updated, _ = execute(activation if activation is not None else self.db, """
+                UPDATE ixl_objects SET label=%s,definition=%s,plan=%s,draft=NULL,status='active'
+                WHERE object_key=%s""" + guard, shape.definition.get("label", self.key),
+                json.dumps(shape.definition), json.dumps(self.desired), self.key)
+            if guard and not updated:
+                raise Fault(409, "partner-changed")
+            if activation is None:
+                self.db.commit()
         except Exception:
             self.db.rollback()
             raise

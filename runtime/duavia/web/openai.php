@@ -98,7 +98,7 @@ function aiSelection(stdClass $body): array
     return [$input,$members,$root];
 }
 
-function aiProposal(string $raw, array $members, $root): stdClass
+function aiProposal(string $raw, array $members, $root, string $description): stdClass
 {
     $result = json_decode($raw);
     aiCheck(($result->status ?? '')==='completed' && !isset($result->error) && !isset($result->incomplete_details)
@@ -113,11 +113,18 @@ function aiProposal(string $raw, array $members, $root): stdClass
     }
     aiCheck($content!==null);
     $proposal = json_decode($content->text);
-    aiCheck(is_object($proposal) && count((array)$proposal)===6 && is_string($proposal->root ?? null)
+    aiCheck(is_object($proposal) && count((array)$proposal)===7 && is_string($proposal->root ?? null)
+        && is_string($proposal->partner ?? null)
         && is_string($proposal->key ?? null) && is_string($proposal->label ?? null)
         && is_array($proposal->relations ?? null) && count($proposal->relations)<=7
         && is_array($proposal->identity ?? null) && is_array($proposal->fields ?? null));
     aiCheck($proposal->identity || $proposal->fields,'ai-no-match');
+    $partner = $proposal->partner;
+    if ($partner!=='') {
+        aiCheck($proposal->fields && preg_match('/\A(?!\s)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,96}(?<!\s)\z/u',$partner)
+            && preg_match('/(?<![\p{L}\p{N}\p{M}_])'.preg_quote($partner,'/').'(?![\p{L}\p{N}\p{M}_])/u',$description),
+            'ai-no-match');
+    }
     aiCheck(isset($members[$proposal->root]) && ($root===null || $root===$proposal->root)
         && preg_match('/\A[a-z][a-z0-9_]{0,37}\z/',$proposal->key) && $proposal->label!=='' && aiStrings($proposal->identity));
     foreach ($proposal->relations as $link) {
@@ -152,8 +159,10 @@ function aiSuggest(PDO $db, string $file, stdClass $body): array
     aiCheck(!in_array($status,[401,403],true),'ai-config');
     aiCheck($status===200 && $raw!==false,'ai-request',503);
     aiCheck(strlen($raw)<=1048576);
-    $proposal = aiProposal($raw,$members,$root);
-    $found = adminRun($db,'SELECT 1 FROM ixl_objects WHERE object_key=?',[$proposal->key])->fetchColumn();
+    $proposal = aiProposal($raw,$members,$root,$body->description ?? '');
+    $found = adminRun($db,"SELECT 1 FROM ixl_objects WHERE object_key=?
+        AND (?=0 OR status<>'paused' OR draft IS NOT NULL OR definition IS NOT NULL)",
+        [$proposal->key,(int)($proposal->partner!=='')])->fetchColumn();
     aiCheck($found===false,'ai-selection');
     return ['proposal'=>$proposal];
 }

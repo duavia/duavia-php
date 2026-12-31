@@ -93,14 +93,27 @@ $body = json_decode($raw,true,128) ?: [];
 $db = database($settings);
 $actor = adminAccess($db,$settings,$action,$body);
 if ($action==='aiSettings' || $action==='aiSuggest') sendJson(openai($db,$actor,$action,$request));
-if (in_array($action,['draft','plan','apply','objectState','refreshSchema'],true)) $lock = editorLock();
+$planning = in_array($action,['plan','apply','partnerPlan','partnerApply'],true);
+if ($planning && ($actor['scope']!=='default' || !in_array('Admin',$actor['roles'],true))) fail(403,'permission');
+if ($planning || in_array($action,['draft','objectState','refreshSchema'],true)) $lock = editorLock();
 if ($action==='draft') sendJson(saveDraft($db,$actor,$body));
 if ($action==='designer') sendJson(designer($db,$actor,$body));
 if ($action==='restMapping') sendJson(saveRest($db,$actor,$body));
 unset($request->compiledObject);
-if ($action==='plan' || $action==='apply') {
-    if ($actor['scope']!=='default' || !in_array('Admin',$actor['roles'],true)) fail(403,'permission');
+if ($action==='partnerPlan') {
+    if (!is_object($request->definition ?? null)) fail(422,'object-key');
+    try {
+        $compiled = compileObject($body['definition']);
+    } catch (InvalidArgumentException $error) {
+        fail(422,$error->getMessage());
+    }
+    $request = (object)array_intersect_key((array)$request,array_flip(['partner','user','password']));
+    $request->object_key = $compiled['key'];
+    $request->compiledObject = $compiled;
+} elseif ($action==='partnerApply') {
+    $request = (object)array_intersect_key((array)$request,array_flip(['object_key','ticket','confirmed','user','password']));
+} elseif ($planning) {
     if (!is_string($body['object_key'] ?? null)) fail(422,'object-key');
-    $request->compiledObject = readDraft($db,$body['object_key'] ?? '');
+    $request->compiledObject = readDraft($db,$body['object_key']);
 }
 sendJson(work('manage',[$actor,$action,$request]));

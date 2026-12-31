@@ -20,7 +20,7 @@ from .source_sync import initialize_rows, write_source
 class DatabaseAdapter(Protocol):
     def discover(self) -> dict: ...
     def plan(self, definition: dict) -> dict: ...
-    def apply(self, definition: dict) -> None: ...
+    def apply(self, definition: dict, activation=None) -> None: ...
     def uninstall(self) -> None: ...
     def page(self, definition, scope, connection, op, fields, filters, sort, after, limit, export) -> dict: ...
     def one(self, definition, scope, connection, external_id, fields) -> dict: ...
@@ -58,7 +58,7 @@ class Engine(DatabaseAdapter):
             self.db.save("plan-" + shape.key, self.db.seal(review))
             return preview
 
-    def apply(self, definition):
+    def apply(self, definition, activation=None):
         with LOCK:
             if not self.db.exclusive():
                 raise Fault(503, "not-exclusive")
@@ -69,9 +69,9 @@ class Engine(DatabaseAdapter):
             self.db.remove(token)
             if self.external:
                 with source_connection(self.db) as source:
-                    migration.apply(shape, lambda conn, model: initialize_rows(conn, source, model))
+                    migration.apply(shape, lambda conn, model: initialize_rows(conn, source, model), activation)
             else:
-                migration.apply(shape)
+                migration.apply(shape, activation=activation)
 
     def uninstall(self):
         with LOCK:

@@ -6,6 +6,7 @@ import {CheckBox,Dialog,Save,Select,useAction,useLoad,useWorkspace} from "./cont
 import {Fields,Operations,Relations} from "./Mapping"
 import {Board} from "./Drag"
 import {AiAssistant} from "./AiAssistant"
+import {MigrationInputs,PlanDetails} from "./MigrationDetails"
 import {identityField,keyIndexes} from "./objectFields"
 import "./designer.css"
 
@@ -99,11 +100,7 @@ function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}
       {step===4&&<Operations {...form}/>}
       {step===5&&<>
         <details><summary>{t('contract')}</summary><pre>{JSON.stringify(d,null,2)}</pre></details>
-        {plan&&<>
-          <p>{t('dependencies')} · {plan.dependencies.join(', ')}</p>
-          {plan.cost.map((item:Row)=><p key={item.source}>{t('cost')} · {item.source} × {item.fanout}</p>)}
-          <pre tabIndex={0}>{plan.ddl.join(';\n\n')||t('empty')}</pre>
-        </>}
+        {plan&&<PlanDetails plan={plan}/>}
       </>}
       {alert}
       <div className="actions">{step>0&&<button type="button" onClick={()=>go(step-1)}><ArrowLeft/>{t('back')}</button>}
@@ -114,7 +111,7 @@ function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}
           })}>{t(plan?'apply':'plan')}</button>}
       </div>
     </form>
-    {modal==='ai'?canSuggest&&<AiAssistant tables={tables} root={d.root} references={data.references} close={()=>show('')}
+    {modal==='ai'?canSuggest&&<AiAssistant tables={tables} root={d.root} references={data.references} close={()=>show('')} finish={close}
       accept={definition=>{
         clear();update(definition);mark(false);preview(undefined);fromAI(true);show('');go(3)
       }}/>:modal&&<Migration action={modal} object={d.key} plan={plan} close={()=>show('')} done={result=>{
@@ -137,8 +134,7 @@ function Migration({action,object,plan,close,done}:{action:string,object:string,
       const credentials=Object.fromEntries(new FormData(e.currentTarget))
       execute(async()=>done(await api(action,{...credentials,object_key:object,plan,confirmed})))
     }}>
-      <label>{t('install')} · {t('login')}<input name="user" required autoComplete="off"/></label>
-      <label>{t('password')}<input name="password" required type="password" autoComplete="off"/></label>
+      <MigrationInputs/>
       {action==='apply'&&<CheckBox name={t('approved')} value={confirmed} onChange={confirm}/>}
       {alert}<Save busy={busy||action==='apply'&&!confirmed} label={action}/>
     </form></Dialog>

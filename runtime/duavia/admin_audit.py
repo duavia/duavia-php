@@ -44,7 +44,7 @@ def snapshot(cur, db, actor, action, body):
                        WHERE scope_id=%s AND connection_id=%s AND object_key=%s AND direction=%s AND operation=%s""",
                     (scope, body.get("connection_id"), body.get("object_key"), body.get("direction"), body.get("operation")))
         return cur.fetchone()
-    if action in ("apply", "objectState"):
+    if action in ("apply", "objectState", "partnerApply"):
         cur.execute("SELECT status,draft,definition FROM ixl_objects WHERE object_key=%s", (body.get("object_key"),))
         row = cur.fetchone()
         if row:
