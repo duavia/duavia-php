@@ -1,5 +1,7 @@
-from .contract_shapes import expected_header, field, obj, ref
+from .contract_shapes import event, expected_header, field, obj, ref
 from .formats import TYPES
+from .profile_contract import describe_profile
+from .profiles import PROFILES
 from .rest_mapping import field_tree
 
 
@@ -18,22 +20,36 @@ def payload(shape, mapping, fields, required):
                     keys.append(part)
         return obj(props, *keys)
 
-    schema = model(field_tree(fields))
-    if mapping["format"] == "xml":
-        schema["xml"] = {"name": mapping["root"]}
-    return {"required": True, "content": {TYPES[mapping["format"]]: {"schema": schema}}}
+    fmt = mapping["format"]
+    if fmt in PROFILES and fmt != "ixl":
+        schema = describe_profile(mapping, fields, required)
+    else:
+        schema = model(field_tree(fields))
+        if fmt == "xml":
+            schema["xml"] = {"name": mapping["root"]}
+        if fmt == "ixl":
+            rule = shape.operations.get(mapping["operation"], {})
+            checks = fields.keys() & (set(rule.get("expected", [])) | set(rule.get("expectedOnChange", [])))
+            old = {fields[k]: field(shape.fields[k]) for k in checks}
+            needed = set(rule.get("expected", [])) & checks
+            previous = obj(old, *(fields[k] for k in needed)) if old else None
+            schema = event(shape.key, mapping["operation"], schema, previous)
+    media = [TYPES[fmt]]
+    if mapping["direction"] == "inbound":
+        media.extend(PROFILES.get(fmt, {}).get("accepts", ()))
+    return {"required": True, "content": {key: {"schema": schema} for key in media}}
 
 
 def inbound(api, shape, mapping, writable, required, expected, mandatory):
     op = mapping["operation"]
     fields = {k: v for k, v in mapping["fields"].items() if k == "id" or k in writable}
-    need = required | ({"id"} if op != "create" else set())
+    need = required | ({"id"} if op != "create" or mapping["format"] == "ixl" else set())
     if not need <= fields.keys() or (op == "update" and len(fields) < 2):
         return
     name = shape.key + "." + op
     path = "/mapped/" + shape.key + "/" + op
     params = api.route("post", path, name + ".mapped")
-    if expected:
+    if expected and mapping["format"] != "ixl":
         params.append(expected_header(ref(name + ".Expected"), bool(mandatory)))
     api.paths[path]["post"]["requestBody"] = payload(shape, mapping, fields, need)
 

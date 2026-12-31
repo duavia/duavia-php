@@ -104,22 +104,26 @@
       "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
     },
     {
-      "title": "Externe REST-API zuordnen",
-      "text": "Öffnen Sie als Admin die REST API der Verbindung. Wählen Sie Objekt, Richtung, Vorgang und Format. Fügen Sie JSON oder XML ein, um Feldnamen lokal auszulesen. Ziehen Sie profile.displayName auf name. Legen Sie die XML-Wurzel separat fest. Geben Sie MessagePack-Pfade von Hand ein. Duavia übernimmt die Umwandlung intern."
+      "title": "Beide Richtungen konfigurieren",
+      "text": "Öffnen Sie als Admin die REST API der Verbindung. Wählen Sie für jedes Objekt und jeden Vorgang das Eingangs- und Ausgangsformat getrennt aus. Für generisches JSON oder XML fügen Sie ein Beispiel ein und ziehen profile.displayName auf name. Legen Sie die XML-Wurzel separat fest. Geben Sie MessagePack-Pfade von Hand ein."
     },
     {
-      "title": "Zugeordnetes Dokument empfangen",
-      "text": "Senden Sie create, update oder delete per POST mit dem Bearer-Token der Verbindung und Idempotency-Key. Ordnen Sie für Änderungen und Löschungen id zu. Übergeben Sie erforderliche Vorwerte als Base64url-kodiertes JSON mit Duavia-Feldnamen in IXL-Expected. Die Schreibrechte gelten weiterhin. HTTP 202 bestätigt den Eingang.",
+      "title": "Ein natives Profil auswählen",
+      "text": "Wählen Sie ein Profil für IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 oder Peppol BIS Billing 3. Für ACORD NGDS lädt der Admin eine lokale JSON-Schema-Datei hoch, die nur interne Verweise enthält. Falls das Format vollständige Dokumente unterstützt, ordnen Sie document einem UTF-8-Textfeld zu. So bleiben alle Inhalte einschließlich der Listen erhalten."
+    },
+    {
+      "title": "Ein Dokument empfangen",
+      "text": "Senden Sie create, update oder delete per POST mit dem Bearer-Token der Verbindung und Idempotency-Key. Ordnen Sie die benötigten Eingangsfelder zu. Änderungen und Löschungen erfordern id. Bei vollständigen Dokumenten ordnen Sie bei Bedarf documentId dem Feld id zu. Übergeben Sie die bisherigen Werte in IXL-Expected als Base64url-kodiertes JSON mit Duavia-Feldnamen. Bei IXL gehören diese Werte in das Feld expected des Ereignisses. Verwenden Sie dann event_id als Idempotency-Key. HTTP 202 bestätigt den Eingang.",
       "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
     },
     {
-      "title": "An den Empfänger senden",
-      "text": "Hinterlegen Sie das Bearer-Token des Empfängers und die HTTPS-Basisadresse ohne Abfrageparameter. Ordnen Sie jeden Vorgang zu, bei Bedarf auch export. Die Felder benötigen Lese- und Veröffentlichungsrechte. Verwenden Sie POST, PUT oder PATCH. Zum Löschen dienen POST oder DELETE mit {id} ohne Inhalt. SNS und SQS behalten JSON bei. Nach SQS wandelt Duavia die abschließende HTTPS-Anfrage um.",
+      "title": "Ein Dokument versenden",
+      "text": "Hinterlegen Sie das Bearer-Token des Empfängers und die HTTPS-Basisadresse ohne Abfrageparameter. Ordnen Sie jeden Vorgang zu, bei Bedarf auch export. Wählen Sie alle Pflichtfelder des Profils oder das vollständige Dokument. Erteilen Sie Lese- und Veröffentlichungsrechte. Verwenden Sie POST, PUT oder PATCH. Zum Löschen dienen POST oder DELETE mit {id} ohne Anfragekörper. SNS und SQS übertragen JSON. Nach SQS wandelt Duavia die abschließende HTTPS-Anfrage um.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
     {
       "title": "Dokumentgrenzen",
-      "text": "Senden Sie ein unkomprimiertes Objekt bis 1 MiB. Verwenden Sie eindeutige Pfade mit höchstens 16 Ebenen und 512 Zeichen, ohne Arrays. XML-Geschwisterelemente brauchen unterschiedliche Namen. Binärdaten müssen eine MessagePack-Map mit Textschlüsseln sein. Beliebige Binärdateien werden nicht unterstützt.",
+      "text": "Für alle Formate gilt eine Obergrenze von 1 MiB pro unkomprimiertem Dokument. Generische Zuordnungen verwenden eindeutige Pfade mit höchstens 16 Ebenen und 512 Zeichen, ohne Arrays. XML-Elemente mit demselben Elternelement benötigen unterschiedliche Namen. MessagePack erfordert eine Map mit Textschlüsseln. Für native Profile gelten eigene Regeln zur Struktur und zu wiederholten Elementen.",
       "code": "application/json\napplication/xml\napplication/msgpack"
     }
   ],

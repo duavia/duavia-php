@@ -59,7 +59,7 @@ Duavia captures up to 500 records per transaction and saves the cursor with the 
 ### Map an external REST API
 
 1. As an Admin, open the connection in the correct scope and select **REST API**. Add one mapping per active object, direction and operation. Grant the relevant operations, fields and record filters separately.
-2. Choose JSON, XML or MessagePack. Paste a representative JSON or XML document to extract names locally in the browser, then drag paths onto Duavia fields. You can also enter paths such as `profile.displayName` manually. Enter MessagePack paths directly. For XML, specify the root separately.
+2. Select a format for each direction. For a generic mapping, paste JSON or XML to extract names in the browser, or enter paths directly. MessagePack uses explicit paths. Generic XML needs a root name. For a standard, choose a [document or field profile](../contracts/README.md#industry-formats) and drag the fields into place. A full document needs a text column large enough for the entire message.
 3. Give the sender its connection bearer credential and the displayed inbound POST route. For outbound delivery, save the recipient’s bearer credential, HTTPS base URL, method and relative path. Include `{id}` as a whole segment when the recipient expects the connection’s external identifier.
 4. Configure every outbound operation the recipient needs, including `export` before an initial sync. Once an object has an outbound mapping on this connection, Duavia skips unmapped operations for that object. Resolve pending deliveries before editing a route or mapping. A changed destination or mapping blocks replay of the saved delivery.
 

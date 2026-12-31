@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from .admin_roles import settings
@@ -19,7 +20,11 @@ def snapshot(cur, db, actor, action, body):
                        FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s AND object_key=%s
                        AND direction=%s AND operation=%s""",
                     (scope, body.get("connection_id"), body.get("object_key"), body.get("direction"), body.get("operation")))
-        return cur.fetchone()
+        row = cur.fetchone()
+        if row and row["format"] == "ngds":
+            stored = json.loads(row["fields"])
+            row.update(fields=stored["paths"], schema_id=hashlib.md5(stored["schema"].encode()).hexdigest())
+        return row
     if action == "initialExport":
         actor.require("Admin")
         cur.execute("""SELECT object_key,connection_id,batch_id,request_id FROM ixl_initial_exports

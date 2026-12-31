@@ -7,6 +7,7 @@ from .api import Client, Database, Idem, accepted, expected_header
 from .db import Fault
 from .formats import decode
 from .inbox import Inbox, document, valid_id
+from .profiles import PROFILES, receive_ixl
 from .rest_mapping import field_tree, lookup
 from .shape import require
 
@@ -33,7 +34,9 @@ def _receive(db, client, key, operation, idem, expected, raw, media):
     if not mapping:
         raise Fault(404, "not-found")
     payload = decode(mapping, raw, media, definition)
-    changes = _extract(field_tree(mapping["fields"]), payload)
+    if mapping["format"] == "ixl":
+        return receive_ixl(inbox, client, mapping, payload, idem, expected)
+    changes = payload if mapping["format"] in PROFILES else _extract(field_tree(mapping["fields"]), payload)
     remote = None
     if operation != "create" or "id" in changes:
         remote = valid_id(changes.pop("id", None), 160)

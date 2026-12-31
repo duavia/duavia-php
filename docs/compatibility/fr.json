@@ -36,7 +36,7 @@
     "Configurez la correspondance des champs en entrée et en sortie dans l’interface d’administration. Recevez des requêtes POST et envoyez des requêtes POST, PUT, PATCH ou DELETE en HTTPS avec une authentification par jeton Bearer. Les webhooks intégrés utilisent des messages signés.",
     "Choisissez un format pour chaque sens d’échange. La correspondance des champs prend en charge les objets imbriqués et les valeurs scalaires. En XML, chaque élément enfant ne peut apparaître qu’une fois. Le format binaire est MessagePack.",
     "Duavia prend en charge les rubriques et les files d’attente standard. SNS peut publier directement ou alimenter une file SQS. Un processus chargé de cette file peut livrer les messages à une destination HTTPS selon la correspondance configurée. Les enveloppes AWS sont au format JSON.",
-    "Ces outils peuvent appeler des API HTTP. Configurez l’URL de Duavia, l’authentification, les en-têtes et les champs de données. Chaque flux dépend de son propre contrat d’interface.",
+    "Appelez l’API REST de Duavia via HTTPS avec un jeton Bearer et une clé d’idempotence.",
     "Exécutez Duavia directement sous Linux ou avec Docker Compose. Le tableau de bord d’administration affiche l’activité en continu grâce aux événements SSE transmis via Nginx et PHP."
   ],
   "sectors": [
@@ -47,9 +47,21 @@
     "Éducation",
     "Facturation"
   ],
-  "sectorText": "Le secteur d’activité ne suffit pas à déterminer la compatibilité. Comparez les points de terminaison, le mode d’authentification, les champs obligatoires et les règles de validation du partenaire. Duavia permet d’associer visuellement les champs des interfaces REST dont les contrats sont compatibles. La prise en charge complète des normes ci-dessous n’a pas été vérifiée.",
-  "industry": "Contrat d’interface requis",
-  "included": "Inclus",
-  "conditional": "Selon la configuration",
+  "sectorText": "Choisissez les formats d’entrée et de sortie dans Admin. Duavia valide chaque document localement.",
+  "systemText": "Connexions, formats génériques et installation.",
+  "profiles": {
+    "fhir": "146 types de ressources en JSON et XML, dont Bundle.",
+    "iso": "3 248 schémas XML. Duavia identifie le message par son espace de noms.",
+    "epcis": "Événements et documents JSON-LD, y compris les listes d’événements. Documents EPCIS en XML.",
+    "roster": "REST/JSON pour les classes, les notes et les ressources pédagogiques.",
+    "peppol": "Factures et avoirs UBL 2.1 avec les règles CEN et Peppol.",
+    "health": "Sept types de ressources pour l’assurance santé, dont les garanties, les droits et les demandes de remboursement.",
+    "ixl": "Duavia inclut ses propres événements IXL. Le schéma externe manque.",
+    "ngds": "Importez le schéma JSON de votre paquet ACORD NGDS."
+  },
+  "native": "Format inclus",
+  "compatible": "Compatible",
+  "yes": "Oui",
+  "no": "Non",
   "docs": "Documentation"
 }

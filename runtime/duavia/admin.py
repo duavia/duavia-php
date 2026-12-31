@@ -10,7 +10,7 @@ from .admin_auth import router as auth
 from .admin_session import actor, audit, logout, random_id
 from .db import Db, Fault, get_db
 from .events import publish
-from . import rest_mapping
+from . import profile_ngds, rest_mapping
 
 router = APIRouter(prefix="/admin/service")
 router.include_router(auth)
@@ -85,6 +85,9 @@ def console(action: str, request: Request, response: Response, body: dict, db: D
             return views.records(cur, user, body)
         if action == "restMappings":
             return rest_mapping.options(cur, db, user, body)
+        if action == "restProfile":
+            user.require("Admin")
+            return profile_ngds.describe(body.get("schema"))
         if action == "initialOptions":
             return initial_export.options(cur, db, user)
         if action == "attempts":

@@ -36,7 +36,7 @@
     "Configura las asignaciones de entrada y salida en Admin. Recibe solicitudes POST y envía POST, PUT, PATCH o DELETE por HTTPS con autenticación Bearer. Los webhooks nativos usan mensajes firmados.",
     "Elige un formato para cada sentido. Los registros asignados admiten objetos anidados y campos escalares. En XML, cada elemento hijo puede aparecer una sola vez bajo el mismo padre. El formato binario es MessagePack.",
     "Temas y colas estándar. SNS puede publicar directamente o enviar mensajes a SQS. Un proceso de SQS puede entregarlos a un destino HTTPS con asignación de campos. Los mensajes de AWS se encapsulan en JSON.",
-    "Estas herramientas pueden llamar a API HTTP. Configura la URL de Duavia, la autenticación, las cabeceras y los campos de datos. Cada flujo de trabajo depende de su propio contrato.",
+    "Llama a la API REST de Duavia por HTTPS con un token Bearer y una clave de idempotencia.",
     "Ejecuta Duavia de forma nativa en Linux o usa Docker Compose. El panel de Admin muestra la actividad en tiempo real mediante SSE a través de Nginx y PHP."
   ],
   "sectors": [
@@ -47,9 +47,21 @@
     "Educación",
     "Facturación"
   ],
-  "sectorText": "El sector por sí solo no determina la compatibilidad. Compara los puntos de acceso, la autenticación, los campos obligatorios y las reglas de validación del socio. Duavia incluye un editor visual para asignar campos cuando los contratos REST son compatibles. Aún no se ha verificado la compatibilidad completa con los siguientes estándares.",
-  "industry": "Requiere contrato",
-  "included": "Incluido",
-  "conditional": "Según la configuración",
+  "sectorText": "Elige los formatos de entrada y salida en Admin. Duavia valida cada documento localmente.",
+  "systemText": "Conexiones, formatos genéricos e instalación.",
+  "profiles": {
+    "fhir": "146 tipos de recursos en JSON y XML, incluido Bundle.",
+    "iso": "3248 esquemas XML. Duavia identifica el mensaje por su espacio de nombres.",
+    "epcis": "Eventos y documentos JSON-LD, incluidas las listas de eventos. Documentos EPCIS en XML.",
+    "roster": "REST/JSON para listas de clase, calificaciones y recursos educativos.",
+    "peppol": "Facturas y notas de crédito UBL 2.1 con reglas CEN y Peppol.",
+    "health": "Siete tipos de recursos de seguros de salud para planes, elegibilidad y solicitudes de reembolso.",
+    "ixl": "Duavia incluye sus propios eventos IXL. Falta el esquema externo.",
+    "ngds": "Importa el esquema JSON de tu paquete ACORD NGDS."
+  },
+  "native": "Formato incluido",
+  "compatible": "Compatible",
+  "yes": "Sí",
+  "no": "No",
   "docs": "Documentación"
 }

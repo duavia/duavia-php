@@ -36,7 +36,7 @@
     "Configurezi intrarea și ieșirea din Admin. Primești POST și trimiți POST, PUT, PATCH sau DELETE prin HTTPS cu autentificare Bearer. Webhookurile native folosesc mesaje semnate.",
     "Alegi câte un format pentru fiecare sens. Mapezi obiecte imbricate și valori simple. XML folosește elemente unice în fiecare nod. Formatul binar este MessagePack.",
     "Folosești subiecte și cozi standard. SNS publică direct sau către SQS. Din SQS poți livra prin HTTPS cu maparea aleasă. Mesajele transportate prin AWS sunt JSON.",
-    "Aceste instrumente pot apela API-uri HTTP. Configurezi adresa Duavia, autentificarea, antetele și câmpurile conform contractului fiecărei integrări.",
+    "Poți apela API-ul REST Duavia prin HTTPS cu un token Bearer și o cheie de idempotență.",
     "Rulezi nativ pe Linux sau cu Docker Compose. Panoul Admin primește activitatea prin SSE, cu Nginx și PHP."
   ],
   "sectors": [
@@ -47,9 +47,21 @@
     "Educație",
     "Facturare"
   ],
-  "sectorText": "Compatibilitatea depinde de adresele API, autentificare, câmpurile obligatorii și regulile de validare ale partenerului. Duavia include mapare vizuală pentru contractele REST compatibile. Conformitatea integrală cu standardele de mai jos nu este verificată.",
-  "industry": "Depinde de contract",
-  "included": "Inclus",
-  "conditional": "Prin configurare",
+  "sectorText": "Alege în Admin formatul de intrare și cel de ieșire. Duavia validează fiecare document local.",
+  "systemText": "Conexiuni, formate generice și instalare.",
+  "profiles": {
+    "fhir": "146 de tipuri de resurse în JSON și XML, inclusiv Bundle.",
+    "iso": "3.248 de scheme XML. Duavia identifică mesajul după spațiul de nume.",
+    "epcis": "Evenimente și documente JSON-LD, inclusiv liste de evenimente. Documente XML EPCIS.",
+    "roster": "REST/JSON pentru clase, note și resurse educaționale.",
+    "peppol": "Facturi și note de credit UBL 2.1, cu reguli CEN și Peppol.",
+    "health": "Șapte tipuri de resurse pentru asigurări de sănătate, inclusiv planuri, eligibilitate și cereri de decontare.",
+    "ixl": "Duavia include propriile evenimente IXL. Lipsește schema sistemului extern.",
+    "ngds": "Poți importa schema JSON din pachetul ACORD NGDS."
+  },
+  "native": "Format inclus",
+  "compatible": "Compatibil",
+  "yes": "Da",
+  "no": "Nu",
   "docs": "Documentație"
 }

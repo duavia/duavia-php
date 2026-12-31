@@ -12,6 +12,8 @@ dependencies = [
   "fastapi>=0.119,<1", "uvicorn>=0.36,<1", "PyMySQL[rsa]>=1.1.2,<2",
   "cryptography>=46", "webauthn>=2.3,<3", "mysql-replication==1.0.17",
   "defusedxml>=0.7.1,<1", "msgpack>=1.1,<2",
+  "jsonschema[format-nongpl]>=4.23,<5", "referencing>=0.35,<1", "simplejson>=3.19.3,<4",
+  "lxml>=6.0.2,<7", "saxonche==13.1.1",
   "http-message-signatures==3.1.1", "boto3==1.45.11", "urllib3==2.8.1"
 ]
 
@@ -20,4 +22,4 @@ packages = ["duavia"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-duavia = ["web/*","contracts/*.json","sql/*.sql","static/**/*","static/*"]
+duavia = ["web/*","contracts/*.json","sql/*.sql","static/**/*","static/*","standards/**/*","standards/*"]

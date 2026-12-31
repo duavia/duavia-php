@@ -104,22 +104,26 @@
       "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
     },
     {
-      "title": "Asigna una API REST externa",
-      "text": "Con el rol Admin, abre REST API en la conexión. Elige el objeto, el sentido, la operación y el formato. Pega JSON o XML para extraer los nombres en el navegador y arrastra profile.displayName sobre name. Define la raíz XML por separado. Introduce las rutas de MessagePack a mano. Duavia realiza la conversión internamente."
+      "title": "Configura cada sentido del intercambio",
+      "text": "Con el rol Admin, abre REST API en la conexión. Para cada objeto y operación, elige por separado los formatos de entrada y salida. Para JSON o XML genérico, pega un ejemplo y arrastra profile.displayName sobre name. Define la raíz XML por separado. Introduce las rutas de MessagePack a mano."
+    },
+    {
+      "title": "Elige un perfil nativo",
+      "text": "Selecciona un perfil para IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 o Peppol BIS Billing 3. Para ACORD NGDS, el administrador carga un archivo JSON Schema local que solo contiene referencias internas. Si el formato admite el documento completo, asigna document a un campo de texto UTF-8 para conservar todo el contenido, incluidas las listas."
     },
     {
       "title": "Recibe un documento externo",
-      "text": "Envía create, update o delete por POST con el token Bearer de la conexión e Idempotency-Key. Asigna id para actualizar o eliminar. Incluye los valores previos obligatorios en IXL-Expected como JSON codificado en Base64url con los nombres de campo de Duavia. Se aplican los permisos de escritura. HTTP 202 confirma la recepción.",
+      "text": "Envía create, update o delete por POST con el token Bearer de la conexión e Idempotency-Key. Asigna los campos de entrada necesarios. Para actualizar o eliminar se requiere id. En un documento completo, asigna documentId a id si hace falta. Incluye los valores anteriores en IXL-Expected como JSON codificado en Base64url con los nombres de campo de Duavia. En IXL, inclúyelos en el campo expected del evento y usa event_id como Idempotency-Key. HTTP 202 confirma la recepción.",
       "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
     },
     {
-      "title": "Envía al destinatario",
-      "text": "Configura el token Bearer del destinatario y la URL HTTPS base sin parámetros. Asigna cada operación, incluida export si hace falta. Los campos requieren permisos de lectura y publicación. Usa POST, PUT o PATCH. Para eliminar, elige POST o DELETE con {id} y sin cuerpo. SNS y SQS conservan el JSON. Tras SQS, Duavia transforma la solicitud HTTPS final.",
+      "title": "Envía un documento al destinatario",
+      "text": "Configura el token Bearer del destinatario y la URL HTTPS base sin parámetros. Configura cada operación, incluida export si hace falta. Incluye todos los campos obligatorios del perfil o el documento completo. Concede permisos de lectura y publicación. Usa POST, PUT o PATCH. Para eliminar, elige POST o DELETE con {id} y sin cuerpo. SNS y SQS transportan JSON. Tras SQS, Duavia transforma la solicitud HTTPS final.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
     {
       "title": "Límites del documento",
-      "text": "Envía un objeto sin comprimir de hasta 1 MiB. Usa rutas únicas de hasta 16 niveles y 512 caracteres, sin matrices. Los elementos con el mismo padre en XML requieren nombres distintos. El formato binario admitido es un mapa MessagePack con claves de texto. No se admiten archivos binarios arbitrarios.",
+      "text": "Todos los formatos admiten un solo documento sin comprimir de hasta 1 MiB. Las asignaciones genéricas usan rutas únicas de hasta 16 niveles y 512 caracteres, sin matrices. Los elementos XML con el mismo padre deben tener nombres distintos. MessagePack requiere un mapa con claves de texto. Los perfiles nativos aplican sus propias reglas de estructura y repetición.",
       "code": "application/json\napplication/xml\napplication/msgpack"
     }
   ],

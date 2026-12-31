@@ -8,6 +8,9 @@
 !runtime/**
 !contracts/
 !contracts/**
+!deploy/
+!deploy/standards*.py
+runtime/duavia/standards
 **/node_modules
 **/dist
 **/__pycache__

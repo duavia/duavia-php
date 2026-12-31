@@ -36,7 +36,7 @@
     "Ordnen Sie im Admin-Bereich die Felder für Ein- und Ausgabe zu. Empfangen Sie POST-Anfragen und senden Sie POST, PUT, PATCH oder DELETE über HTTPS mit Bearer-Authentifizierung. Die integrierten Webhooks verwenden signierte Nachrichten.",
     "Wählen Sie für jede Richtung ein Format. Die Feldzuordnung unterstützt verschachtelte Objekte und skalare Felder. Bei XML kommt jedes untergeordnete Element nur einmal vor. Als Binärformat dient MessagePack.",
     "Unterstützt werden Standard-Themen und Standard-Warteschlangen. SNS kann Nachrichten direkt veröffentlichen oder an SQS weiterleiten. Ein SQS-Worker kann sie an ein HTTPS-Ziel mit Feldzuordnung zustellen. Die AWS-Nachrichtenhüllen verwenden JSON.",
-    "Mit diesen Werkzeugen können Sie HTTP-APIs aufrufen. Konfigurieren Sie die Duavia-URL, die Authentifizierung, die HTTP-Header und die Datenfelder. Für jeden Ablauf gilt der jeweilige Schnittstellenvertrag.",
+    "Rufen Sie die Duavia-REST-API über HTTPS mit einem Bearer-Token und einem Idempotenzschlüssel auf.",
     "Betreiben Sie Duavia direkt unter Linux oder mit Docker Compose. Das Admin-Dashboard zeigt die laufenden Aktivitäten per SSE über Nginx und PHP an."
   ],
   "sectors": [
@@ -47,9 +47,21 @@
     "Bildung",
     "Rechnungsstellung"
   ],
-  "sectorText": "Die Branche allein sagt wenig über die Kompatibilität aus. Vergleichen Sie die Endpunkte, die Authentifizierung, die Pflichtfelder und die Validierungsregeln des Partners. Für kompatible REST-Schnittstellen bietet Duavia eine visuelle Feldzuordnung. Die vollständige Unterstützung der folgenden Standards wurde bisher nicht überprüft.",
-  "industry": "Schnittstellenvertrag erforderlich",
-  "included": "Enthalten",
-  "conditional": "Je nach Konfiguration",
+  "sectorText": "Wählen Sie in Admin das Ein- und Ausgabeformat. Duavia prüft jedes Dokument lokal.",
+  "systemText": "Verbindungen, generische Formate und Installation.",
+  "profiles": {
+    "fhir": "146 Ressourcentypen in JSON und XML, einschließlich Bundle.",
+    "iso": "3.248 XML-Schemas. Duavia erkennt die Nachricht am Namensraum.",
+    "epcis": "JSON-LD-Ereignisse und Dokumente einschließlich Ereignislisten. EPCIS-Dokumente in XML.",
+    "roster": "REST/JSON für Kurslisten, Noten und Lernmaterialien.",
+    "peppol": "UBL-2.1-Rechnungen und Gutschriften mit CEN- und Peppol-Regeln.",
+    "health": "Sieben Ressourcentypen für Krankenversicherungen, darunter Tarife, Leistungsansprüche und Erstattungsanträge.",
+    "ixl": "Duavia unterstützt eigene IXL-Ereignisse. Das externe Schema fehlt.",
+    "ngds": "Importieren Sie das JSON-Schema aus Ihrem ACORD-NGDS-Paket."
+  },
+  "native": "Format enthalten",
+  "compatible": "Kompatibel",
+  "yes": "Ja",
+  "no": "Nein",
   "docs": "Dokumentation"
 }

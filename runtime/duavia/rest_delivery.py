@@ -3,6 +3,7 @@ import json
 from urllib.parse import quote
 
 from .formats import encode, validate_format
+from .profiles import ixl_event
 from .rest_mapping import has_outbound, lookup, project, validate_base, validate_path
 from .shape import require
 
@@ -26,12 +27,19 @@ def public_event(body):
     return {key: value for key, value in body.items() if key != "_rest"}
 
 
+def stored_route(snapshot):
+    if snapshot is None or "schema" not in snapshot["mapping"]:
+        return snapshot
+    return {**snapshot, "mapping": {k: v for k, v in snapshot["mapping"].items() if k != "schema"}}
+
+
 def aws_body(raw):
     body = json.loads(raw)
     return json.dumps(public_event(body), ensure_ascii=False) if "_rest" in body else raw
 
 
-def request(base, snapshot, data):
+def request(base, snapshot, event):
+    data = event["data"]
     mapping = snapshot["mapping"]
     method, path = mapping["method"], mapping["path"]
     require(method in ("POST", "PUT", "PATCH", "DELETE"), "invalid-method")
@@ -46,5 +54,8 @@ def request(base, snapshot, data):
     if method == "DELETE":
         require(mapping["operation"] == "delete" and "{id}" in path and not mapping["fields"], "invalid-delete")
         return method, url, b"", None
-    raw, content_type = encode(mapping, project(mapping["fields"], data))
+    projected = project(mapping["fields"], data)
+    if mapping["format"] == "ixl":
+        projected = ixl_event(mapping, event, projected)
+    raw, content_type = encode(mapping, projected)
     return method, url, raw, content_type

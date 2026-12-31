@@ -3,8 +3,9 @@ import {ArrowDownLeft,ArrowUpRight,ArrowLeft,ArrowRight,ChevronRight,KeyRound,Pl
 import {Row} from './api'
 import {Dialog,Save,Select,useAction,useLoad,useWorkspace} from './controls'
 import {useLocale} from './language'
-import {Catalog,Mapping,checkFields,endpoint,fieldKeys,formats,validPath} from './rest'
+import {Catalog,Mapping,activeProfile,checkFields,endpoint,fieldKeys,formats,validPath} from './rest'
 import {RestFields} from './RestFields'
+import {RestFormat} from './RestFormat'
 import './rest.css'
 
 type Props={connection:Row,close:()=>void}
@@ -24,7 +25,7 @@ export function RestMappings({connection,close}:Props){
         const Action=item.direction==='inbound'?ArrowDownLeft:ArrowUpRight
         return <button className="restRule" key={i} onClick={()=>edit(item)}>
           <Action/><span>{item.object_key} · {t(item.operation)}
-            <small>{t(item.direction)}{item.method!=='DELETE'&&' · '+formats[item.format]}</small>
+            <small>{t(item.direction)}{item.method!=='DELETE'&&' · '+(item.profile?.label||data.profiles[item.format]?.label||formats[item.format])}</small>
           </span><code>{item.method} {endpoint(item)}</code><ChevronRight/>
         </button>
       })}
@@ -45,7 +46,8 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
   const [page,go]=useState('route')
   const [m,change]=useState<Mapping>(original||empty)
   const [sources,load]=useState<string[]>([])
-  const patch=(update:Partial<Mapping>)=>change({...m,...update})
+  const [submitted,mark]=useState(false)
+  const patch=(update:Partial<Mapping>)=>change(prev=>({...prev,...update}))
   const dest=connection.destination
   const available=!!dest&&dest.startsWith('https://')&&!/[?#]/.test(dest)
     &&(connection.channel==='https'||connection.channel==='aws'&&!!connection.queue_url)
@@ -54,7 +56,11 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
   const fields=page==='fields'
   const current=catalog.objects.find(o=>o.object_key===m.object_key)
   const ops=current?.definition.operations
-  const {keys,required}=fieldKeys(current?.definition,m)
+  const {keys,required}=fieldKeys(current?.definition,m,catalog.profiles[m.format]?.document)
+  const profile=activeProfile(m,catalog,keys)
+  const mandatory=profile&&(!inbound||m.format==='ixl'||profile.document)&&!noBody?profile.required:[]
+  const assigned=new Set(keys.map(key=>m.fields[key]))
+  const missing=mandatory.filter(name=>!assigned.has(name))
   const choices=(object:string,direction:string)=>{
     const op=catalog.objects.find(o=>o.object_key===object)?.definition.operations
     return ['create','update','delete','export'].filter(k=>{
@@ -71,13 +77,16 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
     change({...empty,object_key,direction,operation:next})
     load([])
   }
-  const valid=!!ops&&options.includes(m.operation)&&(inbound||available&&validPath(m.path)
+  const routeValid=!!ops&&options.includes(m.operation)&&(inbound||available&&validPath(m.path)
     &&dest.replace(/\/$/,'').length+m.path.length<=2048&&(!noBody||m.path.split('/').includes('{id}')))
+  const valid=routeValid&&(noBody||m.format!=='ngds'||!!(m.schema&&profile))
   const save=(remove=false)=>execute(async()=>{
-    if(!remove&&(!valid||!checkFields(m,keys,required)))throw Error('invalid-fields')
-    const {object_key,direction,operation,method,path,format,root,fields}=remove?original!:m
+    if(!remove&&missing.length){mark(true);return}
+    if(!remove&&(!valid||!checkFields(m,keys,required,profile)))throw Error('invalid-fields')
+    const {object_key,direction,operation,method,path,format,root,fields,schema}=remove?original!:m
     await api('restMapping',{connection_id:connection.connection_id,object_key,direction,operation,method,
       path:direction==='inbound'?'':path,format:method==='DELETE'?'json':format,
+      ...(format==='ngds'&&method!=='DELETE'&&!remove?{schema}:{}),
       root:method!=='DELETE'&&format==='xml'?root:'',fields:method==='DELETE'?{}:fields,...(remove?{remove:true}:{})})
     saved()
   })
@@ -94,7 +103,7 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
       e.preventDefault()
       if(!valid||busy)return
       if(fields||noBody)save()
-      else go('fields')
+      else {mark(false);go('fields')}
     }}>
       {!fields?<><div className="grid3">
         <Select name={t('direction')} value={m.direction} disabled={!!original} values={directions.map(d=>[d,t(d)])}
@@ -117,15 +126,19 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
         </div>}
         <div className="restEndpoint">
           <code>{m.method} {inbound?endpoint(m):dest.replace(/\/$/,'')+m.path}</code>
-          <small>Bearer{inbound&&' · Idempotency-Key · IXL-Expected ('+t('optional')+')'}</small>
+          <small>Bearer{inbound&&' · Idempotency-Key'}{inbound&&m.format!=='ixl'&&' · IXL-Expected ('+t('optional')+')'}</small>
         </div>
-        {!inbound&&m.path&&!valid&&<p role="alert">{t(noBody?'deletePath':'invalid-path')}</p>}
-        {!noBody&&<Select name={t('format')} values={Object.entries(formats)} value={m.format}
-          change={v=>{patch({format:v as Mapping['format'],root:''});load([])}}/>}
+        {!inbound&&m.path&&!routeValid&&<p role="alert">{t(noBody?'deletePath':'invalid-path')}</p>}
+        {!noBody&&<RestFormat key={[m.object_key,m.direction,m.operation,m.format].join('.')}
+          m={m} profiles={catalog.profiles} keys={keys} change={update=>{patch(update);load([])}}/>}
       </>}
-      </>:<RestFields m={m} patch={patch} keys={keys} required={required} sources={sources} load={load}/>}
+      </>:<RestFields m={m} patch={patch} keys={keys} required={required} sources={sources} load={load}
+        profile={profile} mandatory={mandatory} assigned={assigned}/>}
       {alert}
       <div className="actions">
+        {fields&&submitted&&missing.length>0&&<p className="missingProfile" role="alert">
+          <strong>{t('missingProfile')}</strong> · {missing.join(', ')}
+        </p>}
         {!fields&&original&&<button className="plain" type="button" disabled={busy} onClick={()=>go('remove')}><Trash2/>{t('remove')}</button>}
         <button type="button" disabled={busy} onClick={()=>fields?go('route'):cancel()}><ArrowLeft/>{t('back')}</button>
         <button className="primary" disabled={!valid||busy}>{t(busy?'waiting':fields||noBody?'save':'next')}<ArrowRight/></button>

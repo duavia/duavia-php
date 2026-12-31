@@ -104,22 +104,26 @@
       "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
     },
     {
-      "title": "Associer une API REST externe",
-      "text": "Avec le rôle Admin, ouvrez REST API sur la connexion. Choisissez l’objet, le sens, l’opération et le format. Collez du JSON ou du XML pour extraire les noms localement, puis faites glisser profile.displayName sur name. Définissez séparément la racine XML. Saisissez les chemins MessagePack à la main. Duavia réalise la conversion en interne."
+      "title": "Configurer chaque sens d’échange",
+      "text": "Avec le rôle Admin, ouvrez REST API sur la connexion. Pour chaque objet et chaque opération, choisissez séparément les formats d’entrée et de sortie. Pour le JSON ou le XML générique, collez un exemple et faites glisser profile.displayName sur name. Définissez la racine XML séparément. Saisissez les chemins MessagePack à la main."
+    },
+    {
+      "title": "Choisir un profil natif",
+      "text": "Sélectionnez un profil pour IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 ou Peppol BIS Billing 3. Pour ACORD NGDS, l’administrateur importe un fichier JSON Schema local dont toutes les références sont internes. Si le format propose le document complet, associez document à un champ texte UTF-8 pour conserver tout le contenu, y compris les listes."
     },
     {
       "title": "Recevoir un document externe",
-      "text": "Envoyez create, update ou delete par POST avec le jeton Bearer de la connexion et Idempotency-Key. Associez id pour les modifications et suppressions. Placez les valeurs antérieures requises dans IXL-Expected sous forme de JSON encodé en Base64url avec les noms de champs Duavia. Les droits d’écriture s’appliquent. HTTP 202 confirme la réception.",
+      "text": "Envoyez create, update ou delete par POST avec le jeton Bearer de la connexion et Idempotency-Key. Associez les champs entrants nécessaires. Les modifications et suppressions exigent id. Pour un document complet, associez documentId à id si nécessaire. Placez les valeurs antérieures dans IXL-Expected sous forme de JSON encodé en Base64url avec les noms de champs Duavia. Pour IXL, placez-les dans le champ expected de l’événement et utilisez event_id comme Idempotency-Key. HTTP 202 confirme la réception.",
       "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
     },
     {
-      "title": "Envoyer au destinataire",
-      "text": "Configurez le jeton Bearer du destinataire et l’URL HTTPS de base sans paramètres. Associez chaque opération, y compris export si nécessaire. Les champs exigent des droits de lecture et de publication. Utilisez POST, PUT ou PATCH. Pour supprimer, choisissez POST ou DELETE avec {id} et sans corps. SNS et SQS conservent le JSON. Après SQS, Duavia convertit la requête HTTPS finale.",
+      "title": "Envoyer un document au destinataire",
+      "text": "Configurez le jeton Bearer du destinataire et l’URL HTTPS de base sans paramètres. Associez chaque opération, y compris export si nécessaire. Incluez tous les champs obligatoires du profil ou le document complet. Accordez les droits de lecture et de publication. Utilisez POST, PUT ou PATCH. Pour supprimer, choisissez POST ou DELETE avec {id} et sans corps. SNS et SQS transportent du JSON. Après SQS, Duavia convertit la requête HTTPS finale.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
     {
       "title": "Limites des documents",
-      "text": "Envoyez un seul objet non compressé de 1 Mio maximum. Utilisez des chemins uniques de 16 niveaux et 512 caractères au maximum, sans tableaux. Les enfants d’un élément XML doivent avoir des noms distincts. Le format binaire accepté est un dictionnaire MessagePack à clés textuelles. Les fichiers binaires arbitraires sont exclus.",
+      "text": "Tous les formats acceptent un seul document non compressé de 1 Mio maximum. Les correspondances génériques utilisent des chemins uniques de 16 niveaux et 512 caractères au maximum, sans tableaux. Les enfants d’un même élément XML doivent avoir des noms distincts. MessagePack exige un dictionnaire à clés textuelles. Les profils natifs ont leurs propres règles de structure et de répétition.",
       "code": "application/json\napplication/xml\napplication/msgpack"
     }
   ],

@@ -5,6 +5,8 @@ from urllib.parse import unquote, urlsplit
 from .access import Access
 from .db import Fault
 from .inbox import document, valid_id
+from . import profile_ngds, profiles
+from .standard_documents import check_mapping
 from .shape import name, require
 
 COLUMNS = "object_key,direction,operation,method,path,fields,format,root"
@@ -14,7 +16,10 @@ EXTERNAL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
 
 
 def _unpack(row):
-    return {**row, "fields": json.loads(row["fields"])}
+    stored = json.loads(row["fields"])
+    if row["format"] == "ngds":
+        return {**row, "fields": stored["paths"], "schema": stored["schema"]}
+    return {**row, "fields": stored}
 
 
 def lookup(db, scope, connection, key, direction, operation):
@@ -103,10 +108,13 @@ def options(cur, db, actor, body):
     cur.execute(f"""SELECT {COLUMNS} FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s
                     ORDER BY object_key,direction,operation""", (actor.scope, connection))
     items = [_unpack(row) for row in cur.fetchall()]
+    for item in items:
+        if item["format"] == "ngds":
+            item["profile"] = profile_ngds.describe(item["schema"])
     cur.execute("""SELECT object_key,label,definition FROM ixl_objects
                    WHERE status='active' AND definition IS NOT NULL ORDER BY object_key""")
     objects = [{**row, "definition": json.loads(row["definition"])} for row in cur.fetchall()]
-    return dict(items=items, objects=objects)
+    return dict(items=items, objects=objects, profiles=profiles.catalog())
 
 
 def _validate(mapping, definition, route):
@@ -138,11 +146,14 @@ def _validate(mapping, definition, route):
     require((fields or method == "DELETE") and fields.keys() <= allowed, "invalid-fields")
     field_tree(fields)
     validate_format(mapping)
+    if mapping["format"] == "ixl":
+        require(set(fields.values()) <= allowed, "invalid-fields")
+    check_mapping(mapping, definition)
 
 
 def save(cur, db, actor, body):
     actor.require("Admin")
-    document(body, {"connection_id", "remove", *COLUMNS.split(",")})
+    document(body, {"connection_id", "remove", "schema", *COLUMNS.split(",")})
     require(type(body.get("remove", False)) is bool, "invalid-mapping")
     connection = valid_id(body.get("connection_id"))
     key, direction, operation = name(body.get("object_key")), body.get("direction"), body.get("operation")
@@ -157,9 +168,15 @@ def save(cur, db, actor, body):
             raise Fault(404, "not-found")
         return {}
     mapping = {field: body.get(field) for field in COLUMNS.split(",")}
+    stored = mapping["fields"]
+    if mapping["format"] == "ngds":
+        mapping["schema"] = body.get("schema")
+        stored = dict(paths=stored, schema=mapping["schema"])
+    else:
+        require("schema" not in body, "invalid-format")
     _validate(mapping, Access(db).definition(key), route)
     cur.execute(f"""INSERT INTO ixl_rest_mappings(scope_id,connection_id,{COLUMNS})
         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) AS fresh ON DUPLICATE KEY UPDATE
         method=fresh.method,path=fresh.path,fields=fresh.fields,format=fresh.format,root=fresh.root""",
-        (*ids, mapping["method"], mapping["path"], json.dumps(mapping["fields"]), mapping["format"], mapping["root"]))
+        (*ids, mapping["method"], mapping["path"], json.dumps(stored), mapping["format"], mapping["root"]))
     return mapping

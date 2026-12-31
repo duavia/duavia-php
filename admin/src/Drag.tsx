@@ -64,7 +64,7 @@ export function Board({choices,zones,send,label,from,to,selected=[],remove,targe
   return <div className="board" ref={board}>
     <div className="palette">
       <h3 className="pair"><Move size={16}/>{from}</h3>
-      {choices.length>7&&<input type="search" aria-label={t('filter')} placeholder={t('filter')} value={query} onChange={e=>filter(e.target.value)}/>}
+      {(choices.length>7||query)&&<input type="search" aria-label={t('filter')} placeholder={t('filter')} value={query} onChange={e=>filter(e.target.value)}/>}
       <div className="chips">
         {visible.map(k=><button type="button" className="chip" key={k} aria-pressed={picked===k}
           onPointerDown={e=>start(e,k)} onPointerMove={drag} onPointerUp={end} onPointerCancel={reset}

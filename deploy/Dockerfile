@@ -9,6 +9,8 @@ FROM python:3.13-slim-bookworm
 RUN apt-get update && apt-get install -y --no-install-recommends nginx php-fpm php-mysql ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY runtime/pyproject.toml ./
+COPY deploy/standards*.py deploy/
+RUN --mount=type=cache,target=/root/.cache/pip pip install saxonche==13.1.1 && python deploy/standards.py duavia/standards
 COPY runtime/duavia duavia/
 COPY runtime/sql duavia/sql
 COPY contracts duavia/contracts

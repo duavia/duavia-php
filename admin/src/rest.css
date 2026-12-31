@@ -8,7 +8,14 @@
 .restPath button{min-height:43px}
 .restFields .row{flex-wrap:wrap}
 .restFields .palette{position:sticky;top:78px;align-self:start}
-.restFields .dropArea>[data-over=true] input,.restFields .dropArea>[data-over=true] button{outline:2px solid var(--accent);background:var(--soft)}
+.restFields .dropArea>[data-over=true] :is(input,select,button){outline:2px solid var(--accent);background:var(--soft)}
+.profileCount{font-size:.87rem;font-weight:600;color:var(--accent)}
+.restSchema{display:grid;gap:8px}
+.restSchema [role=status]{font-size:.9rem;overflow-wrap:anywhere}
+.restSchema [role=status] svg{width:17px}
+.restSchema input{border-style:dashed;background:var(--paper)}
+.restSchema input::file-selector-button{border:0;border-radius:6px;padding:7px 10px;background:var(--soft);color:var(--accent);cursor:pointer}
+.missingProfile{flex:1 0 100%;max-height:24vh;overflow:auto;font-size:.9rem}
 .restFields .dropArea button{width:100%;text-align:left}
 .restFields[data-direction=outbound] .transfer{transform:rotate(180deg)}
 .restFields .dropArea input:placeholder-shown{border-style:dashed}

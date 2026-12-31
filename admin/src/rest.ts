@@ -5,15 +5,28 @@ export type Mapping={
   direction:'inbound'|'outbound'
   operation:'create'|'update'|'delete'|'export'
   method:'POST'|'PUT'|'PATCH'|'DELETE'
-  format:'json'|'xml'|'msgpack'
+  format:string
   root:string
   path:string
   fields:Record<string,string>
+  profile?:Profile
+  schema?:string
 }
-export type Catalog={items:Mapping[],objects:{object_key:string,label:string,definition:Row}[]}
-export const formats={json:'JSON',xml:'XML',msgpack:'MessagePack'}
+export type Profile={label:string,media:string,fields:string[],required:string[],document?:boolean}
+export type Catalog={items:Mapping[],objects:{object_key:string,label:string,definition:Row}[],profiles:Record<string,Profile>}
+export const formats:Record<string,string>={json:'JSON',xml:'XML',msgpack:'MessagePack'}
 export const xmlName='[A-Za-z_][A-Za-z0-9_\\-]{0,95}'
 export const endpoint=(m:Mapping)=>m.direction==='inbound'?'/api/mapped/'+m.object_key+'/'+m.operation:m.path
+export function activeProfile(m:Mapping,catalog:Catalog,keys:string[]){
+  if(m.format==='ngds')return m.profile
+  const profile=catalog.profiles[m.format]
+  if(profile?.document){
+    const inbound=m.direction==='inbound',remove=inbound&&m.operation==='delete'
+    const fields=[...(remove?[]:['document']),...(inbound?['documentId']:[])]
+    return {...profile,fields,required:fields.filter(k=>k!=='documentId'||m.operation!=='create')}
+  }
+  return m.format==='ixl'?{...profile,fields:keys}:profile
+}
 
 export function validPath(path:string){
   if(!path.startsWith('/')||path.length>1024||/[\\?#\s]/.test(path)||path.includes('//'))return false
@@ -28,30 +41,33 @@ export function validPath(path:string){
   })
 }
 
-export function fieldKeys(definition:Row|undefined,m:Mapping){
+export function fieldKeys(definition:Row|undefined,m:Mapping,document=false){
   const operations=definition?.operations||{}
+  const allowed=(key:string)=>!document||definition?.fields.some((f:Row)=>f.key===key&&f.type==='string'&&!f.mapping)
   if(m.direction==='inbound'){
     const op=operations[m.operation]
     const required:string[]=[...(op?.required||[])]
     if(m.operation!=='create')required.push('id')
-    return {keys:[...new Set<string>(['id',...(m.operation==='delete'?[]:op?.fields||[])])],required}
+    return {keys:[...new Set<string>(['id',...(m.operation==='delete'?[]:(op?.fields||[]).filter(allowed))])],required}
   }
   const fields:string[]=operations.read?.fields||[]
   const keys=m.operation==='export'?fields.filter(key=>operations.export?.fields?.includes(key)):fields
-  return {keys,required:[] as string[]}
+  return {keys:keys.filter(allowed),required:[] as string[]}
 }
 
 function validKey(name:string,xml:boolean){
   return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(name)&&(!xml||name.length<=96)
 }
 
-export function checkFields(m:Mapping,keys:string[],required:string[]){
+export function checkFields(m:Mapping,keys:string[],required:string[],profile?:Profile){
   if(m.method==='DELETE')return true
   const paths=Object.values(m.fields)
   if(m.direction==='inbound'&&m.operation==='update'&&paths.length<2)return false
   if(!paths.length||required.some(k=>!Object.hasOwn(m.fields,k)))return false
   if(Object.keys(m.fields).some(k=>!keys.includes(k)))return false
   const all=new Set(paths)
+  if(m.format==='ixl'&&m.fields.id!=='id')return false
+  if(profile)return all.size===paths.length&&paths.every(path=>profile.fields.includes(path))
   return all.size===paths.length&&paths.every(path=>{
     const parts=path.split('.')
     return path.length<=512&&parts.length<=16&&parts.every((part,i)=>

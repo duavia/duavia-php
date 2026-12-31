@@ -104,22 +104,26 @@
       "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
     },
     {
-      "title": "Map an external REST API",
-      "text": "As an Admin, open REST API on the connection. Choose the object, direction, operation and format. Paste JSON or XML to extract names locally, then drag profile.displayName onto name. Set the XML root separately. Enter MessagePack paths manually. Duavia handles the mapping internally."
+      "title": "Configure each direction",
+      "text": "As an Admin, open REST API on the connection. For each object and operation, choose the inbound and outbound formats separately. For generic JSON or XML, paste a sample and drag profile.displayName onto name. Set the XML root separately. Enter MessagePack paths manually."
+    },
+    {
+      "title": "Choose a native profile",
+      "text": "Select a profile for IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 or Peppol BIS Billing 3. For ACORD NGDS, the administrator supplies a local JSON Schema file with internal references only. Where a full document is available, map document to a UTF-8 text field to preserve the entire payload, including lists."
     },
     {
       "title": "Receive a mapped document",
-      "text": "POST create, update or delete with the connection bearer and Idempotency-Key. Map id for updates and deletes. Put required prior values in IXL-Expected as Base64url-encoded JSON with Duavia field names. Write permissions still apply. HTTP 202 confirms receipt.",
+      "text": "POST create, update or delete with the connection bearer token and Idempotency-Key. Map the incoming fields you need. Updates and deletes require id. For a full document, map documentId to id if needed. Send prior values in IXL-Expected as Base64url-encoded JSON with Duavia field names. For IXL, put them in the event’s expected field and use event_id as Idempotency-Key. HTTP 202 confirms receipt.",
       "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
     },
     {
-      "title": "Deliver to the recipient",
-      "text": "Set the outbound bearer and HTTPS base URL without a query. Map each operation, including export if needed. Read and publication grants must cover the fields. Use POST, PUT or PATCH. For deletion use POST or a bodyless DELETE with {id}. SNS and SQS keep JSON. Duavia maps the final HTTPS request after SQS.",
+      "title": "Send a mapped document",
+      "text": "Set the recipient’s bearer token and HTTPS base URL without a query. Map each operation, including export if needed. Include all required profile fields or the full document. Grant read and publication access. Use POST, PUT or PATCH. For deletion use POST or a bodyless DELETE with {id}. SNS and SQS carry JSON. After SQS, Duavia converts the final HTTPS request.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
     {
       "title": "Document limits",
-      "text": "Send one uncompressed object up to 1 MiB. Use unique paths up to 16 levels and 512 characters, without arrays. XML requires distinct child names. Binary requests must contain a MessagePack map with string keys. Arbitrary binary files are unsupported.",
+      "text": "All formats accept one uncompressed document up to 1 MiB. Generic mappings use unique paths up to 16 levels and 512 characters, without arrays. XML child names must be distinct within each parent. MessagePack requires a map with string keys. Native profiles apply their own structure and repetition rules.",
       "code": "application/json\napplication/xml\napplication/msgpack"
     }
   ],

@@ -104,22 +104,26 @@
       "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
     },
     {
-      "title": "Mappa un’API REST esterna",
-      "text": "Con il ruolo Admin, apri REST API nella connessione. Scegli oggetto, direzione, operazione e formato. Incolla JSON o XML per estrarre i nomi nel browser e trascina profile.displayName su name. Imposta separatamente la radice XML. Inserisci a mano i percorsi MessagePack. Duavia gestisce internamente la conversione."
+      "title": "Configura le due direzioni",
+      "text": "Con il ruolo Admin, apri REST API nella connessione. Per ogni oggetto e operazione, scegli separatamente il formato in ingresso e quello in uscita. Per JSON o XML generico, incolla un esempio e trascina profile.displayName su name. Imposta separatamente la radice XML. Inserisci a mano i percorsi MessagePack."
+    },
+    {
+      "title": "Scegli un profilo nativo",
+      "text": "Seleziona un profilo per IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 o Peppol BIS Billing 3. Per ACORD NGDS, l’amministratore carica un file JSON Schema locale con soli riferimenti interni. Se il formato prevede il documento completo, associa document a un campo di testo UTF-8 per conservare tutto il contenuto, inclusi gli elenchi."
     },
     {
       "title": "Ricevi un documento esterno",
-      "text": "Invia create, update o delete tramite POST con il token Bearer della connessione e Idempotency-Key. Mappa id per le modifiche e le eliminazioni. Includi i valori precedenti richiesti in IXL-Expected come JSON codificato in Base64url con i nomi dei campi Duavia. Restano validi i permessi di scrittura. HTTP 202 conferma la ricezione.",
+      "text": "Invia create, update o delete tramite POST con il token Bearer della connessione e Idempotency-Key. Mappa i campi in ingresso necessari. Per modifiche ed eliminazioni serve id. Per un documento completo, associa documentId a id se necessario. Inserisci i valori precedenti in IXL-Expected come JSON codificato in Base64url con i nomi dei campi Duavia. Per IXL, inseriscili nel campo expected dell’evento e usa event_id come Idempotency-Key. HTTP 202 conferma la ricezione.",
       "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
     },
     {
-      "title": "Invia al destinatario",
-      "text": "Configura il token Bearer del destinatario e l’URL HTTPS di base senza parametri. Mappa ogni operazione, inclusa export se necessaria. I campi richiedono permessi di lettura e pubblicazione. Usa POST, PUT o PATCH. Per eliminare scegli POST oppure DELETE con {id} e senza corpo. SNS e SQS mantengono il JSON. Dopo SQS, Duavia converte la richiesta HTTPS finale.",
+      "title": "Invia un documento al destinatario",
+      "text": "Configura il token Bearer del destinatario e l’URL HTTPS di base senza parametri. Mappa ogni operazione, inclusa export se necessaria. Includi tutti i campi obbligatori del profilo o il documento completo. Concedi i permessi di lettura e pubblicazione. Usa POST, PUT o PATCH. Per eliminare scegli POST oppure DELETE con {id} e senza corpo. SNS e SQS trasportano JSON. Dopo SQS, Duavia converte la richiesta HTTPS finale.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
     {
       "title": "Limiti del documento",
-      "text": "Invia un oggetto non compresso fino a 1 MiB. Usa percorsi univoci fino a 16 livelli e 512 caratteri, senza array. In XML gli elementi con lo stesso padre devono avere nomi distinti. Il formato binario ammesso è una mappa MessagePack con chiavi di testo. I file binari arbitrari non sono supportati.",
+      "text": "Tutti i formati accettano un solo documento non compresso fino a 1 MiB. Le mappature generiche usano percorsi univoci fino a 16 livelli e 512 caratteri, senza array. In XML gli elementi con lo stesso padre devono avere nomi distinti. MessagePack richiede una mappa con chiavi di testo. I profili nativi seguono regole proprie per la struttura e gli elementi ripetuti.",
       "code": "application/json\napplication/xml\napplication/msgpack"
     }
   ],

@@ -4,7 +4,7 @@ from uuid import uuid4
 from .access import Access
 from .db import Fault
 from .engine import Engine
-from .rest_delivery import route
+from .rest_delivery import route, stored_route
 from .shape import name
 
 
@@ -61,7 +61,7 @@ class Publication:
                 attrs = ("event_id", "root_event_id", "correlation_id", "object_key", "operation", "batch_id")
                 body = {key: event[key] for key in attrs if event[key] is not None}
                 if snapshot is not None:
-                    body["_rest"] = snapshot
+                    body["_rest"] = stored_route(snapshot)
                 body["data"] = self.engine.project(definition, scope, connection, local, data, fields)
                 if event["expected"]:
                     old = json.loads(event["expected"])
@@ -110,7 +110,7 @@ class Publication:
                 return target if request and self.access.allowed(scope, connection, key, "inbound", request["operation"]) else None
             body = json.loads(job["body"])
             endpoint, snapshot = route(self.db, target, scope, connection, key, body["operation"])
-            if endpoint != job["routed_to"] or snapshot != body.get("_rest"):
+            if endpoint != job["routed_to"] or stored_route(snapshot) != body.get("_rest"):
                 return None
             cur.execute("SELECT data FROM ixl_outbox WHERE scope_id=%s AND object_key=%s AND event_id=%s",
                         (scope, key, job["event_id"]))
@@ -118,4 +118,4 @@ class Publication:
             model = self.access.definition(key)
             fields = self.fields(scope, connection, key, body["operation"], data, model)
             sent = set(body["data"]) | set(body.get("expected", {}))
-            return dict(target, rest=body.get("_rest")) if sent <= fields else None
+            return dict(target, rest=snapshot) if sent <= fields else None

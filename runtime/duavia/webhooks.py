@@ -103,7 +103,7 @@ def send(db, job, settings, mapping=None):
     if mapping is not None:
         if not token:
             return "blocked", None, "outbound-credential", 0
-        method, url, raw, content_type = mapped_request(url, mapping, json.loads(job["body"])["data"])
+        method, url, raw, content_type = mapped_request(url, mapping, json.loads(job["body"]))
     else:
         secret = keys.get("signature")
         if not secret:

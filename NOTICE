@@ -5,5 +5,6 @@ https://github.com/duavia/duavia
 This distribution uses the React and TypeScript toolchain for the local administration interface and Lucide icons.
 The runtime uses Python, FastAPI, Uvicorn, PyMySQL, python-mysql-replication, cryptography, WebAuthn, HTTP Message Signatures, boto3 and urllib3.
 The container includes Nginx and PHP-FPM with the MySQL PDO driver.
+Document validation uses jsonschema, referencing, simplejson, lxml and SaxonC-HE. Builds include HL7 FHIR R4, ISO 20022, GS1 EPCIS, 1EdTech OneRoster and OASIS UBL validation resources, plus CEN and OpenPeppol rules compiled with SchXslt2. Source references are in contracts/README.md and deploy/standards*.py.
 
 Third-party components retain their respective copyrights and licenses. The distribution workflow produces platform-specific SPDX inventories and licenses.csv. Preserve applicable third-party license texts, notices and source obligations when redistributing the package.

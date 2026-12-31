@@ -7,9 +7,11 @@ from defusedxml.ElementTree import fromstring
 from defusedxml.common import DefusedXmlException
 
 from .db import Fault
+from . import profiles
 from .shape import require
 
 TYPES = {"json": "application/json", "xml": "application/xml", "msgpack": "application/msgpack"}
+TYPES.update({key: entry["media"] for key, entry in profiles.PROFILES.items()})
 XML_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,95}")
 NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
 
@@ -18,7 +20,9 @@ def validate_format(mapping):
     fmt = mapping.get("format")
     require(isinstance(fmt, str) and fmt in TYPES, "invalid-format")
     root = mapping.get("root")
-    if fmt == "xml":
+    if fmt in profiles.PROFILES:
+        profiles.validate_mapping(mapping)
+    elif fmt == "xml":
         require(isinstance(root, str) and XML_NAME.fullmatch(root), "invalid-xml-root")
         for path in mapping["fields"].values():
             require(all(XML_NAME.fullmatch(k) for k in path.split(".")), "invalid-xml-field")
@@ -62,9 +66,12 @@ def xml_node(node, types, path=""):
 
 def decode(mapping, raw, content_type, definition):
     fmt = mapping["format"]
-    if content_type.partition(";")[0].strip().lower() != TYPES[fmt]:
+    media = content_type.partition(";")[0].strip().lower()
+    if media != TYPES[fmt] and media not in profiles.PROFILES.get(fmt, {}).get("accepts", ()):
         raise Fault(415, "mapped-content-type")
     try:
+        if fmt in profiles.PROFILES and fmt != "ixl":
+            return profiles.read(mapping, raw)
         if fmt == "xml":
             root = fromstring(raw, forbid_dtd=True, forbid_entities=True, forbid_external=True)
             require(root.tag == mapping["root"], "invalid-xml-root")
@@ -78,7 +85,7 @@ def decode(mapping, raw, content_type, definition):
             value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique)
         require(isinstance(value, dict), "invalid-document")
         return value
-    except (ValueError, TypeError, RecursionError, OverflowError, LookupError, ET.ParseError,
+    except (ValueError, TypeError, RecursionError, ArithmeticError, LookupError, AttributeError, ET.ParseError,
             DefusedXmlException, msgpack.UnpackException) as exc:
         raise Fault(400, "malformed-payload") from exc
 
@@ -100,7 +107,9 @@ def write_xml(parent, tree):
 
 def encode(mapping, projected):
     fmt = mapping["format"]
-    if fmt == "xml":
+    if fmt in profiles.PROFILES and fmt != "ixl":
+        body = profiles.write(mapping, projected)
+    elif fmt == "xml":
         root = ET.Element(mapping["root"])
         write_xml(root, projected)
         body = ET.tostring(root, encoding="utf-8", xml_declaration=True).replace(b"\r", b"&#13;")

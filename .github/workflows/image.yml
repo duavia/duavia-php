@@ -53,7 +53,8 @@ jobs:
           Copy-Item -Recurse -LiteralPath admin/dist -Destination runtime/duavia/static
           Copy-Item -Recurse -LiteralPath contracts -Destination runtime/duavia/contracts
           Copy-Item -Recurse -LiteralPath runtime/sql -Destination runtime/duavia/sql
-          python -m pip install build
+          python -m pip install build saxonche==13.1.1
+          python deploy/standards.py runtime/duavia/standards
           python -m build --wheel runtime
           Copy-Item -Path runtime/dist/duavia*.whl -Destination deploy/cli/
       - name: Package the installer with the immutable image reference

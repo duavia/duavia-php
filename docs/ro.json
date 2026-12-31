@@ -104,22 +104,26 @@
       "code": "POST /api/webhooks/inbound\n@method\n@target-uri\ncontent-digest\nidempotency-key"
     },
     {
-      "title": "Mapează un API REST extern",
-      "text": "Cu rolul Admin, deschide REST API în conexiune. Alege obiectul, sensul, operația și formatul. Lipește un document JSON sau XML pentru a extrage local numele, apoi trage profile.displayName peste name. Setează separat rădăcina XML. Pentru MessagePack introdu manual căile. Duavia face conversia intern."
+      "title": "Configurează fiecare sens",
+      "text": "Cu rolul Admin, deschide REST API în conexiune. Pentru fiecare obiect și operație, alege separat formatul de intrare și cel de ieșire. La maparea generică JSON sau XML, lipește un exemplu și trage profile.displayName peste name. Setează separat rădăcina XML. Pentru MessagePack, introdu manual căile."
+    },
+    {
+      "title": "Alege un profil nativ",
+      "text": "Selectează un profil pentru IXL, HL7 FHIR R4, ISO 20022, GS1 EPCIS 2.0, OneRoster 1.2 sau Peppol BIS Billing 3. Pentru ACORD NGDS, administratorul încarcă un fișier local JSON Schema care conține doar referințe interne. Dacă formatul permite documentul complet, mapează document într-un câmp text UTF-8 pentru a păstra tot conținutul, inclusiv listele."
     },
     {
       "title": "Primește un document mapat",
-      "text": "Trimite un POST pentru create, update sau delete cu tokenul Bearer al conexiunii și Idempotency-Key. Mapează id la actualizare și ștergere. Pune valorile anterioare cerute în IXL-Expected ca JSON codificat Base64url, cu numele câmpurilor Duavia. Se aplică permisiunile de scriere. HTTP 202 confirmă primirea.",
+      "text": "Trimite un POST pentru create, update sau delete cu tokenul Bearer al conexiunii și Idempotency-Key. Mapează câmpurile de intrare necesare. Actualizarea și ștergerea cer id. Pentru un document complet, mapează documentId la id când este necesar. Pune valorile anterioare în IXL-Expected ca JSON codificat Base64url, cu numele câmpurilor Duavia. La IXL, pune-le în câmpul expected al evenimentului și folosește event_id drept Idempotency-Key. HTTP 202 confirmă primirea.",
       "code": "POST /api/mapped/customer/create\nContent-Type: application/json\nIdempotency-Key: create-customer-002\n\n{\"profile\":{\"displayName\":\"Atelier\"}}"
     },
     {
-      "title": "Trimite către destinatar",
-      "text": "Configurează tokenul Bearer al destinatarului și adresa HTTPS de bază fără parametri. Mapează fiecare operație, inclusiv export dacă este necesar. Câmpurile cer drepturi de citire și publicare. Folosește POST, PUT sau PATCH. Pentru ștergere alege POST ori DELETE cu {id} și fără corp. SNS și SQS păstrează JSON. După SQS, Duavia mapează cererea HTTPS finală.",
+      "title": "Trimite un document mapat",
+      "text": "Configurează tokenul Bearer al destinatarului și adresa HTTPS de bază fără parametri. Mapează fiecare operație, inclusiv export dacă este necesar. Include toate câmpurile obligatorii ale profilului sau documentul complet. Acordă drepturi de citire și publicare. Folosește POST, PUT sau PATCH. Pentru ștergere alege POST ori DELETE cu {id} și fără corp. SNS și SQS transmit JSON. După SQS, Duavia convertește cererea HTTPS finală.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
     {
       "title": "Limitele documentului",
-      "text": "Trimite un singur obiect necomprimat de cel mult 1 MiB. Folosește căi unice de maximum 16 niveluri și 512 caractere, fără liste. În XML, elementele de același nivel trebuie să aibă nume distincte în cadrul fiecărui părinte. Formatul binar acceptat este MessagePack cu chei text. Fișierele binare arbitrare nu sunt acceptate.",
+      "text": "Toate formatele acceptă un singur document necomprimat de cel mult 1 MiB. Mapările generice folosesc căi unice de maximum 16 niveluri și 512 caractere, fără liste. În XML, elementele cu același părinte au nume distincte. MessagePack cere o mapă cu chei text. Profilurile native au reguli proprii pentru structură și elemente repetate.",
       "code": "application/json\napplication/xml\napplication/msgpack"
     }
   ],

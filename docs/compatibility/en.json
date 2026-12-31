@@ -36,7 +36,7 @@
     "Map the input and output in Admin. Receive POST requests and send POST, PUT, PATCH or DELETE over HTTPS with Bearer authentication. Native webhooks use signed messages.",
     "Select one format for each direction. Mapped records support nested objects and scalar fields. XML uses single child elements. The binary format is MessagePack.",
     "Standard topics and queues. SNS can publish directly or feed SQS. An SQS worker can deliver to a mapped HTTPS destination. AWS envelopes use JSON.",
-    "These tools can call HTTP APIs. Configure the Duavia URL, authentication, headers and data fields. Each workflow depends on its own contract.",
+    "Call the Duavia REST API over HTTPS with a bearer token and an idempotency key.",
     "Run natively on Linux or use Docker Compose. The Admin dashboard streams activity over SSE through Nginx and PHP."
   ],
   "sectors": [
@@ -47,9 +47,21 @@
     "Education",
     "Invoicing"
   ],
-  "sectorText": "The industry name alone does not determine compatibility. Compare the partner’s endpoints, authentication, required fields and validation rules. Duavia includes visual mapping for matching REST contracts. Full support for the standards below has not been verified.",
-  "industry": "Contract required",
-  "included": "Included",
-  "conditional": "By configuration",
+  "sectorText": "Choose the input and output formats in Admin. Duavia validates each document locally.",
+  "systemText": "Connections, generic formats and installation.",
+  "profiles": {
+    "fhir": "146 resource types in JSON and XML, including Bundle.",
+    "iso": "3,248 XML schemas. Duavia identifies the message by its namespace.",
+    "epcis": "JSON-LD events and documents, including event lists. EPCIS documents in XML.",
+    "roster": "REST/JSON for rostering, grades and learning resources.",
+    "peppol": "UBL 2.1 invoices and credit notes with CEN and Peppol rules.",
+    "health": "Seven health insurance resource types covering plans, eligibility and claims.",
+    "ixl": "Duavia includes its own IXL events. The external schema is missing.",
+    "ngds": "Import the JSON schema from your ACORD NGDS package."
+  },
+  "native": "Format included",
+  "compatible": "Compatible",
+  "yes": "Yes",
+  "no": "No",
   "docs": "Documentation"
 }
