@@ -7,13 +7,14 @@ from datetime import date
 from decimal import Decimal
 from threading import BoundedSemaphore
 import pymysql
-from . import admin, setup, rest_mapping
+from . import admin, mcp, portal, setup, rest_mapping
 from .access import Access
 from .db import Db, Fault, HOME
 from .engine import Engine
 from .formats import unique
 from .inbox import Inbox
 from .mapped_input import receive_mapped
+from .mcp_tools import request_status
 from .openapi import OpenApi
 from .workers import Workers
 
@@ -33,6 +34,12 @@ def run_job(db, command, args):
         raise Fault(503, "unavailable")
     if command == "contract":
         return OpenApi(db).generate(*args)
+    if command == "requestStatus":
+        return request_status(db, *args)
+    if command == "mcp":
+        return mcp.serve(db, *args, run_job)
+    if command == "portal":
+        return portal.serve(db, *args)
     if command == "receive":
         return Inbox(db).receive(*args)
     if command == "event":

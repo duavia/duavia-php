@@ -4,7 +4,7 @@ import re
 import secrets
 
 from .access import Access, owner_restricted
-from . import admin_aws, admin_networks, cloudflare_queues
+from . import admin_aws, admin_networks, cloudflare_queues, connectors, masking
 from .admin_roles import affected, settings
 from .admin_session import random_id
 from .db import Fault
@@ -76,7 +76,7 @@ def credential(cur, db, actor, body):
     actor.require("Admin")
     connection_id = resolve(cur, actor, body)
     kind, imported = body.get("kind"), body.get("material")
-    require(kind in ("signature", "bearer", "outbound"), "credential-kind")
+    require(isinstance(kind, str) and (kind in ("signature", "bearer", "outbound") or kind in connectors.CATALOG), "credential-kind")
     key, secret = random_id(), random_id()
     if kind == "signature":
         if imported:
@@ -86,6 +86,12 @@ def credential(cur, db, actor, body):
             secret = imported
         else:
             secret = base64.b64encode(secrets.token_bytes(32)).decode()
+    elif kind in connectors.CATALOG:
+        require(type(imported) is str and imported, "invalid-token")
+        try:
+            secret = connectors.credentials(kind, imported, body.get("consumer"))
+        except ValueError:
+            raise Fault(422, "invalid-token") from None
     elif kind == "outbound":
         require(imported and re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,2048}", imported), "invalid-token")
         secret = imported
@@ -142,9 +148,11 @@ def permission(cur, db, actor, body):
         require(owner_restricted(shape.fields.values(), rule), "partner-owner")
     if rule:
         valid_rule(rule, shape.fields)
-    cur.execute("""INSERT INTO ixl_permissions(scope_id,connection_id,object_key,direction,operation,fields,record_filter)
-                VALUES(%s,%s,%s,%s,%s,%s,%s) AS fresh ON DUPLICATE KEY UPDATE fields=fresh.fields,
-                record_filter=fresh.record_filter""", (*ids, json.dumps(fields), json.dumps(rule) if rule else None))
+    masks = masking.validate(body.get("masks", {}), fields if op == "read" else [])
+    cur.execute("""INSERT INTO ixl_permissions(scope_id,connection_id,object_key,direction,operation,fields,record_filter,masks)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s) AS fresh ON DUPLICATE KEY UPDATE fields=fresh.fields,
+                record_filter=fresh.record_filter,masks=fresh.masks""",
+                (*ids, json.dumps(fields), json.dumps(rule) if rule else None, json.dumps(masks) if masks else None))
     return {}
 
 

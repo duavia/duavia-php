@@ -1,16 +1,24 @@
 import {useState,useEffect,useMemo,CSSProperties,useRef} from "react"
 import {Activity,Box,Cable,Fingerprint,KeyRound,SlidersHorizontal,
   ShieldCheck,History,PanelLeft,FileCog,FolderKey,Inbox,Send,Unplug,ChevronRight,
-  Webhook,Layers,LogOut,Menu,Scroll,Building,Settings2,X,LoaderCircle,RefreshCw} from "lucide-react"
+  Webhook,Layers,LogOut,Menu,Scroll,Building,Settings2,X,LoaderCircle,RefreshCw,
+  Workflow,FlaskConical,Network,GitCompareArrows,DatabaseZap} from "lucide-react"
 import {Context,Dialog,Reorder,Select,Workspace} from "./controls"
 import {Logo} from "./Entry"
 import {Lang,languages,useLocale} from "./language"
 import {client,Row,Session} from "./api"
 import {Dashboard,Settings} from "./Dashboard"
 import {Records} from "./Records"
+import BusinessLogic from "./BusinessLogic"
+import Simulation from "./Simulation"
+import SchemaImpact from "./SchemaImpact"
+import Reconciliation from "./Reconciliation"
+import NativeCdc from "./NativeCdc"
 import "./console.css"
 
+const tools={businessLogic:Workflow,simulation:FlaskConical,impact:Network,reconciliation:GitCompareArrows,nativeCdc:DatabaseZap}
 const screens={dashboard:Activity,objects:Box,connections:Cable,permissions:SlidersHorizontal,identities:Fingerprint,
+  ...tools,
   credentials:KeyRound,inbox:Inbox,outbox:Send,deliveries:Webhook,exports:Layers,CDC:Unplug,
   migrations:FileCog,access:FolderKey,scopes:Building,audit:History,settings:ShieldCheck}
 
@@ -53,7 +61,8 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
   },[mobile])
   const roles=session.roles.filter(r=>r.scope_id===scope).map(r=>r.role)
   const has=(role:string,global=false)=> (!global||scope==='default')&&(roles.includes("Admin")||roles.includes(role))
-  const allowed=Object.keys(screens).filter(k=>!['credentials','access','scopes'].includes(k)||has("Admin",k==='scopes'))
+  const allowed=Object.keys(screens).filter(k=>!Object.hasOwn(tools,k)&&!['credentials','access','scopes'].includes(k)
+    ||has("Admin",['scopes','impact','nativeCdc'].includes(k)))
   const view=allowed.includes(screen)?screen:'dashboard'
   const nav=prefs?.menu??{}
   const order:string[]=[...new Set<string>([...(nav.order||[]),...allowed])].filter(k=>allowed.includes(k))
@@ -107,7 +116,10 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
           {!prefs&&issue&&<button onClick={()=>retry(i=>i+1)}><RefreshCw/>{t('refresh')}</button>}
           {(!prefs&&!issue||leaving)&&<LoaderCircle className="spin"/>}
           {prefs&&!leaving&&<div className="canvas" key={revision}>
-            {view==='dashboard'||view==='CDC'?<Dashboard cdc={view==='CDC'} initialData={initialData}/>:view==='settings'?<Settings/>:<Records view={view} initial={filters}/>}
+            {view==='dashboard'||view==='CDC'?<Dashboard cdc={view==='CDC'} initialData={initialData}/>:
+              view==='settings'?<Settings/>:view==='businessLogic'?<BusinessLogic/>:
+              view==='simulation'?<Simulation initial={filters}/>:view==='impact'?<SchemaImpact initial={filters}/>:
+              view==='reconciliation'?<Reconciliation/>:view==='nativeCdc'?<NativeCdc/>:<Records view={view} initial={filters}/>}
           </div>}
         </main>
       </div>

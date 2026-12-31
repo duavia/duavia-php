@@ -94,6 +94,11 @@ function restCompile(array $map, array $allowed): array
     }
     $compiled = ['tree'=>(object)$tree,'segments'=>(object)$segments,'route'=>explode('{id}',$map['path'],2)];
     $stored = ['paths'=>(object)$fields,'compiled'=>$compiled];
+    if (isset($map['connector']) || isset($map['transforms'])) {
+        if ($format!=='json') fail(422,'invalid-format');
+        work('validateProfile',[$map]);
+        $stored+=array_intersect_key($map,['connector'=>1,'transforms'=>1]);
+    }
     if ($format==='ngds') $stored['schema'] = $map['schema'];
     return $stored;
 }
@@ -104,6 +109,7 @@ function restSnapshot(PDO $db, string $where, array $ids)
         FROM ixl_rest_mappings WHERE '.$where,$ids)->fetch(PDO::FETCH_ASSOC);
     if (!$row) return null;
     $data = decodeData($row['fields']);
+    if (is_array($data['compiled'] ?? null)) $row+=array_intersect_key($data,['connector'=>1,'transforms'=>1]);
     $row['fields'] = ($row['format']==='ngds' || is_array($data['compiled'] ?? null)) ? $data['paths'] : $data;
     if ($row['format']==='ngds') $row['schema_id'] = md5($data['schema']);
     return $row;
@@ -113,7 +119,7 @@ function saveRest(PDO $db, array $actor, array $body): array
 {
     if (!in_array('Admin',$actor['roles'],true)) fail(403,'permission');
     $columns = ['object_key','direction','operation','method','path','fields','format','root'];
-    if (array_diff(array_keys($body),array_merge($columns,['connection_id','schema','remove']))) fail(422,'invalid-document');
+    if (array_diff(array_keys($body),array_merge($columns,['connection_id','schema','remove','connector','transforms']))) fail(422,'invalid-document');
     $connection = $body['connection_id'] ?? null;
     if (!is_string($connection) || !preg_match('/\A[A-Za-z0-9_-]{1,96}\z/',$connection)) fail(422,'invalid-id');
     $key = $body['object_key'] ?? null;
@@ -143,6 +149,14 @@ function saveRest(PDO $db, array $actor, array $body): array
         if (!$before) fail(404,'not-found');
         adminRun($db,'DELETE FROM ixl_rest_mappings WHERE '.$where,$ids);
     } else {
+        if (array_key_exists('connector',$body)) {
+            if (!is_string($body['connector'])) fail(422,'invalid-connector');
+            $map['connector']=$body['connector'];
+        }
+        if (array_key_exists('transforms',$body)) {
+            if (!is_array($body['transforms'])) fail(422,'invalid-transform');
+            $map['transforms']=(object)$body['transforms'];
+        }
         foreach ($columns as $name) {
             $value = $body[$name] ?? null;
             if ($name==='fields' ? !is_array($value) : !is_string($value)) fail(422,'invalid-mapping');

@@ -1,4 +1,5 @@
 import json
+from copy import copy
 from pathlib import Path
 
 from .access import Access
@@ -99,23 +100,27 @@ class OpenApi:
         grants = {op: set(rule.get("fields", [])) & self.access.fields(scope, connection, key, "inbound", op)
                   for op, rule in operations.items()}
         read = grants.get("read", set())
+        masks = self.access.masks(scope, connection, key) if read else {}
+        visible = copy(shape)
+        visible.fields = {k: (dict(key=k, type="string", nullable=f.get("nullable", False)) if k in masks else f)
+                          for k, f in shape.fields.items()}
         path = f"/objects/{key}"
         item = path + "/{external_id}"
         if read:
-            model = self.define(key + ".Read", projection(shape, read, read))
+            model = self.define(key + ".Read", projection(visible, read, read))
             self.route("get", item, key + ".one", model, ["external_id"])
             params = self.route("get", path, key + ".list", page(model), ["limit", "cursor"])
-            allowed = read & set(operations["read"].get("filters", []))
+            allowed = (read & set(operations["read"].get("filters", []))) - masks.keys()
             if allowed:
                 name = key + ".ReadFilter"
                 params.append(query("filters", self.define(name, filters(shape, allowed, name))))
-            order = read & set(operations["read"].get("sort", []))
+            order = (read & set(operations["read"].get("sort", []))) - masks.keys()
             if order:
                 sort = obj({"field": {"enum": sorted(order)}, "desc": {"type": "boolean"}}, "field")
                 params.append(query("sort", array(sort, 8)))
         export = grants.get("export", set()) & read & self.access.fields(scope, connection, key, "outbound", "export")
         if "id" in export:
-            self.items.append(self.define(key + ".ExportItem", projection(shape, export, export)))
+            self.items.append(self.define(key + ".ExportItem", projection(visible, export, export)))
         mapped = has_outbound(self.db, scope, connection, key)
         for op in ("create", "update", "delete", "export"):
             rule = operations.get(op, {})
@@ -124,11 +129,11 @@ class OpenApi:
                 if "id" in published and mapped:
                     mapping = lookup(self.db, scope, connection, key, "outbound", op)
                     if mapping and mapping["fields"].keys() <= published:
-                        outbound(self, shape, mapping)
+                        outbound(self, visible, mapping)
                 elif "id" in published:
                     before = published & expected_fields(rule)
-                    expected = projection(shape, before, []) if before else None
-                    model = event(key, op, projection(shape, published, published), expected)
+                    expected = projection(visible, before, []) if before else None
+                    model = event(key, op, projection(visible, published, published), expected)
                     self.published.append(self.define(f"{key}.{op}.Outbound", model))
             if op == "export" or op not in operations or not definition.get("writesConfirmed"):
                 continue

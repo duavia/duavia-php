@@ -53,6 +53,14 @@ def installer(db, body):
         raise Fault(422, "partner-install") from None
 
 
+def review_ticket(db, actor, body, path, endpoint, **details):
+    nonce = random_id()
+    binding = dict(nonce=nonce, admin=actor.admin, scope=actor.scope, endpoint=endpoint,
+                   expires=time.time() + 600, **details)
+    db.save(path, db.seal(json.dumps(binding)))
+    return db.seal(json.dumps(["partner", nonce, body["user"]]))
+
+
 def review(cur, db, actor, engine, body, key, path, endpoint):
     partner, definition = body["partner"], body["compiledObject"]
     fields = read_fields(definition, key)
@@ -63,11 +71,7 @@ def review(cur, db, actor, engine, body, key, path, endpoint):
     preview = engine.plan(definition, resolve_filter)
     rule = preview.get("record_filter")
     ownership = dict(spec, value=str(rule["value"])) if rule else spec
-    nonce = random_id()
-    ticket = db.seal(json.dumps(["partner", nonce, body["user"]]))
-    binding = dict(nonce=nonce, admin=actor.admin, scope=actor.scope, endpoint=endpoint,
-                   partner=partner, definition=definition, ownership=spec, rule=rule, expires=time.time() + 600)
-    db.save(path, db.seal(json.dumps(binding)))
+    ticket = review_ticket(db, actor, body, path, endpoint, partner=partner, definition=definition, ownership=spec, rule=rule)
     return dict(ticket=ticket, partner=partner, object_key=key, fields=fields, ownership=ownership, endpoint=endpoint,
                 ddl=preview["ddl"], dependencies=preview["dependencies"], cost=preview["cost"])
 
@@ -94,14 +98,19 @@ def approved(db, actor, body, path, endpoint):
     return binding
 
 
-def grant(cur, db, actor, partner, key, fields, rule, correlation):
+def audited_creation(cur, db, actor, correlation, key):
     def create(action, data):
         result = getattr(links, action)(cur, db, actor, data)
         ids = {k: result[k] for k in ("connection_id", "credential_id") if k in result}
         after = snapshot(cur, db, actor, action, {**data, **ids})
-        audit(cur, actor.scope, actor.login, action, key, correlation=correlation, changes={"after": after, **ids})
+        audit(cur, actor.scope, actor.login, action, data.get("object_key", key), correlation=correlation,
+              changes={"after": after, **ids})
         return result
+    return create
 
+
+def grant(cur, db, actor, partner, key, fields, rule, correlation):
+    create = audited_creation(cur, db, actor, correlation, key)
     connection = create("connection", dict(channel="https", connection_key=partner))
     token = create("credential", dict(**connection, kind="bearer"))
     create("permission", dict(**connection, object_key=key, direction="inbound", operation="read", fields=fields,

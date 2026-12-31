@@ -1,0 +1,47 @@
+export const languages = {en:'English', ro:'Română', de:'Deutsch', fr:'Français', es:'Español', it:'Italiano'}
+const labels = {
+  portal:['Partner Portal','Portal partener','Partnerportal','Portail partenaire','Portal de socios','Portale partner'],
+  language:['Language','Limbă','Sprache','Langue','Idioma','Lingua'],
+  token:['Bearer token','Token de acces','Zugriffstoken','Jeton d’accès','Token de acceso','Token di accesso'],
+  enter:['Sign in','Autentificare','Anmelden','Connexion','Iniciar sesión','Accedi'],
+  logout:['Sign out','Ieșire','Abmelden','Déconnexion','Cerrar sesión','Esci'],
+  docs:['API reference','Documentație API','API-Referenz','Référence API','Referencia de API','Riferimento API'],
+  sandbox:['Sandbox','Sandbox','Sandbox','Sandbox','Sandbox','Sandbox'],
+  tests:['Tests','Teste','Tests','Tests','Pruebas','Test'],
+  history:['Deliveries','Livrări','Zustellungen','Livraisons','Entregas','Consegne'],
+  sdk:['SDKs','SDK-uri','SDKs','SDK','SDK','SDK'],
+  download:['Download','Descarcă','Herunterladen','Télécharger','Descargar','Scarica'],
+  operation:['Operation','Operație','Vorgang','Opération','Operación','Operazione'],
+  input:['Arguments','Argumente','Argumente','Arguments','Argumentos','Argomenti'],
+  schema:['Input schema','Schema de intrare','Eingabeschema','Schéma d’entrée','Esquema de entrada','Schema di input'],
+  simulate:['Simulate','Simulează','Simulieren','Simuler','Simular','Simula'],
+  fields:['Fields','Câmpuri','Felder','Champs','Campos','Campi'],
+  expect:['Expected result','Rezultat așteptat','Erwartetes Ergebnis','Résultat attendu','Resultado esperado','Risultato atteso'],
+  actual:['Result','Rezultat','Ergebnis','Résultat','Resultado','Risultato'],
+  allowed:['Allowed','Permis','Erlaubt','Autorisé','Permitido','Consentito'],
+  denied:['Denied','Refuzat','Abgelehnt','Refusé','Denegado','Negato'],
+  conflict:['Conflict','Conflict','Konflikt','Conflit','Conflicto','Conflitto'],
+  passed:['Passed','Reușit','Bestanden','Réussi','Superada','Superato'],
+  failed:['Failed','Eșuat','Fehlgeschlagen','Échec','Fallida','Fallito'],
+  add:['Add test','Adaugă test','Test hinzufügen','Ajouter un test','Añadir prueba','Aggiungi test'],
+  edit:['Edit test','Editează testul','Test bearbeiten','Modifier le test','Editar prueba','Modifica test'],
+  run:['Run tests','Rulează testele','Tests ausführen','Lancer les tests','Ejecutar pruebas','Esegui test'],
+  remove:['Remove','Elimină','Entfernen','Supprimer','Quitar','Rimuovi'],
+  save:['Save','Salvează','Speichern','Enregistrer','Guardar','Salva'],
+  close:['Close','Închide','Schließen','Fermer','Cerrar','Chiudi'],
+  empty:['No deliveries','Nicio livrare','Keine Zustellungen','Aucune livraison','Sin entregas','Nessuna consegna'],
+  unavailable:['No available operations','Nicio operație disponibilă','Keine Vorgänge verfügbar','Aucune opération accessible','Sin operaciones disponibles','Nessuna operazione disponibile'],
+  delivery:['Delivery ID','ID livrare','Zustellungs-ID','ID de livraison','ID de entrega','ID consegna'],
+  attempts:['Attempts','Încercări','Versuche','Tentatives','Intentos','Tentativi'],
+  status:['Status','Stare','Status','État','Estado','Stato'],
+  updated:['Updated','Actualizat','Aktualisiert','Mise à jour','Actualizado','Aggiornato'],
+  next:['Next','Înainte','Weiter','Suivant','Siguiente','Avanti'],
+  previous:['Previous','Înapoi','Zurück','Précédent','Anterior','Indietro'],
+  error:['Request failed','Cerere eșuată','Anfrage fehlgeschlagen','Échec de la demande','Error de solicitud','Richiesta non riuscita'],
+  invalid:['Invalid JSON object','Obiect JSON invalid','Ungültiges JSON-Objekt','Objet JSON invalide','Objeto JSON no válido','Oggetto JSON non valido'],
+  credentials:['Invalid or expired token','Token invalid sau expirat','Ungültiges oder abgelaufenes Token','Jeton invalide ou expiré','Token no válido o caducado','Token non valido o scaduto']
+}
+
+export function t(key) {
+  return labels[key]?.[Object.keys(languages).indexOf(document.documentElement.lang)] ?? key
+}

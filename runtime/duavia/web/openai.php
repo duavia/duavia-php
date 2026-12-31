@@ -8,43 +8,11 @@ function aiCheck($ok, string $code = 'ai-response', int $status = 422)
     if (!$ok) throw new DomainException($code,$status);
 }
 
-function aiKey($key): bool
-{
-    return is_string($key) && preg_match('#\A[A-Za-z0-9._~+/=-]{1,2048}\z#',$key);
-}
-
 function aiStrings($values): bool
 {
     if (!is_array($values) || !$values) return false;
     foreach ($values as $v) if (!is_string($v) || $v==='') return false;
     return true;
-}
-
-function aiSettings(string $file, stdClass $body): array
-{
-    if (!(array)$body) return ['connected'=>is_file($file)];
-    $key = $body->apiKey ?? null;
-    aiCheck(count((array)$body)===1 && ($key==='' || aiKey($key)), 'ai-config');
-    if ($key==='') {
-        aiCheck(!is_file($file) || @unlink($file),'ai-config',503);
-        return ['connected'=>false];
-    }
-    $data = seal($key);
-    $tmp = $file.'.'.bin2hex(random_bytes(16));
-    $mask = umask(0077);
-    $fp = @fopen($tmp,'xb');
-    umask($mask);
-    aiCheck($fp!==false,'ai-config',503);
-    try {
-        aiCheck(fwrite($fp,$data)===strlen($data) && fflush($fp),'ai-config',503);
-        if (function_exists('fsync')) aiCheck(fsync($fp),'ai-config',503);
-        fclose($fp);
-        aiCheck(@rename($tmp,$file),'ai-config',503);
-    } finally {
-        if (is_resource($fp)) fclose($fp);
-        if (is_file($tmp)) @unlink($tmp);
-    }
-    return ['connected'=>true];
 }
 
 function aiSelection(stdClass $body): array
@@ -53,7 +21,7 @@ function aiSelection(stdClass $body): array
     $description = property_exists($body,'description') ? $body->description : '';
     $manual = property_exists($body,'tables');
     $names = $body->tables ?? null;
-    aiCheck(!array_diff(array_keys((array)$body),['language','description','tables'])
+    aiCheck(!array_diff(array_keys((array)$body),['language','description','tables','integration'])
         && in_array($language,['en','ro','de','fr','it','es'],true)
         && is_string($description) && preg_match('/\A.{0,3000}\z/us',$description)
         && ($manual ? aiStrings($names) && count($names)<=8 && count(array_unique($names))===count($names)
@@ -79,7 +47,9 @@ function aiSelection(stdClass $body): array
         $columns = $indexes = $foreignKeys = [];
         foreach ($table['columns'] as $c) {
             aiCheck(aiStrings([$c['name'],$c['type']]),'ai-selection');
-            $columns[] = ['name'=>$c['name'],'type'=>$c['type'],'nullable'=>in_array($c['nullable'],[true,'YES'],true)];
+            $columns[] = ['name'=>$c['name'],'type'=>$c['type'],'nullable'=>in_array($c['nullable'],[true,'YES'],true),
+                'generated'=>!empty($c['generated']),'autoIncrement'=>!empty($c['autoIncrement']),
+                'hasDefault'=>isset($c['defaultValue'])];
         }
         foreach ($table['indexes'] as $i) {
             if (!empty($i['partial']) || !aiStrings([$i['name']]) || !aiStrings($i['columns'])) continue;
@@ -99,21 +69,8 @@ function aiSelection(stdClass $body): array
     return [$input,$members,$root];
 }
 
-function aiProposal(string $raw, array $members, $root, string $description): stdClass
+function aiProposal($proposal, array $members, $root, string $description): stdClass
 {
-    $result = json_decode($raw);
-    aiCheck(($result->status ?? '')==='completed' && !isset($result->error) && !isset($result->incomplete_details)
-        && is_array($result->output ?? null));
-    $content = null;
-    foreach ($result->output as $item) {
-        if (($item->type ?? '')==='reasoning' && ($item->status ?? 'completed')==='completed') continue;
-        aiCheck($content===null && ($item->type ?? '')==='message' && ($item->role ?? '')==='assistant'
-            && ($item->status ?? '')==='completed' && is_array($item->content ?? null) && count($item->content)===1);
-        $content = $item->content[0];
-        aiCheck(($content->type ?? '')==='output_text' && is_string($content->text ?? null));
-    }
-    aiCheck($content!==null);
-    $proposal = json_decode($content->text);
     aiCheck(is_object($proposal) && count((array)$proposal)===8 && is_string($proposal->root ?? null)
         && is_string($proposal->partner ?? null) && is_object($proposal->ownership ?? null)
         && is_string($proposal->key ?? null) && is_string($proposal->label ?? null)
@@ -132,49 +89,42 @@ function aiProposal(string $raw, array $members, $root, string $description): st
     return $proposal;
 }
 
-function aiSuggest(PDO $db, string $file, stdClass $body): array
+function openai(PDO $db, array $actor, string $action, stdClass $body)
 {
-    $encrypted = @file_get_contents($file);
-    aiCheck($encrypted!==false,'ai-config');
-    $key = decrypt($encrypted);
-    aiCheck(aiKey($key),'ai-config');
-    $contract = @file_get_contents(__DIR__.'/../contracts/openai.json');
-    aiCheck($contract!==false,'ai-config',503);
-    $request = json_decode($contract);
-    aiCheck(($request->store ?? null)===false && ($request->text->format->type ?? '')==='json_schema'
-        && ($request->text->format->strict ?? null)===true,'ai-config',503);
-    list($request->input,$members,$root) = aiSelection($body);
-    $options = stream_context_create([
-        'http'=>['method'=>'POST','header'=>["Authorization: Bearer ".$key,'Content-Type: application/json','Connection: close'],
-            'content'=>json_encode($request),'timeout'=>60,'follow_location'=>0,'max_redirects'=>0,'ignore_errors'=>true],
-        'ssl'=>['verify_peer'=>true,'verify_peer_name'=>true,'peer_name'=>'api.openai.com']
-    ]);
-    $raw = @file_get_contents('https://api.openai.com/v1/responses',false,$options,0,1048577);
-    $headers = function_exists('http_get_last_response_headers') ? http_get_last_response_headers() : ($http_response_header ?? []);
-    $status = (int)(explode(' ',$headers[0] ?? '')[1] ?? 0);
-    aiCheck(!in_array($status,[401,403],true),'ai-config');
-    aiCheck($status===200 && $raw!==false,'ai-request',503);
-    aiCheck(strlen($raw)<=1048576);
-    $proposal = aiProposal($raw,$members,$root,$body->description ?? '');
-    $found = adminRun($db,"SELECT 1 FROM ixl_objects WHERE object_key=?
-        AND (?=0 OR status<>'paused' OR draft IS NOT NULL OR definition IS NOT NULL)",
-        [$proposal->key,(int)($proposal->partner!=='')])->fetchColumn();
-    aiCheck($found===false,'ai-selection');
-    return ['proposal'=>$proposal];
+    if ($actor['scope']!=='default' || !in_array('Admin',$actor['roles'],true)) fail(403,'permission');
+    if ($action==='aiSettings') return work('manage',[$actor,$action,$body]);
+    try {
+        list($input,$members,$root) = aiSelection($body);
+        $source = (object)['input'=>$input];
+        if (property_exists($body,'integration')) $source->integration = $body->integration;
+        $result = work('manage',[$actor,$action,$source]);
+        if (isset($result->integration)) return $result;
+        $proposal = aiProposal($result->proposal ?? null,$members,$root,$body->description ?? '');
+        $found = adminRun($db,"SELECT 1 FROM ixl_objects WHERE object_key=?
+            AND (?=0 OR status<>'paused' OR draft IS NOT NULL OR definition IS NOT NULL)",
+            [$proposal->key,(int)($proposal->partner!=='')])->fetchColumn();
+        aiCheck($found===false,'ai-selection');
+        return $result;
+    } catch (DomainException $error) {
+        adminAudit($db,$actor,$action,'AI','denied');
+        fail($error->getCode(),$error->getMessage());
+    }
 }
 
-function openai(PDO $db, array $actor, string $action, stdClass $body): array
+function aiPlanRequest(array $actor, string $action, stdClass $body): stdClass
 {
-    $file = getenv('DUAVIA_HOME').'/openai';
-    try {
-        aiCheck($actor['scope']==='default' && in_array('Admin',$actor['roles'],true),'permission',403);
-        $value = $action==='aiSettings' ? aiSettings($file,$body) : aiSuggest($db,$file,$body);
-    } catch (Throwable $error) {
-        adminAudit($db,$actor,$action,'OpenAI','denied');
-        if ($error instanceof DomainException) fail($error->getCode(),$error->getMessage());
-        fail(503,'ai-config');
+    if ($actor['scope']!=='default' || !in_array('Admin',$actor['roles'],true)) fail(403,'permission');
+    if ($action==='integrationApply') {
+        return (object)array_intersect_key((array)$body,array_flip(['user','password','confirmed','ticket','token']));
     }
-    adminAudit($db,$actor,$action,'OpenAI','ok');
-    if ($action!=='aiSettings' || isset($body->apiKey)) adminPublish($actor['scope']);
-    return $value;
+    if (!is_array($body->objects ?? null) || !$body->objects || count($body->objects)>8) fail(422,'ai-response');
+    foreach ($body->objects as $entry) {
+        if (!is_object($entry->definition ?? null)) fail(422,'ai-response');
+        try {
+            $entry->definition = compileObject(json_decode(json_encode($entry->definition),true));
+        } catch (InvalidArgumentException $error) {
+            fail(422,$error->getMessage());
+        }
+    }
+    return (object)array_intersect_key((array)$body,array_flip(['user','password','partner','destination','access','objects']));
 }

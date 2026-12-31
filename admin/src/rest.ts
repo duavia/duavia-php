@@ -1,5 +1,11 @@
 import type {Row} from './api'
 
+export type Transform={
+  op:'formula'|'concat'|'currency'|'if'|'date'|'join'|'split'|'mask'|'redact'
+  field?:string,separator?:string,expr?:string,from?:string,to?:string,rate?:string,scale?:number
+  equals?:string,yes?:string,no?:string,format?:string,keep?:number
+}
+
 export type Mapping={
   object_key:string
   direction:'inbound'|'outbound'
@@ -11,13 +17,21 @@ export type Mapping={
   fields:Record<string,string>
   profile?:Profile
   schema?:string
+  transforms?:Record<string,Transform>
+  connector?:string
 }
 export type Profile={label:string,media:string,fields:string[],required:string[],document?:boolean}
-export type Catalog={items:Mapping[],objects:{object_key:string,label:string,definition:Row}[],profiles:Record<string,Profile>}
+export type Connector={label:string,auth:string,fields:string[],operations:Record<string,Pick<Mapping,'method'|'path'>&{required:string[]}>}
+export type Catalog={items:Mapping[],objects:{object_key:string,label:string,definition:Row}[],profiles:Record<string,Profile>,
+  connectors:Record<string,Connector>}
 export const formats:Record<string,string>={json:'JSON',xml:'XML',msgpack:'MessagePack'}
 export const xmlName='[A-Za-z_][A-Za-z0-9_\\-]{0,95}'
 export const endpoint=(m:Mapping)=>m.direction==='inbound'?'/api/mapped/'+m.object_key+'/'+m.operation:m.path
-export function activeProfile(m:Mapping,catalog:Catalog,keys:string[]){
+export function activeProfile(m:Mapping,catalog:Catalog,keys:string[]):Profile|undefined{
+  if(m.connector){
+    const c=catalog.connectors[m.connector]
+    return {label:c.label,media:'application/json',fields:c.fields,required:c.operations[m.operation].required}
+  }
   if(m.format==='ngds')return m.profile
   const profile=catalog.profiles[m.format]
   if(profile?.document){
@@ -89,8 +103,8 @@ export function extractFields(source:string,xml:boolean){
       children=Array.from(value.children,child=>[child.tagName,child] as [string,Element])
       if(new Set(children.map(c=>c[0])).size!==children.length)throw Error()
     }else{
-      if(Array.isArray(value))throw Error()
-      children=value&&typeof value==='object'?Object.entries(value):[]
+      if(Array.isArray(value)&&value.some(v=>v!==null&&typeof v==='object'))throw Error()
+      children=value&&typeof value==='object'&&!Array.isArray(value)?Object.entries(value):[]
     }
     if(!children.length&&path)paths.add(path)
     for(const [key,child] of children){

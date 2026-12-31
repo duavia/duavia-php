@@ -104,6 +104,13 @@ def access_after_install(db):
     runtime.check("ixl_outbox", "SELECT", "UPDATE")
     runtime.check("ixl_initial_exports", "SELECT", "INSERT")
     runtime.check("ixl_rest_mappings", "SELECT", "INSERT", "UPDATE", "DELETE")
+    runtime.check("ixl_connector_ids", "SELECT", "INSERT", "UPDATE", "DELETE")
+    for table in ("ixl_business_routes", "ixl_business_reviews"):
+        runtime.check(table, "SELECT", "INSERT", "UPDATE")
+    for table in ("ixl_reconciliations", "ixl_reconciliation_rows", "ixl_source_cdc"):
+        runtime.check(table, "SELECT", "INSERT", "UPDATE", "DELETE")
+    dml.check("ixl_business_routes", "SELECT")
+    dml.check("ixl_business_reviews", "SELECT", "INSERT")
     dml.check("ixl_inbox", "SELECT", "UPDATE")
     dml.check("ixl_write_context", "INSERT", "DELETE")
     dml.check("ixl_identity_map", "SELECT", "INSERT")

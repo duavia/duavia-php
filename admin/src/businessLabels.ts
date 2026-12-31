@@ -1,0 +1,21 @@
+export const businessLabels:Record<string,string[]>={
+  businessLogic:['Business logic','Logică de business','Geschäftslogik','Logique métier','Lógica de negocio','Logica di business'],
+  businessWrite:['Write method','Metodă de scriere','Schreibmethode','Mode d’écriture','Método de escritura','Metodo di scrittura'],
+  businessRules:['Operations','Operații','Vorgänge','Opérations','Operaciones','Operazioni'],
+  businessReviews:['Approvals','Aprobări','Freigaben','Approbations','Aprobaciones','Approvazioni'],
+  'business.sql':['Direct SQL','SQL direct','Direktes SQL','SQL direct','SQL directo','SQL diretto'],
+  'business.procedure':['Stored procedure','Procedură stocată','Gespeicherte Prozedur','Procédure stockée','Procedimiento almacenado','Procedura memorizzata'],
+  'business.rest':['Internal REST API','API REST intern','Interne REST-API','API REST interne','API REST interna','API REST interna'],
+  'business.plugin':['Application plugin','Plugin al aplicației','Anwendungs-Plugin','Extension applicative','Complemento de la aplicación','Plugin dell’applicazione'],
+  'business.manual':['Manual approval','Aprobare manuală','Manuelle Freigabe','Approbation manuelle','Aprobación manual','Approvazione manuale'],
+  businessToken:['Bearer token','Token Bearer','Bearer-Token','Jeton Bearer','Token Bearer','Token Bearer'],
+  businessReplace:['Replace token','Înlocuiește tokenul','Token ersetzen','Remplacer le jeton','Sustituir token','Sostituisci token'],
+  businessCurrent:['Current values','Valori actuale','Aktuelle Werte','Valeurs actuelles','Valores actuales','Valori attuali'],
+  businessProposed:['Requested values','Valori solicitate','Angeforderte Werte','Valeurs demandées','Valores solicitados','Valori richiesti'],
+  businessApprove:['Approve','Aprobă','Freigeben','Approuver','Aprobar','Approva'],
+  businessReject:['Reject','Respinge','Ablehnen','Rejeter','Rechazar','Rifiuta'],
+  businessNoPlugins:['No plugins installed','Nu există pluginuri instalate','Keine Plugins installiert','Aucune extension installée','No hay complementos instalados','Nessun plugin installato'],
+  'business-in-progress':['Requests are still pending.','Mai există cereri în așteptare.','Anfragen stehen noch aus.','Demandes encore en attente.','Hay solicitudes pendientes.','Ci sono richieste in sospeso.'],
+  'business-network':['Use a private HTTPS address.','Folosește o adresă HTTPS privată.','Private HTTPS-Adresse erforderlich.','Utilisez une adresse HTTPS privée.','Utiliza una dirección HTTPS privada.','Usa un indirizzo HTTPS privato.'],
+  'business-host':['Host unavailable.','Gazdă indisponibilă.','Host nicht erreichbar.','Hôte indisponible.','Servidor no disponible.','Host non disponibile.']
+}

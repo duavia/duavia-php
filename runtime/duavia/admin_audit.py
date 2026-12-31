@@ -5,7 +5,7 @@ from .admin_roles import settings
 
 
 def resource(action, body):
-    for key in ("delivery_id", "object_key", "connection_id", "credential_id", "login", "scope_key", "connection_key"):
+    for key in ("request_id", "delivery_id", "object_key", "connection_id", "credential_id", "login", "scope_key", "connection_key"):
         value = body.get(key)
         if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9._@+-]{1,128}", value):
             return value
@@ -42,7 +42,7 @@ def snapshot(cur, db, actor, action, body):
                     (scope, body.get("delivery_id")))
         return cur.fetchone()
     if action == "permission":
-        cur.execute("""SELECT object_key,operation,direction,fields,(record_filter IS NOT NULL) AS filtered FROM ixl_permissions
+        cur.execute("""SELECT object_key,operation,direction,fields,masks,(record_filter IS NOT NULL) AS filtered FROM ixl_permissions
                        WHERE scope_id=%s AND connection_id=%s AND object_key=%s AND direction=%s AND operation=%s""",
                     (scope, body.get("connection_id"), body.get("object_key"), body.get("direction"), body.get("operation")))
         return cur.fetchone()

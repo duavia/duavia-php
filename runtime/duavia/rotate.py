@@ -66,7 +66,7 @@ class Rotation:
                 cur.execute(query + " ORDER BY credential_id LIMIT 100 FOR UPDATE", (last,) if last is not None else ())
                 batch = cur.fetchall()
                 if not batch:
-                    return
+                    break
                 for row in batch:
                     last = row["credential_id"]
                     value = self.plain(row["material"])
@@ -78,6 +78,8 @@ class Rotation:
                         cur.execute("SELECT material,key_id FROM ixl_credentials WHERE credential_id=%s", (last,))
                         saved = cur.fetchone()
                         require(saved["key_id"] == self.key and self.target.open(saved["material"]) == value)
+        from .business_admin import rotate
+        rotate(self, write)
 
     def run(self):
         self.acquire()

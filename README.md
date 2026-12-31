@@ -13,7 +13,11 @@
 
 **Duavia is an open source Information eXchange Layer (IXL) for monolithic applications.** Define a public object over existing database tables, choose what each partner can read or change, and exchange updates in both directions. Each connection gets its own OpenAPI contract and external identifiers.
 
-**Admin Center can stay entirely on your intranet.** Partners only need access to the integration endpoints you choose to expose.
+**Make any legacy application API-ready and AI-ready. Without rewriting it.**
+
+**Admin Center can stay entirely on your intranet.** Partners only need access to the integration endpoints you choose to expose. See the [integration guide](docs/integrations.md) for the partner portal, MCP, business logic, native capture, simulation and data reconciliation.
+
+[Shared core](https://github.com/duavia/duavia-core) · [MCP](https://github.com/duavia/duavia-mcp) · [Docker examples](https://github.com/duavia/duavia-examples) · [Connectors](https://github.com/duavia/duavia-connectors) · [Benchmarks](https://github.com/duavia/duavia-benchmarks) · [SDKs](https://github.com/duavia/duavia-sdk)
 
 [![Duavia Admin Center showing capture lag, inbound and outbound traffic, and individual events with sample data](docs/admin-center.webp)](https://duavia.eu/en/#gallery)
 

@@ -50,7 +50,8 @@ def process(db):
             acl=Access(db)
             external=Engine(db,acl).write(acl.definition(key),scope,cid,op,row['external_id'],data,expected,
                                          row['root_event_id'],row['correlation_id'],rid)
-            finish(db,conn,row,dict(status='applied',request_id=rid,external_id=external))
+            if external is not None:
+                finish(db,conn,row,dict(status='applied',request_id=rid,external_id=external))
     except (Fault,pymysql.MySQLError) as exc:
         with db.tx() as conn:
             locked=rows(conn,query,rid,scope,lease)

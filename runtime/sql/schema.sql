@@ -30,7 +30,14 @@ CREATE TABLE ixl_rest_mappings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 CREATE TABLE ixl_permissions (
  scope_id VARCHAR(96),connection_id VARCHAR(96),object_key VARCHAR(48),direction VARCHAR(16),operation VARCHAR(16),
- fields JSON NOT NULL,record_filter JSON,PRIMARY KEY(scope_id,connection_id,object_key,direction,operation),
+ fields JSON NOT NULL,record_filter JSON,masks JSON,PRIMARY KEY(scope_id,connection_id,object_key,direction,operation),
+ FOREIGN KEY(scope_id,connection_id) REFERENCES ixl_connections(scope_id,connection_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE TABLE ixl_connector_ids (
+ scope_id VARCHAR(96),connection_id VARCHAR(96),object_key VARCHAR(48),connector VARCHAR(24),endpoint_id CHAR(32),
+ external_id VARCHAR(160),remote_id VARCHAR(160) NOT NULL,
+ PRIMARY KEY(scope_id,connection_id,object_key,connector,endpoint_id,external_id),
+ UNIQUE(scope_id,connection_id,object_key,connector,endpoint_id,remote_id),
  FOREIGN KEY(scope_id,connection_id) REFERENCES ixl_connections(scope_id,connection_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 CREATE TABLE ixl_webhook_nonces (

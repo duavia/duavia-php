@@ -19,8 +19,8 @@ dependencies = [
 ]
 
 [tool.setuptools]
-packages = ["duavia"]
+packages = ["duavia", "duavia.connectors"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-duavia = ["web/*","web/vendor/**/*","contracts/*.json","sql/*.sql","static/**/*","static/*","standards/**/*","standards/*"]
+duavia = ["web/*","web/vendor/**/*","portal/*","contracts/*.json","sql/*.sql","static/**/*","static/*","standards/**/*","standards/*"]

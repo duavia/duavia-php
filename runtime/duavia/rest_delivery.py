@@ -2,6 +2,8 @@ import hashlib
 import json
 from urllib.parse import quote
 
+from . import connectors, rest_transform
+from .db import Fault
 from .formats import encode
 from .profiles import ixl_event
 from .rest_mapping import has_outbound, lookup, project, validate_base
@@ -45,7 +47,7 @@ def aws_body(raw):
     return json.dumps(public_event(body), ensure_ascii=False) if "_rest" in body else raw
 
 
-def request(base, snapshot, event):
+def request(base, snapshot, event, remote=None):
     data = event["data"]
     mapping = snapshot["mapping"]
     method = mapping["method"]
@@ -59,7 +61,13 @@ def request(base, snapshot, event):
     if method == "DELETE":
         require(mapping["operation"] == "delete" and len(parts) == 2 and not mapping["fields"], "invalid-delete")
         return method, url, b"", None
-    projected = project(mapping, data)
+    projected = project(mapping, rest_transform.apply(mapping, data))
+    if "connector" in mapping:
+        try:
+            method, path, projected = connectors.prepare(mapping["connector"], mapping["operation"], projected, remote)
+        except ValueError:
+            raise Fault(422, "connector-id") from None
+        url = validate_base(base) + path
     if mapping["format"] == "ixl":
         projected = ixl_event(mapping, event, projected)
     raw, content_type = encode(mapping, projected)

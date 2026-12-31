@@ -6,6 +6,7 @@ from .db import Fault
 from .mysql_catalog import rows, execute
 from .object_writes import Writes
 from .shape import Shape, require
+from .source_cdc import pending, synchronize_native
 from .source_db import source_connection
 from .source_projection import Projection
 
@@ -70,7 +71,7 @@ def compare(db, conn, source, shape):
 
 
 def synchronize(db):
-    if "source" not in db.config:
+    if "source" not in db.config or synchronize_native(db, compare, change):
         return
     for item in rows(db.sql(), "SELECT object_key FROM ixl_objects WHERE status='active' ORDER BY object_key"):
         key = item["object_key"]
@@ -79,8 +80,7 @@ def synchronize(db):
         with db.tx() as conn:
             model = rows(conn, """SELECT definition FROM ixl_objects WHERE object_key=%s AND status='active'
                                 FOR UPDATE SKIP LOCKED""", key)
-            if not model or rows(conn, """SELECT request_id FROM ixl_inbox WHERE object_key=%s
-                               AND (status='processing' OR (status='pending' AND attempt_no>0)) LIMIT 1""", key):
+            if not model or pending(conn, key):
                 continue
             with source_connection(db) as source:
                 compare(db, conn, source, Shape(json.loads(model[0]["definition"])))

@@ -6,6 +6,8 @@ import {useLocale} from './language'
 import {Catalog,Mapping,activeProfile,checkFields,endpoint,fieldKeys,formats,validPath} from './rest'
 import {RestFields} from './RestFields'
 import {RestFormat} from './RestFormat'
+import {RestMarketplace} from './RestMarketplace'
+import {RestTransforms} from './RestTransforms'
 import './rest.css'
 
 type Props={connection:Row,close:()=>void}
@@ -25,7 +27,8 @@ export function RestMappings({connection,close}:Props){
         const Action=item.direction==='inbound'?ArrowDownLeft:ArrowUpRight
         return <button className="restRule" key={i} onClick={()=>edit(item)}>
           <Action/><span>{item.object_key} · {t(item.operation)}
-            <small>{t(item.direction)}{item.method!=='DELETE'&&' · '+(item.profile?.label||data.profiles[item.format]?.label||formats[item.format])}</small>
+            <small>{t(item.direction)}{item.method!=='DELETE'&&' · '+(item.connector?data.connectors[item.connector].label:
+              item.profile?.label||data.profiles[item.format]?.label||formats[item.format])}</small>
           </span><code>{item.method} {endpoint(item)}</code><ChevronRight/>
         </button>
       })}
@@ -47,7 +50,12 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
   const [m,change]=useState<Mapping>(original||empty)
   const [sources,load]=useState<string[]>([])
   const [submitted,mark]=useState(false)
-  const patch=(update:Partial<Mapping>)=>change(prev=>({...prev,...update}))
+  const patch=(update:Partial<Mapping>)=>change(prev=>{
+    const next={...prev,...update}
+    if(next.format!=='json'||next.method==='DELETE')delete next.transforms
+    else if(next.transforms)next.transforms=Object.fromEntries(Object.entries(next.transforms).filter(([k])=>Object.hasOwn(next.fields,k)))
+    return next
+  })
   const dest=connection.destination
   const available=!!dest&&dest.startsWith('https://')&&!/[?#]/.test(dest)
     &&(connection.channel==='https'||['aws','cloudflare'].includes(connection.channel)&&!!connection.queue_url)
@@ -83,14 +91,17 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
   const save=(remove=false)=>execute(async()=>{
     if(!remove&&missing.length){mark(true);return}
     if(!remove&&(!valid||!checkFields(m,keys,required,profile)))throw Error('invalid-fields')
-    const {object_key,direction,operation,method,path,format,root,fields,schema}=remove?original!:m
+    const {object_key,direction,operation,method,path,format,root,fields,schema,connector,transforms}=remove?original!:m
     await api('restMapping',{connection_id:connection.connection_id,object_key,direction,operation,method,
       path:direction==='inbound'?'':path,format:method==='DELETE'?'json':format,
       ...(format==='ngds'&&method!=='DELETE'&&!remove?{schema}:{}),
+      ...(!remove&&connector?{connector}:{}),...(!remove&&transforms&&Object.keys(transforms).length?{transforms}:{}),
       root:method!=='DELETE'&&format==='xml'?root:'',fields:method==='DELETE'?{}:fields,...(remove?{remove:true}:{})})
     saved()
   })
   const cancel=()=>{if(!busy)close()}
+  if(page==='transforms')return <RestTransforms m={m} close={()=>go('fields')}
+    save={transforms=>{patch({transforms});go('fields')}}/>
   if(page==='remove'&&original)return <Dialog title={t('removeMapping')} close={()=>go('route')}>
     <form className="form" onSubmit={e=>{e.preventDefault();save(true)}}>
       <strong>{original.object_key} · {t(original.direction)} · {t(original.operation)}</strong>
@@ -116,7 +127,8 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
       </div>
       {!inbound&&!available?<p role="alert">{t('invalid-endpoint')}</p>:!objects.length&&<p className="quiet">{t('noOperation')}</p>}
       {current&&(inbound||available)&&<>
-        {!inbound&&<div className="restPath">
+        {!inbound&&<RestMarketplace m={m} keys={keys} catalog={catalog} change={update=>{patch(update);load([])}}/>}
+        {!inbound&&!m.connector&&<div className="restPath">
           <Select name={t('method')} value={m.method} values={m.operation==='delete'?['POST','DELETE']:['POST','PUT','PATCH']}
             change={v=>patch({method:v as Mapping['method']})}/>
           <label>{t('restPath')}<input required maxLength={1024} autoComplete="off" spellCheck={false} value={m.path}
@@ -126,15 +138,15 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
         </div>}
         <div className="restEndpoint">
           <code>{m.method} {inbound?endpoint(m):dest.replace(/\/$/,'')+m.path}</code>
-          <small>Bearer{inbound&&' · Idempotency-Key'}{inbound&&m.format!=='ixl'&&' · IXL-Expected ('+t('optional')+')'}</small>
+          <small>{m.connector?catalog.connectors[m.connector].auth:'Bearer'}{inbound&&' · Idempotency-Key'}{inbound&&m.format!=='ixl'&&' · IXL-Expected ('+t('optional')+')'}</small>
         </div>
         {!inbound&&m.path&&!routeValid&&<p role="alert">{t(noBody?'deletePath':'invalid-path')}</p>}
-        {!noBody&&<RestFormat key={[m.object_key,m.direction,m.operation,m.format].join('.')}
+        {!noBody&&!m.connector&&<RestFormat key={[m.object_key,m.direction,m.operation,m.format].join('.')}
           m={m} profiles={catalog.profiles} definition={current.definition}
           change={update=>{patch(update);load([])}}/>}
       </>}
       </>:<RestFields m={m} patch={patch} keys={keys} required={required} sources={sources} load={load}
-        profile={profile} mandatory={mandatory} assigned={assigned}/>}
+        profile={profile} mandatory={mandatory} assigned={assigned} transform={()=>go('transforms')}/>}
       {alert}
       <div className="actions">
         {fields&&submitted&&missing.length>0&&<p className="missingProfile" role="alert">

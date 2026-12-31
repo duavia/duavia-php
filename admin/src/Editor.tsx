@@ -8,6 +8,7 @@ import {Board} from "./Drag"
 import {RuleBuilder} from "./Rules"
 import {Connection} from "./Connection"
 import {RestMappings} from "./RestMappings"
+import {Masks} from "./RestTransforms"
 
 interface Item {view:string,row:Row,close:()=>void,saved:()=>void}
 const operations:Record<string,string>={access:'grant',scopes:'scope',
@@ -79,7 +80,9 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
   const {data,state}=useLoad('catalog')
   const {busy,alert,execute}=useAction()
   const [values,set]=useState<Row>({direction:'inbound',kind:'bearer',connection_id:connection,...row,
-    role:'',record_filter:row.record_filter?JSON.parse(row.record_filter):null,fields:row.fields?JSON.parse(row.fields):[]})
+    role:'',record_filter:row.record_filter?JSON.parse(row.record_filter):null,fields:row.fields?JSON.parse(row.fields):[],
+    ...(view==='permissions'?{masks:row.masks?JSON.parse(row.masks):{}}:{})})
+  const [masking,editMasks]=useState(false)
   const [secret,reveal]=useState<Row>()
   const existing=Object.keys(row).length>0
   const assign=(key:string,value:any)=>set(v=>({...v,[key]:value}))
@@ -87,9 +90,9 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
     <input required={required} type={type} autoComplete="off" value={values[key]??''} onChange={e=>assign(key,e.target.value)}/></label>
   const select=(key:string,items:(string|string[])[],fixed=false)=><Select name={t(key)} values={items.map(item=>
     Array.isArray(item)?item:[item,t(item)])} disabled={existing&&fixed||key==='operation'&&!def} value={values[key]} change={v=>{
-      if(['direction','object_key'].includes(key))set(p=>({...p,[key]:v,operation:'',fields:[],record_filter:null}))
-      else if(key==='operation')set(p=>({...p,operation:v,fields:[]}))
-      else if(key==='kind')set(p=>({...p,kind:v,credential_id:'',material:'',import:false}))
+      if(['direction','object_key'].includes(key))set(p=>({...p,[key]:v,operation:'',fields:[],record_filter:null,masks:{}}))
+      else if(key==='operation')set(p=>({...p,operation:v,fields:[],masks:{}}))
+      else if(key==='kind')set(p=>({...p,kind:v,credential_id:'',material:'',consumer:'',import:false}))
       else assign(key,v)
     }}/>
   const check=(key:string)=><CheckBox name={t(key)} value={values[key]} onChange={v=>assign(key,v)}/>
@@ -100,6 +103,8 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
   const fields=values.operation==='export'?available.filter(key=>def.operations.read?.fields?.includes(key)&&def.operations.export?.fields?.includes(key)):available
   const publishing=['create','update','delete','export'].filter(op=>op!=='export'||def?.operations?.export)
   const keys:string[]=def?.identity?.localKey.filter((key:string)=>key!==def.identity.tenant?.column)||[]
+  if(masking)return <Masks fields={values.fields} masks={values.masks} close={()=>editMasks(false)}
+    save={masks=>{assign('masks',masks);editMasks(false)}}/>
   if(view==='connections')return data?<Connection row={row} options={data.aws} close={close} saved={saved}/>:
     <Dialog title={t('connections')} close={close}>{state}</Dialog>
   if(secret)return <Dialog title={t(view)} close={saved}>
@@ -113,6 +118,7 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
         if(view==='access'&&!values.role)throw Error('invalid')
         if(view==='permissions'&&values.operation==='export'&&!values.fields.includes('id'))throw Error('fields-denied')
         if(view==='permissions'&&values.operation==='read'&&!values.fields.length)throw Error('fields-denied')
+        if(view==='permissions')payload.masks=Object.fromEntries(Object.entries(values.masks).filter(([k])=>values.fields.includes(k)))
         if(view==='identities')payload.identity_key=keys.map(k=>values['key.'+k])
         if(!values.import&&values.kind==='signature'){delete payload.credential_id;delete payload.material}
         const result=await api(operations[view],payload)
@@ -129,10 +135,12 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
       {['credentials','identities','permissions'].includes(view)&&select('connection_id',
         data?.connections.map((c:Row)=>[c.connection_id,c.connection_key]),true)}
       {view==='credentials'&&<>
-        {select('kind',[['bearer','Bearer · '+t('inbound')],['signature',t('signature')],['outbound','Bearer · '+t('outbound')]])}
+        {select('kind',[['bearer','Bearer · '+t('inbound')],['signature',t('signature')],['outbound','Bearer · '+t('outbound')],
+          ...Object.entries<string>(data?.connectors||{})])}
         {values.kind==='signature'&&check('import')}
         {values.kind==='signature'&&values.import&&field('credential_id')}
-        {(values.kind==='outbound'||values.kind==='signature'&&values.import)&&field('material','password')}
+        {values.kind==='woocommerce'&&field('consumer','password')}
+        {(values.kind==='outbound'||values.kind==='signature'&&values.import||data?.connectors?.[values.kind])&&field('material','password')}
       </>}
       {['permissions','identities'].includes(view)&&select('object_key',data?.objects.map((o:Row)=>[o.object_key,o.object_key]),true)}
       {view==='identities'&&<>{keys.map(k=><label key={k}>{k}<input required onChange={e=>assign('key.'+k,e.target.value)}/></label>)}
@@ -143,6 +151,8 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
         {values.operation&&fields.length>0&&<Board key={values.operation} choices={fields} zones={['@operation']} from={t('fields')} to={t('operation')}
           label={key=>key==='@operation'?t(values.operation):key} selected={values.fields}
           send={key=>assign('fields',[...values.fields,key])} remove={key=>assign('fields',values.fields.filter((f:string)=>f!==key))}/>}
+        {values.operation==='read'&&values.fields.some((k:string)=>k!=='id')&&
+          <button type="button" onClick={()=>editMasks(true)}>{t('masks')} · {Object.keys(values.masks).filter(k=>values.fields.includes(k)).length}</button>}
         {def&&values.operation&&<RuleBuilder rule={values.record_filter} fields={def.fields} change={rule=>assign('record_filter',rule)}/>}
       </>}
       {alert}<Save busy={busy}/>

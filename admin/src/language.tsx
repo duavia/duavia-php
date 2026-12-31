@@ -9,9 +9,16 @@ import {cloudflare} from "../../locales/admin/cloudflare"
 import {rest} from "../../locales/admin/rest"
 import {ai} from "../../locales/admin/ai"
 import {partner} from "../../locales/admin/partner"
+import {exchange} from "../../locales/admin/exchange"
+import {businessLabels} from "./businessLabels"
 export const languages = {en:'English',ro:'Română',de:'Deutsch',fr:'Français',es:'Español',it:'Italiano'}
 export type Lang = keyof typeof languages
-const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...cloudflare,...rest,...ai,...partner,
+const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...cloudflare,...rest,...ai,...partner,...exchange,
+  ...businessLabels,
+  simulation:['Integration simulator','Simulator de integrare','Integrationssimulator','Simulateur d’intégration','Simulador de integración','Simulatore di integrazione'],
+  impact:['Schema impact','Impactul schemei','Schemafolgen','Impact du schéma','Impacto del esquema','Impatto dello schema'],
+  reconciliation:['Data reconciliation','Reconciliere date','Datenabgleich','Rapprochement des données','Conciliación de datos','Riconciliazione dati'],
+  nativeCdc:['Native CDC','CDC nativ','Native CDC','CDC natif','CDC nativo','CDC nativo'],
   sns_dlq:aws.snsErrors,sqs_dlq:aws.sqsErrors}
 export const initialLanguage=():Lang=>{
   const code=localStorage.getItem('duavia.language')||navigator.language.split('-')[0]

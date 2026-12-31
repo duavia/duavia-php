@@ -15,6 +15,8 @@ from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import HTTPError, SSLError
 
 from .db import Fault
+from . import connectors
+from .rest_connector import Contact
 from .rest_delivery import request as mapped_request
 
 COVER = ("@method", "@target-uri", "content-digest", "idempotency-key")
@@ -72,11 +74,18 @@ def retry_delay(value):
 def send(db, job, settings, mapping=None):
     url = job["routed_to"]
     keys = Secrets(db, job["scope_id"], job["destination_id"])
-    token = keys.get("outbound")
+    connector = mapping["mapping"].get("connector") if mapping else None
+    token = keys.get(connector or "outbound")
+    contact = None
     if mapping is not None:
         if not token:
             return "blocked", None, "outbound-credential", 0
-        method, url, raw, content_type = mapped_request(url, mapping, json.loads(job["body"]))
+        event = json.loads(job["body"])
+        if connector:
+            contact = Contact(db, job, connector, event)
+            if contact.created:
+                return "accepted", None, None, 0
+        method, url, raw, content_type = mapped_request(url, mapping, event, contact.remote if contact else None)
     else:
         secret = keys.get("signature")
         if not secret:
@@ -90,7 +99,7 @@ def send(db, job, settings, mapping=None):
         if content_type:
             headers["Content-Type"] = content_type
         if token:
-            headers["Authorization"] = "Bearer " + db.open(token["material"])
+            headers.update(connectors.authentication(connector, db.open(token["material"])))
         if mapping is None:
             req = SimpleNamespace(headers=headers, method=method, url=f"https://{target.netloc}{path}")
             signer = HTTPMessageSigner(signature_algorithm=algorithms.HMAC_SHA256, key_resolver=keys)
@@ -99,10 +108,16 @@ def send(db, job, settings, mapping=None):
         timeout = Timeout(connect=settings.get("connect_seconds", 5), total=settings.get("timeout_seconds", 30))
         with HTTPSConnectionPool(ip, port=443, assert_hostname=target.hostname, server_hostname=target.hostname,
                                  cert_reqs=ssl.CERT_REQUIRED, timeout=timeout) as pool:
+            if connector == "sap":
+                status = connectors.csrf(pool, path, headers)
+                if status is not None:
+                    return "retry" if status >= 500 or status in (408, 429) else "failed", status, "sap-csrf", 0
             with pool.urlopen(method, path, headers=headers, body=raw, preload_content=False,
                               retries=False, redirect=False) as response:
                 status = response.status
                 if 200 <= status < 300:
+                    if contact:
+                        return contact.complete(response)
                     return "accepted", status, None, 0
                 temporary = status in (408, 429) or status >= 500
                 delay = retry_delay(response.headers.get("Retry-After"))

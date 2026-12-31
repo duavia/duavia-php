@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__.'/client.php';
 require_once __DIR__.'/exports.php';
+require_once __DIR__.'/partner.php';
 
 function queryParam(string $key)
 {
@@ -89,15 +90,12 @@ function objectRoute(string $uri): array
 function publicApi(PDO $db, string $path, string $method, string $raw)
 {
     $client = principal($db);
+    if ($path==='/api/mcp' || strpos($path,'/api/portal/')===0) partnerApi($client,$path,$method,$raw);
     $objects = strpos($_SERVER['REQUEST_URI'],'/api/objects/')===0;
     if ($method==='GET' && !$objects) {
         if ($path==='/api/openapi.json') sendJson(work('contract',$client));
         if (preg_match('#^/api/requests/([^/]+)$#D',$path,$m)) {
-            $row = adminRun($db,"SELECT i.result,i.status FROM ixl_inbox i JOIN ixl_permissions p
-                USING(scope_id,connection_id,object_key,operation) WHERE i.scope_id=? AND i.connection_id=?
-                AND i.request_id=? AND p.direction='inbound'",array_merge($client,[$m[1]]))->fetch(PDO::FETCH_ASSOC);
-            if (!$row) fail(404,'not-found');
-            sendJson($row['result'] ? json_decode($row['result']) : ['request_id'=>$m[1],'status'=>$row['status']]);
+            sendJson(work('requestStatus',array_merge($client,[$m[1]])));
         }
         if (preg_match('#^/api/exports(?:/([^/]+)(/items)?)?$#D',$path,$m)) exportsApi($db,$client,$m);
     }

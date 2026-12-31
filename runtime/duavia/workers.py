@@ -9,6 +9,7 @@ from .delivery import Delivery
 from .events import publish
 from .jobs import process,export_batch
 from .source_sync import synchronize
+from .reconciliation import process as reconcile_batch
 
 
 class Workers:
@@ -17,7 +18,7 @@ class Workers:
         self.threads=[]
 
     def start(self):
-        for function in (self.leader,self.capture,self.receive,self.dispatch,self.export,self.source):
+        for function in (self.leader,self.capture,self.receive,self.dispatch,self.export,self.source,self.reconciliation):
             task=Thread(target=function,daemon=True,name=function.__name__)
             self.threads.append(task)
             task.start()
@@ -103,3 +104,6 @@ class Workers:
 
     def source(self):
         self.cycle(synchronize,5)
+
+    def reconciliation(self):
+        self.cycle(reconcile_batch,1)

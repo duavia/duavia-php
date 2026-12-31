@@ -89,10 +89,19 @@ class Engine(DatabaseAdapter):
 
     def page(self, definition, scope, connection, op, fields, filters, sort, after, limit, export=False):
         keys = ExternalKeys(self.db.sql(), scope, connection)
+        key = definition["key"]
+        if sort and (not isinstance(sort, list) or any(
+                not isinstance(r, dict) or not isinstance(r.get("field"), str)
+                or r["field"] in self.access.masks(scope, connection, key) for r in sort)):
+            raise Fault(422, "sort-denied")
         if self.external:
             with source_connection(self.db) as source:
-                return SourceReads(source, Shape(definition), keys).page(op, fields, filters, sort, after, limit, export)
-        return Reads(Shape(definition), keys).page(op, fields, filters, sort, after, limit, export)
+                result = SourceReads(source, Shape(definition), keys).page(op, fields, filters, sort, after, limit, export)
+        else:
+            result = Reads(Shape(definition), keys).page(op, fields, filters, sort, after, limit, export)
+        if not export:
+            result["items"] = [self.access.mask(scope, connection, key, item) for item in result["items"]]
+        return result
 
     def local(self, definition, scope, connection, local_key):
         keys = ExternalKeys(self.db.sql(), scope, connection)
@@ -111,11 +120,12 @@ class Engine(DatabaseAdapter):
                 item = SourceReads(source, shape, keys).one(local, rule)
         else:
             item = Reads(shape, keys).one(local, rule)
-        return keys.project(shape, local, item, fields)
+        return self.access.mask(scope, connection, shape.key, keys.project(shape, local, item, fields))
 
     def project(self, definition, scope, connection, local_key, data, fields):
         keys = ExternalKeys(self.db.sql(), scope, connection)
-        return keys.project(Shape(definition), local_key, data, fields, history=True)
+        projected = keys.project(Shape(definition), local_key, data, fields, history=True)
+        return self.access.mask(scope, connection, definition["key"], projected)
 
     def write(self, definition, scope, connection, op, external_id, data, expected, root_event, correlation, request_id):
         keys = ExternalKeys(self.db.dml(), scope, connection)

@@ -79,6 +79,7 @@ if ($path==='/setup') {
     $settings = config();
     $api = strpos($path,'/api/')===0;
     if ($settings[$api?'apiOrigin':'adminOrigin'] !== $origin) fail(404,'not-found');
+    if ($api) partnerRoute($path,$method,$origin);
     if ($api) publicApi(database($settings),$path,$method,$raw);
 }
 if (in_array($path,['/setup','/admin','/admin/'],true) && $method==='GET') {
@@ -93,6 +94,10 @@ $body = json_decode($raw,true,128) ?: [];
 $db = database($settings);
 $actor = adminAccess($db,$settings,$action,$body);
 if ($action==='aiSettings' || $action==='aiSuggest') sendJson(openai($db,$actor,$action,$request));
+if ($action==='integrationPlan' || $action==='integrationApply') {
+    $lock = editorLock();
+    sendJson(work('manage',[$actor,$action,aiPlanRequest($actor,$action,$request)]));
+}
 $planning = in_array($action,['plan','apply','partnerPlan','partnerApply'],true);
 if ($planning && ($actor['scope']!=='default' || !in_array('Admin',$actor['roles'],true))) fail(403,'permission');
 if ($planning || in_array($action,['draft','objectState','refreshSchema'],true)) $lock = editorLock();

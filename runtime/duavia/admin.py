@@ -9,8 +9,24 @@ from .admin_session import Actor, audit, random_id
 from .db import Fault
 from .events import publish
 from . import profile_ngds, rest_mapping, partner_access
+from . import ai_integration, ai_provider, business_admin, reconciliation, schema_impact, simulation, source_cdc_admin
+
+READ = {
+    "businessList": business_admin, "simulationOptions": simulation, "simulationRun": simulation,
+    "impactOptions": schema_impact, "impactRun": schema_impact, "reconciliationOptions": reconciliation,
+    "reconciliationResults": reconciliation, "nativeCdcStatus": source_cdc_admin,
+}
+WRITE = {
+    "businessSave": business_admin, "businessApprove": business_admin, "businessReject": business_admin,
+    "reconciliationStart": reconciliation, "nativeCdcSave": source_cdc_admin,
+}
+
 
 def change(cur, db, user, action, body):
+    if action in WRITE:
+        return WRITE[action].action(cur, db, user, action, body)
+    if action in ("aiSettings", "aiSuggest"):
+        return ai_provider.execute(db, user, action, body)
     if action == "initialExport":
         return initial_export.start(cur, db, user, body)
     if action in ("credential", "permission", "identity", "connection"):
@@ -38,7 +54,9 @@ def save(db, user, action, body):
     correlation = random_id()
     label = resource(action, body)
     partner = action in ("partnerPlan", "partnerApply")
-    gate = objects.editor_lock if partner or action in ("draft", "plan", "apply", "objectState", "refreshSchema") else contextlib.nullcontext()
+    integration = action in ("integrationPlan", "integrationApply")
+    locked = partner or integration or action in ("draft", "plan", "apply", "objectState", "refreshSchema")
+    gate = objects.editor_lock if locked else contextlib.nullcontext()
     try:
         with gate, db.tx() as conn, conn.cursor() as cur:
             if action == "apply":
@@ -46,6 +64,8 @@ def save(db, user, action, body):
             before = snapshot(cur, db, user, action, body)
             if partner:
                 result = partner_access.provision(cur, db, user, action, body, correlation)
+            elif integration:
+                result = ai_integration.provision(cur, db, user, action, body, correlation)
             else:
                 result = change(cur, db, user, action, body)
             updated = {**body, **{k: result[k] for k in ("connection_id", "credential_id") if k in result}}
@@ -68,6 +88,8 @@ def save(db, user, action, body):
 def console(db, identity, action, body):
     user = Actor(**dict(identity, roles=frozenset(identity["roles"])))
     with db.sql().cursor() as cur:
+        if action in READ:
+            return READ[action].action(cur, db, user, action, body)
         if action == "preferences":
             return roles.preferences(cur, user)
         if action == "prefer":

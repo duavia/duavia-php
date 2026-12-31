@@ -1,3 +1,4 @@
+import hashlib
 import json
 from uuid import uuid4
 
@@ -6,6 +7,7 @@ from .db import Fault
 from .engine import Engine
 from .rest_delivery import route, stored_route
 from .shape import expected_fields, name
+from . import masking, rest_transform
 
 
 class Publication:
@@ -13,6 +15,14 @@ class Publication:
         self.db = db
         self.access = Access(db)
         self.engine = Engine(db, self.access)
+
+    def destination(self, target, scope, connection, key, op):
+        endpoint, snapshot = route(self.db, target, scope, connection, key, op)
+        masks = self.access.masks(scope, connection, key)
+        if endpoint and masks:
+            config = json.dumps([endpoint, masks], sort_keys=True, separators=(",", ":"))
+            endpoint = "masked:" + hashlib.md5(config.encode()).hexdigest()
+        return endpoint, snapshot
 
     def fields(self, scope, connection, key, op, data, definition):
         rules = [("inbound", "read"), ("outbound", op)]
@@ -58,7 +68,7 @@ class Publication:
                 fields = self.fields(scope, connection, key, op, data, definition)
                 if "id" not in fields:
                     continue
-                endpoint, snapshot = route(self.db, destination, scope, connection, key, op)
+                endpoint, snapshot = self.destination(destination, scope, connection, key, op)
                 if endpoint is None:
                     continue
                 attrs = ("event_id", "root_event_id", "correlation_id", "object_key", "operation", "batch_id")
@@ -70,6 +80,11 @@ class Publication:
                     expected = self.engine.project(definition, scope, connection, local, old, fields & previous)
                     if expected:
                         body["expected"] = expected
+                if snapshot:
+                    masks = rest_transform.masks(snapshot["mapping"])
+                    for part in ("data", "expected"):
+                        if part in body:
+                            body[part] = masking.apply(masks, body[part])
                 self.insert(cur, scope, connection, key, local, identifier, None, endpoint, body)
             cur.execute("UPDATE ixl_outbox SET planned_at=UTC_TIMESTAMP(6),cdc_position=%s WHERE event_id=%s",
                         (json.dumps(position), identifier))
@@ -111,13 +126,15 @@ class Publication:
                 request = cur.fetchone()
                 return target if request and self.access.allowed(scope, connection, key, "inbound", request["operation"]) else None
             body = json.loads(job["body"])
-            endpoint, snapshot = route(self.db, target, scope, connection, key, body["operation"])
-            if endpoint != job["routed_to"] or stored_route(snapshot) != body.get("_rest"):
-                return None
             cur.execute("SELECT data FROM ixl_outbox WHERE scope_id=%s AND object_key=%s AND event_id=%s",
                         (scope, key, job["event_id"]))
             data = json.loads(cur.fetchone()["data"])
             model = self.access.definition(key)
             fields = self.fields(scope, connection, key, body["operation"], data, model)
             sent = set(body["data"]) | set(body.get("expected", {}))
-            return dict(target, rest=snapshot) if sent <= fields else None
+            if not sent <= fields:
+                return None
+            endpoint, snapshot = self.destination(target, scope, connection, key, body["operation"])
+            if endpoint != job["routed_to"] or stored_route(snapshot) != body.get("_rest"):
+                return None
+            return dict(target, rest=snapshot)

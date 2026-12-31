@@ -1,6 +1,9 @@
+import {aiIntegration} from './aiIntegration'
+
 export const ai={
+  ...aiIntegration,
   aiSuggest:['Suggest with AI','Propune cu AI','KI-Vorschlag','Suggestion par IA','Sugerir con IA','Suggerisci con IA'],
-  aiTitle:['OpenAI · New object','OpenAI · Obiect nou','OpenAI · Neues Objekt','OpenAI · Nouvel objet','OpenAI · Nuevo objeto','OpenAI · Nuovo oggetto'],
+  aiTitle:['AI · New object','AI · Obiect nou','KI · Neues Objekt','IA · Nouvel objet','IA · Nuevo objeto','IA · Nuovo oggetto'],
   aiDescription:[
     'Describe the object you need','Descrie obiectul de care ai nevoie','Beschreiben Sie das gewünschte Objekt',
     'Décrivez l’objet souhaité','Describe el objeto que necesitas','Descrivi l’oggetto che ti serve'
@@ -17,29 +20,29 @@ export const ai={
     'Choose tables manually','Alege manual tabelele','Tabellen manuell auswählen',
     'Choisir les tables manuellement','Elegir las tablas manualmente','Scegli le tabelle manualmente'
   ],
-  aiKey:['OpenAI connection','Conexiune OpenAI','OpenAI-Verbindung','Connexion OpenAI','Conexión con OpenAI','Connessione OpenAI'],
-  aiKeyLabel:['OpenAI API key','Cheie API OpenAI','OpenAI-API-Schlüssel','Clé API OpenAI','Clave de API de OpenAI','Chiave API OpenAI'],
+  aiKey:['AI connection','Conexiune AI','KI-Verbindung','Connexion IA','Conexión de IA','Connessione IA'],
+  aiKeyLabel:['API key','Cheie API','API-Schlüssel','Clé API','Clave API','Chiave API'],
   aiReplace:['Replace key','Înlocuiește cheia','Schlüssel ersetzen','Remplacer la clé','Sustituir clave','Sostituisci chiave'],
   aiConnect:['Connect','Conectează','Verbinden','Connecter','Conectar','Connetti'],
   aiDisconnect:['Disconnect','Deconectează','Trennen','Déconnecter','Desconectar','Disconnetti'],
-  aiForget:['Remove the OpenAI API key from Duavia?','Elimini cheia API OpenAI din Duavia?',
-    'OpenAI-API-Schlüssel aus Duavia entfernen?','Supprimer la clé API OpenAI de Duavia ?',
-    '¿Quieres eliminar la clave de API de OpenAI de Duavia?','Vuoi rimuovere la chiave API OpenAI da Duavia?'],
+  aiForget:['Remove this AI connection?','Elimini această conexiune AI?',
+    'Diese KI-Verbindung entfernen?','Supprimer cette connexion IA ?',
+    '¿Eliminar esta conexión de IA?','Rimuovere questa connessione IA?'],
   aiCatalogPrivacy:[
-    'OpenAI receives your description and metadata for all eligible tables (table and column names, types, keys and relationships). No rows are sent.',
-    'OpenAI primește descrierea ta și metadatele tuturor tabelelor eligibile (nume de tabele și coloane, tipuri, chei și relații). Rândurile rămân la tine.',
-    'OpenAI erhält Ihre Beschreibung und die Metadaten aller geeigneten Tabellen (Tabellen- und Spaltennamen, Typen, Schlüssel und Beziehungen). Es werden keine Datenzeilen gesendet.',
-    'OpenAI reçoit votre description et les métadonnées de toutes les tables éligibles (noms des tables et colonnes, types, clés et relations). Aucune ligne de données n’est envoyée.',
-    'OpenAI recibe tu descripción y los metadatos de todas las tablas aptas (nombres de tablas y columnas, tipos, claves y relaciones). No se envían filas.',
-    'OpenAI riceve la descrizione e i metadati di tutte le tabelle idonee (nomi di tabelle e colonne, tipi, chiavi e relazioni). Le righe restano in locale.'
+    'The model receives your description and metadata for all eligible tables (table and column names, types, keys and relationships). No rows are sent.',
+    'Modelul primește descrierea ta și metadatele tuturor tabelelor eligibile (nume de tabele și coloane, tipuri, chei și relații). Rândurile rămân la tine.',
+    'Das Modell erhält Ihre Beschreibung und die Metadaten aller geeigneten Tabellen (Tabellen- und Spaltennamen, Typen, Schlüssel und Beziehungen). Es werden keine Datenzeilen gesendet.',
+    'Le modèle reçoit votre description et les métadonnées de toutes les tables éligibles (noms des tables et colonnes, types, clés et relations). Aucune ligne de données n’est envoyée.',
+    'El modelo recibe tu descripción y los metadatos de todas las tablas aptas (nombres de tablas y columnas, tipos, claves y relaciones). No se envían filas.',
+    'Il modello riceve la descrizione e i metadati di tutte le tabelle idonee (nomi di tabelle e colonne, tipi, chiavi e relazioni). Le righe restano in locale.'
   ],
   aiPrivacy:[
-    'OpenAI receives any description you enter and metadata only for the selected tables (names, types, keys and relationships). No rows are sent.',
-    'OpenAI primește descrierea, dacă o completezi, și doar metadatele tabelelor alese (nume, tipuri, chei și relații). Rândurile rămân la tine.',
-    'OpenAI erhält die optionale Beschreibung und nur die Metadaten der ausgewählten Tabellen (Namen, Typen, Schlüssel und Beziehungen). Es werden keine Datenzeilen gesendet.',
-    'OpenAI reçoit la description éventuelle et les métadonnées des seules tables choisies (noms, types, clés et relations). Aucune ligne de données n’est envoyée.',
-    'OpenAI recibe tu descripción, si la añades, y solo los metadatos de las tablas elegidas (nombres, tipos, claves y relaciones). No se envían filas.',
-    'OpenAI riceve la descrizione, se presente, e i metadati delle sole tabelle scelte (nomi, tipi, chiavi e relazioni). Le righe restano in locale.'
+    'The model receives any description you enter and metadata only for the selected tables (names, types, keys and relationships). No rows are sent.',
+    'Modelul primește descrierea, dacă o completezi, și doar metadatele tabelelor alese (nume, tipuri, chei și relații). Rândurile rămân la tine.',
+    'Das Modell erhält die optionale Beschreibung und nur die Metadaten der ausgewählten Tabellen (Namen, Typen, Schlüssel und Beziehungen). Es werden keine Datenzeilen gesendet.',
+    'Le modèle reçoit la description éventuelle et les métadonnées des seules tables choisies (noms, types, clés et relations). Aucune ligne de données n’est envoyée.',
+    'El modelo recibe tu descripción, si la añades, y solo los metadatos de las tablas elegidas (nombres, tipos, claves y relaciones). No se envían filas.',
+    'Il modello riceve la descrizione, se presente, e i metadati delle sole tabelle scelte (nomi, tipi, chiavi e relazioni). Le righe restano in locale.'
   ],
   aiRelated:['Related tables','Tabele asociate','Verknüpfte Tabellen','Tables liées','Tablas relacionadas','Tabelle collegate'],
   aiNoRoot:[
@@ -62,8 +65,8 @@ export const ai={
     'Puoi modificare la proposta prima di salvarla. Non vengono concessi permessi.'
   ],
   aiAccept:['Open in editor','Deschide în editor','Im Editor öffnen','Ouvrir dans l’éditeur','Abrir en el editor','Apri nell’editor'],
-  'audit.aiSettings':['OpenAI settings','Configurare OpenAI','OpenAI-Einstellungen','Paramètres OpenAI','Configuración de OpenAI','Impostazioni OpenAI'],
-  'audit.aiSuggest':['OpenAI proposal','Propunere OpenAI','OpenAI-Vorschlag','Proposition OpenAI','Propuesta de OpenAI','Proposta OpenAI'],
+  'audit.aiSettings':['AI settings','Configurare AI','KI-Einstellungen','Paramètres IA','Configuración de IA','Impostazioni IA'],
+  'audit.aiSuggest':['AI proposal','Propunere AI','KI-Vorschlag','Proposition IA','Propuesta de IA','Proposta IA'],
   aiDuplicate:[
     'This object key is already in use.','Cheia obiectului este deja folosită.','Dieser Objektschlüssel ist bereits vergeben.',
     'Cette clé d’objet est déjà utilisée.','Esta clave de objeto ya está en uso.','Questa chiave oggetto è già in uso.'
@@ -75,14 +78,14 @@ export const ai={
   'aiType.date':['Date','Dată','Datum','Date','Fecha','Data'],
   'aiType.datetime':['Date and time','Dată și oră','Datum und Uhrzeit','Date et heure','Fecha y hora','Data e ora'],
   'ai-config':[
-    'Check the OpenAI connection and API key.','Verifică conexiunea și cheia API OpenAI.',
-    'Prüfen Sie die OpenAI-Verbindung und den API-Schlüssel.','Vérifiez la connexion et la clé API OpenAI.',
-    'Comprueba la conexión y la clave de API de OpenAI.','Verifica la connessione e la chiave API OpenAI.'
+    'Check your AI connection settings.','Verifică setările conexiunii AI.',
+    'Prüfen Sie die KI-Verbindung.','Vérifiez les paramètres de connexion IA.',
+    'Revisa la configuración de la conexión de IA.','Controlla le impostazioni della connessione IA.'
   ],
   'ai-request':[
-    'The request to OpenAI failed. Please try again.','Cererea către OpenAI a eșuat. Încearcă din nou.',
-    'Die Anfrage an OpenAI ist fehlgeschlagen. Bitte erneut versuchen.','La requête à OpenAI a échoué. Réessayez.',
-    'La solicitud a OpenAI ha fallado. Vuelve a intentarlo.','La richiesta a OpenAI non è riuscita. Riprova.'
+    'The model request failed. Please try again.','Cererea către model a eșuat. Încearcă din nou.',
+    'Die Modellanfrage ist fehlgeschlagen. Bitte erneut versuchen.','La requête au modèle a échoué. Réessayez.',
+    'La solicitud al modelo ha fallado. Vuelve a intentarlo.','La richiesta al modello non è riuscita. Riprova.'
   ],
   'ai-response':[
     'The proposal does not match your schema. Request another proposal.',

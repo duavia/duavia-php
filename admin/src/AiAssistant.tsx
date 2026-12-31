@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react'
-import {ArrowLeft,ChevronDown,KeyRound,LoaderCircle,ShieldCheck,Sparkles,Unplug} from 'lucide-react'
+import {ArrowLeft,ChevronDown,KeyRound,LoaderCircle,ShieldCheck,Sparkles,Unplug,FileUp} from 'lucide-react'
 import type {Row} from './api'
 import {Dialog,Select,useAction,useLoad,useWorkspace} from './controls'
 import {Board} from './Drag'
@@ -7,6 +7,8 @@ import {useLocale} from './language'
 import {maxTables,proposalDefinition,relatedTables,removeTable,rootChoices,type Ownership} from './proposal'
 import {AiPreview} from './AiPreview'
 import {PartnerFlow} from './PartnerFlow'
+import {AiProvider,type Provider} from './AiProvider'
+import {AiIntegration} from './AiIntegration'
 
 interface Props {
   tables:Row[]
@@ -18,18 +20,18 @@ interface Props {
 }
 
 export function AiAssistant(props:Props){
-  const {data,state}=useLoad<{connected:boolean}>('aiSettings')
+  const {data,state}=useLoad<Provider>('aiSettings')
   const {t}=useLocale()
   if(!data)return <Dialog title={t('aiTitle')} close={props.close}>{state}</Dialog>
-  return <Assistant {...props} initial={data.connected}/>
+  return <Assistant {...props} initial={data}/>
 }
 
-function Assistant({tables,root,references,close,finish,accept,initial}:Props&{initial:boolean}){
+function Assistant({tables,root,references,close,finish,accept,initial}:Props&{initial:Provider}){
   const {api}=useWorkspace()
   const {lang,t}=useLocale()
   const {execute,busy,alert,clear}=useAction()
-  const [connected,online]=useState(initial)
-  const [screen,navigate]=useState(initial?'aiTitle':'aiKey')
+  const [config,online]=useState(initial)
+  const [screen,navigate]=useState(initial.connected?'aiTitle':'aiKey')
   const [description,describe]=useState('')
   const [manual,setManual]=useState(false)
   const roots=useMemo(()=>rootChoices(tables),[tables])
@@ -37,10 +39,9 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
   const [suggestion,preview]=useState<{definition:Row,partner:string,ownership:Ownership}>()
   const step=(next:string)=>{clear();navigate(next)}
   const back=()=>step('aiTitle')
-  const configure=(apiKey:string)=>execute(async()=>{
-    const result=await api<{connected:boolean}>('aiSettings',{apiKey})
-    if(result.connected!==Boolean(apiKey))throw new Error('ai-config')
-    online(result.connected)
+  const configure=(settings:Row)=>execute(async()=>{
+    const result=await api<Provider>('aiSettings',settings)
+    online(result)
     if(result.connected)back()
     else close()
   })
@@ -55,32 +56,19 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
     step('aiPreview')
   })
   const options=useMemo(()=>manual&&selected.length<maxTables?relatedTables(tables,selected):[],[manual,tables,selected])
+  if(screen==='aiIntegration'&&config.provider)return <AiIntegration tables={tables} selected={manual?selected:[]} references={references}
+    provider={config.provider} description={description} back={back} close={close} finish={finish}/>
   if(screen==='partnerCredentials'&&suggestion?.partner)return <PartnerFlow {...suggestion}
     back={()=>step('aiPreview')} close={close} finish={finish}/>
   const wide=screen==='aiPreview'||screen==='aiTitle'
   return <Dialog wide={wide} key={screen} title={t(screen)} close={()=>{if(!busy)close()}}>
-    {screen==='aiKey'&&<form className="form" autoComplete="off" onSubmit={e=>{
-      e.preventDefault()
-      const key=String(new FormData(e.currentTarget).get('apiKey')??'').trim()
-      if(key)configure(key)
-    }}>
-      <label>{t('aiKeyLabel')}<input type="password" autoComplete="off" name="apiKey" maxLength={2048} required pattern="\S+" disabled={busy}/></label>
-      {alert}
-      <div className="actions">
-        {connected&&<>
-          <button type="button" disabled={busy} onClick={back}><ArrowLeft/>{t('back')}</button>
-          <button type="button" disabled={busy} className="plain" onClick={()=>step('aiDisconnect')}><Unplug/>{t('aiDisconnect')}</button>
-        </>}
-        <button type="submit" className="primary" disabled={busy}>
-          {busy?<LoaderCircle className="spin"/>:<KeyRound/>}{t(connected?'aiReplace':'aiConnect')}
-        </button>
-      </div>
-    </form>}
+    {screen==='aiKey'&&<AiProvider config={config} busy={busy} alert={alert} back={back}
+      disconnect={()=>step('aiDisconnect')} save={configure}/>}
     {screen==='aiDisconnect'&&<div className="form">
       <p>{t('aiForget')}</p>{alert}
       <div className="actions">
         <button type="button" disabled={busy} onClick={()=>step('aiKey')}><ArrowLeft/>{t('back')}</button>
-        <button type="button" className="primary" disabled={busy} onClick={()=>configure('')}>
+        <button type="button" className="primary" disabled={busy} onClick={()=>configure({apiKey:''})}>
           {busy?<LoaderCircle className="spin"/>:<Unplug/>}{t('aiDisconnect')}
         </button>
       </div>
@@ -106,11 +94,12 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
           </div>}</div>
         </div>
       </div>
-      <div className="aiNotice"><ShieldCheck size={21}/><p id="ai-notice">{t(manual?'aiPrivacy':'aiCatalogPrivacy')}</p></div>
+      <div className="aiNotice"><ShieldCheck size={21}/><p id="ai-notice">{config.provider} · {t(manual?'aiPrivacy':'aiCatalogPrivacy')}</p></div>
       <div className="aiSubmit">
         {alert}
         <div className="actions">
           <button type="button" className="plain" disabled={busy} onClick={()=>step('aiKey')}><KeyRound/>{t('aiKey')}</button>
+          <button type="button" disabled={busy||manual&&!selected.length} onClick={()=>step('aiIntegration')}><FileUp/>{t('aiIntegration')}</button>
           <button type="button" className="primary" disabled={!ready||busy} onClick={suggest}>
             {busy?<LoaderCircle className="spin"/>:<Sparkles/>}{t(busy?'aiWaiting':'aiGenerate')}
           </button>

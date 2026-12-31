@@ -6,7 +6,7 @@ from urllib.parse import unquote, urlsplit
 from .access import Access
 from .db import Fault
 from .inbox import document, valid_id
-from . import profile_ngds, profiles
+from . import connectors, profile_ngds, profiles, rest_transform
 from .standard_documents import check_mapping
 from .shape import require
 
@@ -27,6 +27,8 @@ def _read_fields(raw, fmt, path):
         segments = {}
         compiled = dict(tree=field_tree(fields, segments), segments=segments, route=path.split("{id}", 1))
     result = dict(fields=fields, compiled=compiled)
+    if "paths" in stored and isinstance(stored.get("compiled"), dict):
+        result.update({k: stored[k] for k in ("connector", "transforms") if k in stored})
     if fmt == "ngds":
         result["schema"] = stored["schema"]
     return result
@@ -125,10 +127,17 @@ def options(cur, db, actor, body):
     cur.execute("""SELECT object_key,label,definition FROM ixl_objects
                    WHERE status='active' AND definition IS NOT NULL ORDER BY object_key""")
     objects = [{**row, "definition": json.loads(row["definition"])} for row in cur.fetchall()]
-    return dict(items=items, objects=objects, profiles=profiles.catalog())
+    return dict(items=items, objects=objects, profiles=profiles.catalog(), connectors=connectors.CATALOG)
 
 
 def validate_profile(db, mapping):
+    if "connector" in mapping or "transforms" in mapping:
+        rest_transform.validate(mapping)
+        if "connector" in mapping:
+            require(type(mapping["connector"]) is str and mapping["connector"] in connectors.CATALOG
+                    and mapping["operation"] in connectors.CATALOG[mapping["connector"]]["operations"]
+                    and connectors.validate(mapping), "invalid-connector")
+        return {}
     require(mapping["format"] in profiles.PROFILES, "invalid-format")
     profiles.validate_mapping(mapping)
     check_mapping(mapping, Access(db).definition(mapping["object_key"]))

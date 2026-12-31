@@ -13,7 +13,7 @@ VIEWS = {
     "credentials": ("ixl_credentials", "scope_id", "valid_from",
                     "connection_id,kind,credential_id,status,valid_from,expires_at,revoked_at"),
     "permissions": ("ixl_permissions", "scope_id", "object_key",
-                    "object_key,connection_id,direction,operation,fields,record_filter"),
+                    "object_key,connection_id,direction,operation,fields,record_filter,masks"),
     "identities": ("ixl_identity_map m JOIN ixl_connections c USING(scope_id,connection_id)", "m.scope_id", "object_key",
                    "object_key,connection_key,external_id,CONVERT(local_key USING utf8mb4) AS identity_key,"
                    "m.status AS status,connection_id,logical_identity"),
@@ -75,7 +75,7 @@ def records(cur, actor, body):
                 except (ValueError, OverflowError):
                     raise Fault(422, "filters") from None
     sql += f" ORDER BY v.{key} " + ("ASC" if body.get("asc") else "DESC")
-    skip = {key, "fields", "record_filter", "result", "cdc_position", "destination", "callback", "differences",
+    skip = {key, "fields", "record_filter", "masks", "result", "cdc_position", "destination", "callback", "differences",
             "topic_arn", "queue_url", "inbound_queue_url", "sns_dlq", "sqs_dlq"}
     sql += "".join(",v." + name for name in names if name not in skip)
     cur.execute(sql + " LIMIT 31 OFFSET %s", (*args, page * 30))
@@ -109,5 +109,7 @@ def catalog(cur, actor):
                    WHERE scope_id=%s ORDER BY connection_key""", (actor.scope,))
     result = dict(objects=objects, connections=list(cur.fetchall()))
     if "Admin" in actor.roles:
+        from .connectors import CATALOG
+        result["connectors"] = {key: item["label"] for key, item in CATALOG.items()}
         result["aws"] = admin_aws.options(cur, actor)
     return result

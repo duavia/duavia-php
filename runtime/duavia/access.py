@@ -1,6 +1,7 @@
 import json
 from decimal import Decimal
 from .db import Fault
+from . import masking
 
 
 def owner_restricted(fields, rule):
@@ -41,6 +42,7 @@ def evaluate(rule, record, level=0):
 class Access:
     def __init__(self, db):
         self.db = db
+        self._masks = {}
 
     def definition(self, key):
         with self.db.sql().cursor() as cur:
@@ -52,12 +54,27 @@ class Access:
 
     def _rule(self, scope, connection, key, direction, op):
         with self.db.sql().cursor() as cur:
-            cur.execute("""SELECT p.fields,p.record_filter FROM ixl_permissions p
+            cur.execute("""SELECT p.fields,p.record_filter,p.masks FROM ixl_permissions p
                 JOIN ixl_connections c USING(scope_id,connection_id) JOIN ixl_scopes s ON s.scope_id=p.scope_id
                 WHERE p.scope_id=%s AND p.connection_id=%s AND p.object_key=%s AND p.direction=%s
                 AND p.operation=%s AND c.status='active' AND s.status='active'""",
                 (scope,connection,key,direction,op))
-            return cur.fetchone()
+            row = cur.fetchone()
+            if direction == "inbound" and op == "read":
+                self._masks[scope, connection, key] = json.loads(row["masks"]) if row and row["masks"] else {}
+            return row
+
+    def masks(self, scope, connection, key):
+        pair = scope, connection, key
+        if pair not in self._masks:
+            row = self._rule(*pair, "inbound", "read")
+            if not row:
+                raise Fault(403, "denied")
+            self._masks[pair] = json.loads(row["masks"]) if row.get("masks") else {}
+        return self._masks[pair]
+
+    def mask(self, scope, connection, key, data):
+        return masking.apply(self.masks(scope, connection, key), data)
 
     def allowed(self,*args):
         return bool(self._rule(*args))
@@ -103,7 +120,7 @@ class Access:
 
     def filters(self,scope,connection,definition,op,fields,filters):
         key=definition['key']
-        allowed=fields.intersection(definition['operations'][op].get('filters',[]))
+        allowed=fields.intersection(definition['operations'][op].get('filters',[])) - self.masks(scope,connection,key).keys()
         def check(rule,level=0):
             if not isinstance(rule,dict) or level>8:
                 raise Fault(422,'filter-invalid')

@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react'
-import {ClipboardPaste,FileCode2} from 'lucide-react'
+import {ClipboardPaste,FileCode2,Workflow} from 'lucide-react'
 import {Board} from './Drag'
 import {useLocale} from './language'
 import {Mapping,Profile,formats,extractFields,xmlName} from './rest'
@@ -14,9 +14,10 @@ type Props={
   profile?:Profile
   mandatory:string[]
   assigned:Set<string>
+  transform:()=>void
 }
 
-export function RestFields({m,patch,keys,required,sources,load,profile,mandatory,assigned}:Props){
+export function RestFields({m,patch,keys,required,sources,load,profile,mandatory,assigned,transform}:Props){
   const {t}=useLocale()
   const input=useRef<HTMLTextAreaElement>(null)
   const [paste,toggle]=useState(false),[invalid,warn]=useState(false)
@@ -65,6 +66,8 @@ export function RestFields({m,patch,keys,required,sources,load,profile,mandatory
   return <div className="restFields form" data-direction={m.direction}>
     <div className="row">
       <strong>{m.object_key} · {t(m.operation)} · {format}</strong>
+      {m.format==='json'&&Object.keys(m.fields).some(k=>k!=='id')&&
+        <button type="button" onClick={transform}><Workflow/>{t('transforms')} · {Object.keys(m.transforms||{}).length}</button>}
       {!!mandatory.length&&<span className="profileCount">* {t('required')} · {mandatory.filter(k=>assigned.has(k)).length}/{mandatory.length}</span>}
       {!profile&&m.format!=='msgpack'&&<button type="button" aria-expanded={paste}
         onClick={()=>{toggle(!paste);warn(false)}}><ClipboardPaste/>{t('pasteDocument')} {format}</button>}

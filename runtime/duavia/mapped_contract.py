@@ -6,6 +6,22 @@ from .rest_mapping import field_tree
 from .shape import expected_fields
 
 
+def mapped_field(definition, mapping, key):
+    rule = mapping.get("transforms", {}).get(key)
+    if not rule:
+        return field(definition)
+    op = rule["op"]
+    if op in ("split", "join"):
+        schema = {"type": ["array"], "maxItems": 4096, "items": {"type": "string" if op == "split" else ["string", "number", "boolean"]}}
+    elif mapping["direction"] == "inbound" and op in ("formula", "currency", "if", "concat"):
+        schema = {"type": ["string", "number", "boolean"] if op in ("if", "concat") else ["string", "number"]}
+    else:
+        schema = {"type": ["string"]}
+    if definition.get("nullable"):
+        schema["type"].append("null")
+    return schema
+
+
 def payload(shape, mapping, fields, required):
     def model(tree):
         props, keys = {}, []
@@ -16,7 +32,7 @@ def payload(shape, mapping, fields, required):
                 if child.get("required"):
                     keys.append(part)
             else:
-                props[part] = field(shape.fields[key])
+                props[part] = mapped_field(shape.fields[key], mapping, key)
                 if key in required:
                     keys.append(part)
         return obj(props, *keys)
@@ -66,4 +82,23 @@ def outbound(api, shape, mapping):
     if method != "delete":
         fields = mapping["fields"]
         description["requestBody"] = payload(shape, mapping, fields, set(fields))
+        connector = mapping.get("connector")
+        if connector:
+            description["x-connector"] = connector
+            media = description["requestBody"]["content"]["application/json"]
+            if connector == "sap" and mapping["operation"] == "create":
+                media["schema"]["properties"]["BusinessPartnerCategory"] = {"const": "2"}
+                media["schema"]["required"].append("BusinessPartnerCategory")
+            if connector == "shopify":
+                data = media["schema"]
+                if mapping["operation"] == "update":
+                    data["properties"]["id"] = {"type": "string"}
+                    data["required"].append("id")
+                media["schema"] = obj({"query": {"type": "string"}, "variables": obj({"input": data}, "input")},
+                                      "query", "variables")
+            if connector in ("shopify", "woocommerce"):
+                scheme = ({"type": "apiKey", "in": "header", "name": "X-Shopify-Access-Token"}
+                          if connector == "shopify" else {"type": "http", "scheme": "basic"})
+                api.document["components"]["securitySchemes"][connector] = scheme
+                description["security"] = [{connector: []}]
     api.document.setdefault("webhooks", {})[name] = {method: description}

@@ -5,6 +5,7 @@ from .formats import decode
 from .inbox import Inbox, document, valid_id
 from .profiles import PROFILES, receive_ixl
 from .rest_mapping import lookup
+from .rest_transform import apply
 
 
 def extract(tree, payload):
@@ -28,6 +29,7 @@ def receive_mapped(db, client, key, operation, idem, expected, encoded, media):
     if mapping["format"] == "ixl":
         return receive_ixl(inbox, client, mapping, payload, idem, expected)
     changes = payload if mapping["format"] in PROFILES else extract(mapping["compiled"]["tree"], payload)
+    changes = apply(mapping, changes, definition)
     remote = None
     if operation != "create" or "id" in changes:
         remote = valid_id(changes.pop("id", None), 160)

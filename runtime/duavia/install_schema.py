@@ -6,11 +6,12 @@ from .mysql_catalog import rows, execute
 from .shape import quote, require
 
 JOURNAL = "ixl_ddl_steps"
+MASKS = "ALTER TABLE ixl_permissions ADD COLUMN masks JSON"
 
 
 def definitions():
     objects = {}
-    for file in ("schema.sql", "admin.sql", "cdc.sql"):
+    for file in ("schema.sql", "admin.sql", "cdc.sql", "business_logic.sql", "reconciliation.sql", "source_cdc.sql"):
         for sql in (ROOT / "sql" / file).read_text().split(";"):
             text = sql.strip()
             if text:
@@ -66,7 +67,7 @@ class Baseline:
                 raise Fault(409, "unmanaged-journal")
             if db.exists("install-source"):
                 require(json.loads(db.open(db.read("install-source"))) == self.source, "source-changed")
-            for r in rows(self.sql, """SELECT object_name,desired_ddl,installed_ddl,status FROM ixl_ddl_steps
+            for r in rows(self.sql, """SELECT object_name,previous_ddl,desired_ddl,installed_ddl,status FROM ixl_ddl_steps
                            WHERE object_key IS NULL ORDER BY started_at,step_no"""):
                 managed[r["object_name"]] = r
         for key, ddl in expected.items():
@@ -82,9 +83,16 @@ class Baseline:
                     self.steps.append((key, ddl, None, False))
                 continue
             if state and state["status"] == "applied":
+                if key == "ixl_permissions" and state["installed_ddl"] == existing and not remove and (
+                        state["desired_ddl"] == ddl.replace("record_filter JSON,masks JSON,", "record_filter JSON,")):
+                    self.steps.append((key, ddl, existing, False))
+                    continue
                 if state["installed_ddl"] != existing or state["desired_ddl"] != ddl:
                     raise Fault(409, "definition-changed-" + key)
             elif self.pending == dict(self.source, key=key, ddl=ddl):
+                if key == "ixl_permissions" and state and state["previous_ddl"] == existing:
+                    self.steps.append((key, ddl, existing, False))
+                    continue
                 self.verify(key, ddl, existing)
                 self.steps.append((key, ddl, existing, True))
             else:
@@ -104,8 +112,12 @@ class Baseline:
                     and [r["COLUMN_NAME"] for r in actual] == list(columns(sql)), "table-definition-" + key)
 
     def plan(self):
-        return dict(self.source, ddl=[stmt for _, stmt, _, done in self.steps if not done],
+        return dict(self.source, ddl=[self.statement(*step[:3]) for step in self.steps if not step[3]],
                     recovered=[key for key, _, _, done in self.steps if done])
+
+    @staticmethod
+    def statement(key, ddl, prior):
+        return MASKS if key == "ixl_permissions" and prior else ddl
 
     def begin(self, plan_id, index, key, ddl, prior):
         execute(self.sql, """INSERT INTO ixl_ddl_steps(plan_id,step_no,object_name,previous_ddl,desired_ddl,status,started_at)
@@ -120,7 +132,7 @@ class Baseline:
                 self.begin(plan, index, key, ddl, prior)
             try:
                 if not done:
-                    execute(self.sql, ddl)
+                    execute(self.sql, self.statement(key, ddl, prior))
                 if key == JOURNAL:
                     self.begin(plan, index, key, ddl, prior)
                 observed = definition(self.sql, key, not ddl.startswith("CREATE TABLE"))
