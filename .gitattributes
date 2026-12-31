@@ -1,0 +1,7 @@
+admin/** -linguist-detectable
+locales/admin/** -linguist-detectable
+connector/** -linguist-detectable
+runtime/c/** -linguist-detectable
+runtime/native/** -linguist-detectable
+runtime/duavia/**/*.py -linguist-detectable
+deploy/**/*.py -linguist-detectable
