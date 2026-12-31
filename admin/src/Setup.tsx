@@ -2,6 +2,7 @@ import {useState,useRef} from "react"
 import {ArrowRight,ArrowLeft,Check,ShieldCheck,Database,FileKey,Users,FileCode2,Cable} from "lucide-react"
 import {Entry,Secret} from "./Entry"
 import {SourceSetup} from "./SourceSetup"
+import {sourceDoc} from "./Documentation"
 import {useLocale} from "./language"
 import {client,Row} from "./api"
 
@@ -53,7 +54,8 @@ export function Setup(){
     }catch(e){warn(error(e))}
     finally{wait(false)}
   }
-  return <Entry doc={enrollment?'enrollment':steps[step]} steps={!enrollment&&<div className="progress" aria-label={t('setup')}>
+  const doc=enrollment?'enrollment':step===4&&source?sourceDoc(source.driver):steps[step]
+  return <Entry doc={doc} steps={!enrollment&&<div className="progress" aria-label={t('setup')}>
     {steps.map((s,i)=><i key={s} className={i<=step?'done':''} aria-current={i===step?'step':undefined}/>)}
   </div>}>
     {enrollment?<div className="form">

@@ -109,7 +109,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
         <button className="icon" disabled={page===0} aria-label={t('back')} onClick={()=>pageTo(page-1)}><ChevronLeft/></button>
         <button className="icon" disabled={!data.more} aria-label={t('next')} onClick={()=>pageTo(page+1)}><ChevronRight/></button></div></div>
     </section>}
-    {popup==='filter'&&<Dialog title={t('filters')} close={close} wide>
+    {popup==='filter'&&<Dialog doc="listFilters" title={t('filters')} close={close} wide>
       <form className="form" onSubmit={e=>{
         e.preventDefault();const criteria:Row={}
         new FormData(e.currentTarget).forEach((value,k)=>{
@@ -132,7 +132,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
         <div className="actions"><button type="button" onClick={()=>{filter({});pageTo(0);close()}}>{t('reset')}</button>
           <button className="primary">{t('filter')}</button></div>
       </form></Dialog>}
-    {popup==='columns'&&<Dialog title={t('columns')} close={close}>
+    {popup==='columns'&&<Dialog doc="columns" title={t('columns')} close={close}>
       <Reorder items={arranged} change={list=>update({order:list,visible:Object.fromEntries(columns.map(k=>[k,visible.includes(k)]))})}
         controls={key=><>
           <CheckBox name={t(key)} value={visible.includes(key)} disabled={visible.length===1&&visible.includes(key)}

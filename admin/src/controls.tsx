@@ -8,6 +8,7 @@ import {Documentation,type DocKey} from './Documentation'
 export interface Workspace {
   api: Client
   view: DocKey
+  guide: (doc?:DocKey)=>void
   scope: string
   has: (role:string, global?:boolean)=>boolean
   prefs: Row

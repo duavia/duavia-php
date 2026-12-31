@@ -87,7 +87,7 @@ export function Settings({data,close,saved}:Actions&{data:Status}){
   const [coordinator,configure]=useState(data.coordinator)
   const [remove,forget]=useState(false)
   const keep=data.tokenSet&&coordinator===data.coordinator
-  return <Dialog title={t('dn.settings')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="coordinator" title={t('dn.settings')} close={()=>{if(!busy)close()}}>
     <form className="form dn" inert={busy} onSubmit={event=>{
       event.preventDefault()
       const fields=new FormData(event.currentTarget)

@@ -9,10 +9,30 @@ import {RuleBuilder} from "./Rules"
 import {Connection} from "./Connection"
 import {RestMappings} from "./RestMappings"
 import {Masks} from "./RestTransforms"
+import {connectorDoc,type DocKey} from "./Documentation"
 
 interface Item {view:string,row:Row,close:()=>void,saved:(id?:string)=>void}
 const operations:Record<string,string>={access:'grant',scopes:'scope',
   permissions:'permission',credentials:'credential',identities:'identity'}
+
+function editorDoc(view:string,row:Row,action=''):DocKey|undefined{
+  if(action==='objectState'||action==='connectionState')return action
+  if(action==='replay'||action==='abandon')return 'replay'
+  if(view==='access')return action&&action!=='ungrant'?'access':'accessRoles'
+  if(view==='permissions')return row.record_filter?'recordFilters':'permissions'
+  if(view==='connections'){
+    if(row.channel==='network')return 'invitation'
+    if(row.channel==='cloudflare')return 'cloudflare'
+    if(row.channel==='aws')return 'aws'
+    return 'connections'
+  }
+  if(view==='credentials'&&action!=='revoke'){
+    if(row.kind==='signature')return 'signature'
+    if(row.kind==='bearer')return 'inboundCredential'
+    if(row.kind==='outbound')return 'outboundCredential'
+    return connectorDoc(row.kind)
+  }
+}
 
 function Attempts({row}:{row:Row}){
   const {data,state}=useLoad<Row[]>('attempts',{delivery_id:row.delivery_id})
@@ -31,8 +51,9 @@ export function Detail({view,row,close,saved,edit,open}:Item&{edit:boolean,open:
   const state=view==='objects'?'objectState':'connectionState'
   const canMap=view==='connections'&&row.channel!=='network'&&has('Admin')
   if(canMap&&action==='rest')return <RestMappings connection={row} close={()=>choose('')}/>
-  if(secret)return <Dialog title={t('access')} close={saved}><Secret title="invite" value={secret} onClose={saved}/></Dialog>
-  if(action)return <Dialog key={action} title={t(action===state?active?'pause':'resume':action)} close={()=>{if(!busy){clear();choose('')}}}>
+  const doc=editorDoc(view,row,action)
+  if(secret)return <Dialog doc="access" title={t('access')} close={saved}><Secret title="invite" value={secret} onClose={saved}/></Dialog>
+  if(action)return <Dialog doc={doc} key={action} title={t(action===state?active?'pause':'resume':action)} close={()=>{if(!busy){clear();choose('')}}}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       const payload={...row,active:!active,remove:action==='remove',reason:new FormData(e.currentTarget).get('reason')}
@@ -62,7 +83,7 @@ export function Detail({view,row,close,saved,edit,open}:Item&{edit:boolean,open:
     if(['failed','blocked','accepted','abandoned','published'].includes(row.status))commands.push('replay')
     if(['failed','blocked','retry'].includes(row.status))commands.push('abandon')
   }
-  return <Dialog title={t(view)} close={close} wide><div className="form">
+  return <Dialog doc={doc} title={t(view)} close={close} wide><div className="form">
     <dl className="detail">{Object.keys(row).filter(k=>k!=='differences').map(k=><Fragment key={k}><dt>{t(k)}</dt><dd>{display(k,row[k],lang,t,row)}</dd></Fragment>)}</dl>
     {row.differences&&<div className="grid2 diffs">{['before','after'].map(key=><div key={key}>
       <h3>{t(key)}</h3><pre>{JSON.stringify(JSON.parse(row.differences)[key],null,2)}</pre></div>)}</div>}
@@ -105,13 +126,12 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
   const keys:string[]=def?.identity?.localKey.filter((key:string)=>key!==def.identity.tenant?.column)||[]
   if(masking)return <Masks fields={values.fields} masks={values.masks} close={()=>editMasks(false)}
     save={masks=>{assign('masks',masks);editMasks(false)}}/>
+  const doc=editorDoc(view,values)
   if(view==='connections')return data?<Connection row={row} options={data.aws} close={close} saved={saved}/>:
-    <Dialog title={t('connections')} close={close}>{state}</Dialog>
-  if(secret)return <Dialog title={t(view)} close={saved}>
+    <Dialog doc={doc} title={t('connections')} close={close}>{state}</Dialog>
+  if(secret)return <Dialog doc={view==='access'?'access':doc} title={t(view)} close={saved}>
     {secret.credential_id&&<code>{secret.credential_id}</code>}
     <Secret value={secret.secret} title={view==='access'?'invite':'secret'} onClose={saved}/></Dialog>
-  const doc=view==='permissions'?'permissions':view==='credentials'&&data?.connectors?.[values.kind]
-    ?values.kind==='sap'?'sap':'marketplace':undefined
   return <Dialog doc={doc} title={t(view)+' · '+t(existing?'edit':'new')} close={()=>{if(!busy)close()}} wide={['access','permissions'].includes(view)}>
     {state||<form className="form" onSubmit={e=>{
       e.preventDefault()

@@ -65,7 +65,7 @@ export function AiIntegration({tables,selected,references,provider,description,c
       finally{report(undefined)}
     })
   }
-  return <Dialog doc="aiPlan" wide key={title} title={t(title)} close={()=>{if(!busy)(result?finish:close)()}}>
+  return <Dialog doc={result?'inboundCredential':proposal?'aiReview':'aiPlan'} wide key={title} title={t(title)} close={()=>{if(!busy)(result?finish:close)()}}>
     {result?<section className="partnerSuccess form">
       <div className="partnerContext"><ShieldCheck/><strong>{result.partner}</strong><code>{result.connection_id}</code></div>
       <code>{result.endpoint}/api/openapi.json</code>

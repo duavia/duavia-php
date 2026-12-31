@@ -5,7 +5,7 @@ import {Activity,Box,Cable,Fingerprint,KeyRound,SlidersHorizontal,
   Workflow,FlaskConical,Network,GitCompareArrows,DatabaseZap,Orbit} from "lucide-react"
 import {Context,Dialog,Reorder,Select,Workspace} from "./controls"
 import {Logo} from "./Entry"
-import {Documentation} from "./Documentation"
+import {Documentation,type DocKey} from "./Documentation"
 import {Lang,languages,useLocale} from "./language"
 import {client,Row,Session} from "./api"
 import {Dashboard,Settings} from "./Dashboard"
@@ -37,6 +37,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
   const api=useMemo(()=>client(controller.signal,scope,session.csrf),[controller,scope,session.csrf])
   const {lang,t,change,error}=useLocale()
   const [screen,setView]=useState('dashboard'),[filters,filter]=useState<Row>({})
+  const [doc,guide]=useState<DocKey>()
   const [revision,navigate]=useState(0),[attempt,retry]=useState(0)
   const [prefs,setPrefs]=useState<Row|undefined>(initialData?{}:undefined),[issue,warn]=useState('')
   const [mobile,showMenu]=useState(false),[preferences,showPreferences]=useState(false)
@@ -89,7 +90,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
     try{await writes.current;await api('logout');logout()}
     catch(e){leave(false);warn(error(e))}
   }
-  const context:Workspace={api,scope,view,prefs:prefs||{},prefer,has,open,reload}
+  const context:Workspace={api,scope,view,guide,prefs:prefs||{},prefer,has,open,reload}
   const items=<nav aria-label={t('menu')}>{order.map(k=>{
     const Icon=screens[k as keyof typeof screens]
     return <button key={k} title={t(k)} aria-label={t(k)} aria-current={k===view?'page':undefined} onClick={()=>open(k)}>
@@ -111,7 +112,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
             <select aria-label={t('scope_id')} disabled={leaving||saving} value={scope} onChange={e=>setScope(e.target.value)}>
               {options.map(s=><option key={s}>{s}</option>)}</select>
           </div></div>
-          <div className="pair"><Documentation doc={view}/><span className="desktop">{session.user}</span><b className="avatar">{session.user[0].toUpperCase()}</b></div>
+          <div className="pair"><Documentation doc={doc??view}/><span className="desktop">{session.user}</span><b className="avatar">{session.user[0].toUpperCase()}</b></div>
         </header>
         <main tabIndex={-1} ref={main}>
           {issue&&!preferences&&<p role="alert">{issue}</p>}

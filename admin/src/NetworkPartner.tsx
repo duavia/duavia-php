@@ -31,7 +31,7 @@ export function Partner({peer,status,close,saved}:Actions&{peer:Peer,status:Stat
   if(editor)return editor
   if(view==='review'&&canMap)return <Review key={peer.review}
     peer={peer} connection={peer.connection} back={back} close={close} saved={saved}/>
-  if(view==='revoke')return <Dialog title={t('dn.revoke')} close={()=>{if(!busy)back()}}>
+  if(view==='revoke')return <Dialog doc="networkRevoke" title={t('dn.revoke')} close={()=>{if(!busy)back()}}>
     <form className="form dn" onSubmit={event=>{
       event.preventDefault()
       execute(async()=>saved(await request('revoke',{id})))

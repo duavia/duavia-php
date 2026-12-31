@@ -1,13 +1,14 @@
 import {t} from './labels.mjs'
 
 const slugs = {en:'partners', ro:'parteneri', de:'partnerportal', fr:'partenaires', es:'socios', it:'partner'}
-const sections = {portal:'portal', docs:'portal', sandbox:'sandbox', tests:'sandbox', history:'requests', sdk:'sdk', mcp:'connection'}
+const sections = {portal:'portal', docs:'openapi', sandbox:'sandbox', tests:'scenarios', history:'history', sdk:'sdk', mcp:'https'}
 
-export function guide(key) {
+export function guide(key, sdk) {
   const lang = document.documentElement.lang
   const mcp = key === 'mcp'
   const link = node('a', mcp ? 'MCP' : t('guide'))
-  link.href = 'https://duavia.eu/' + lang + '/' + (mcp ? 'mcp' : slugs[lang]) + '/#' + sections[key]
+  const section = sdk ? 'sdk-' + sdk : sections[key]
+  link.href = 'https://duavia.eu/' + lang + '/' + (mcp ? 'mcp' : slugs[lang]) + '/' + section + '/'
   link.target = '_blank'
   link.rel = 'noopener noreferrer'
   link.setAttribute('aria-label', t('guide') + ' · ' + (mcp ? 'MCP' : t(key)) + ' (' + t('newTab') + ')')
@@ -87,6 +88,8 @@ export function docs(view, spec, download) {
 
 export function sdk(view, download) {
   const language = select('language', [['php','PHP'], ['python','Python'], ['js','JavaScript'], ['java','Java'], ['csharp','C#']])
+  language.onchange = () => document.getElementById('guide').replaceChildren(guide('sdk', language.value))
+  language.onchange()
   view.append(node('h1', t('sdk')), row(language, button(t('download'), () => download('portal/sdk/' + language.value), true)))
 }
 
@@ -171,7 +174,7 @@ export function tests(view, operations, cases, results, refresh, submit) {
       dialog.close()
       refresh()
     }, true)
-    const form = node('div', row(title, button(t('close'), () => dialog.close())), operation,
+    const form = node('div', row(title, guide('tests'), button(t('close'), () => dialog.close())), operation,
       fields, row(node('label', t('expect'), expected), save), invalid)
     form.className = 'stack'
     dialog.replaceChildren(form)

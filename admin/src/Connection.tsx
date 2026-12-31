@@ -27,6 +27,7 @@ export function Connection({row,options,close,saved}:Props){
   const {alert,busy,execute,clear}=useAction()
   const [values,set]=useState<Row>({...row,destination:row.channel==='network'?'':row.destination,relay:!!row.relay})
   const [restricted,restrict]=useState(!!row.allowed_ips?.length)
+  const [ipGuide,showIpGuide]=useState(false)
   const [addresses,setAddresses]=useState<string>(()=>row.allowed_ips?.join('\n')??'')
   const [aws,update]=useState<Row>(()=>defaults(row,options))
   const existing=row.channel==='cloudflare'
@@ -40,6 +41,7 @@ export function Connection({row,options,close,saved}:Props){
       input,output,inbound:!!input,outbound:!!output,destination:existing&&row.destination}
   })
   const [step,go]=useState(0)
+  const [advanced,expand]=useState(false)
   const form=useRef<HTMLFormElement>(null)
   const assign=(key:string,value:string)=>update(prev=>({...prev,[key]:value}))
   const cloud=mode!=='https'&&!network,sns=mode==='sns'||mode==='combined',sqs=mode==='sqs'||mode==='combined'
@@ -63,8 +65,10 @@ export function Connection({row,options,close,saved}:Props){
       inputMode={key==='account'?'numeric':'text'} maxLength={key==='account'?12:key==='topic'?256:secret?8192:80}
       pattern={key==='account'?'[0-9]{12}':secret?undefined:'[A-Za-z0-9_\\-]+'}
       value={aws[key]||''} onChange={e=>assign(key,e.target.value)}/></label>
-  return <Dialog doc={network?'invitation':cf?'cloudflare':'transport'} wide title={t('connections')+' · '+t(row.connection_id?'edit':'new')} close={()=>{if(!busy)close()}}>
-    <form className="form" ref={form} inert={busy} onSubmit={e=>{
+  const doc=network?'invitation':last&&ipGuide?'addresses':!step&&advanced?'advanced':cf?'cloudflare':
+    step===2?'awsIdentity':step===1?'awsResources':cloud?'aws':'transport'
+  return <Dialog doc={doc} wide title={t('connections')+' · '+t(row.connection_id?'edit':'new')} close={()=>{if(!busy)close()}}>
+    <form className="form" ref={form} inert={busy} onFocus={e=>showIpGuide(!!e.target.closest('[data-ips]'))} onSubmit={e=>{
       e.preventDefault()
       if(busy||blocked||step===1&&!allowed)return
       if(!last){go(step+1);return}
@@ -101,11 +105,11 @@ export function Connection({row,options,close,saved}:Props){
         {text('connection_key')}
         {row.networkOnly?<strong className="pair"><Orbit/>Duavia Network</strong>:
         <div className="transports">{modes.filter(([k])=>k!=='network'||has('Admin',true)).map(([key,label,Icon])=>
-          <button type="button" aria-pressed={mode===key} key={key} onClick={()=>{clear();choose(key)}}>
+          <button type="button" aria-pressed={mode===key} key={key} onClick={()=>{clear();expand(false);choose(key)}}>
             <Icon/>{label}</button>)}</div>}
         {blocked&&<p role="alert">{t('network-ip')}</p>}
         {mode==='https'&&text('destination',false)}
-        {!network&&<details><summary>{t('advanced')}</summary><div className="form">
+        {!network&&<details open={advanced} onToggle={e=>expand(e.currentTarget.open)}><summary>{t('advanced')}</summary><div className="form">
           {text('callback',false)}
           <CheckBox name={t('relay')} value={values.relay} onChange={relay=>set({...values,relay})}/>
         </div></details>}
@@ -147,7 +151,7 @@ export function Connection({row,options,close,saved}:Props){
           change={v=>assign('auth',v)}/>
         {aws.auth==='keys'&&<>{field('accessKeyId',true,true)}{field('secretAccessKey',true,true)}{field('sessionToken',false,true)}</>}
       </>}
-      {last&&!network&&<div>
+      {last&&!network&&<div data-ips="">
         <CheckBox name={t('restrictApiIp')} value={restricted} onChange={value=>{clear();restrict(value)}}/>
         {restricted&&<label>{t('allowed_ips')}
           <textarea required rows={3} name="allowed_ips" autoComplete="off" autoCapitalize="off" spellCheck={false}

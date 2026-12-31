@@ -7,6 +7,7 @@ import {Catalog,Mapping,activeProfile,checkFields,endpoint,fieldKeys,formats,val
 import {RestFields} from './RestFields'
 import {RestFormat} from './RestFormat'
 import {RestMarketplace} from './RestMarketplace'
+import {connectorDoc} from './Documentation'
 import {RestTransforms} from './RestTransforms'
 import './rest.css'
 
@@ -109,7 +110,9 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
       {alert}<Save busy={busy} label="confirm"/>
     </form>
   </Dialog>
-  return <Dialog doc={m.connector==='sap'?'sap':m.connector&&!fields?'marketplace':'rest'}
+  const doc=m.connector?connectorDoc(m.connector):!noBody&&!formats[m.format]?'restProfiles':
+    !fields?'rest':inbound?'restInbound':'restOutbound'
+  return <Dialog doc={doc}
     key={page} wide title={'REST API · '+(fields?t('fields'):connection.connection_key)} close={cancel}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()

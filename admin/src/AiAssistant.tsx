@@ -61,7 +61,8 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
   if(screen==='partnerCredentials'&&suggestion?.partner)return <PartnerFlow {...suggestion}
     back={()=>step('aiPreview')} close={close} finish={finish}/>
   const wide=screen==='aiPreview'||screen==='aiTitle'
-  return <Dialog doc="ai" wide={wide} key={screen} title={t(screen)} close={()=>{if(!busy)close()}}>
+  const doc=screen==='aiPreview'?'aiPreview':screen==='aiTitle'?'aiSelection':'aiProvider'
+  return <Dialog doc={doc} wide={wide} key={screen} title={t(screen)} close={()=>{if(!busy)close()}}>
     {screen==='aiKey'&&<AiProvider config={config} busy={busy} alert={alert} back={back}
       disconnect={()=>step('aiDisconnect')} save={configure}/>}
     {screen==='aiDisconnect'&&<div className="form">

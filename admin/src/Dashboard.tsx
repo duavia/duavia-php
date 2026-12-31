@@ -83,7 +83,7 @@ export function Dashboard({cdc,initialData}:{cdc:boolean,initialData?:Row}){
       {m.activity.map((item:Row,i:number)=><button className="row line" key={i} onClick={()=>open('audit',{correlation_id:item.correlation_id})}>
         <span className="pair"><Badge status={item.result}/>{item.actor} · {display('operation',item.operation,lang,t)} · {item.resource}</span>
         <span className="muted">{display('created_at',item.created_at,lang,t)}</span></button>)}</section>
-    {action&&<Dialog title={t(action)+' · Duavia IXL'} close={()=>{if(!busy){clear();choose('')}}}>
+    {action&&<Dialog doc={action==='reconcile'?'reconcileCdc':'pause'} title={t(action)+' · Duavia IXL'} close={()=>{if(!busy){clear();choose('')}}}>
       <div className="form">{alert}<button className="primary" disabled={busy} onClick={()=>execute(async()=>{
         await api(action,{confirmed:true});choose('');refresh()
       })}><CheckCircle2/>{t('confirm')}</button></div></Dialog>}

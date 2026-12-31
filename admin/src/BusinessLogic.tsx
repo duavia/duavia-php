@@ -4,12 +4,14 @@ import {Dialog,Header,Save,Select,display,useAction,useLoad,useWorkspace} from '
 import {languages,useLocale} from './language'
 import {businessLabels} from './businessLabels'
 import type {Row} from './api'
+import type {DocKey} from './Documentation'
 import './records.css'
 
 type Route={object_key:string,operation:string,mode:string,target?:string,route_id?:string}
 type Options={routes:Route[],count:number,plugins:string[],procedures:boolean}
 type Review={object_key:string,operation:string,request_id:string,external_id?:string,connection_key:string,created_at:string}
 type Finish={close:()=>void,saved:()=>void}
+const modeDocs:Record<string,DocKey>={sql:'sql',procedure:'procedure',rest:'internalRest',plugin:'plugin',manual:'review'}
 
 function useBusinessLocale(){
   const locale=useLocale()
@@ -24,9 +26,9 @@ function Routing({row,options,close,saved}:Finish & {row:Route,options:Options})
   const [mode,choose]=useState(row.mode)
   const [target,set]=useState(row.target??'')
   const [token,secret]=useState('')
-  const modes=['sql','procedure','rest','plugin','manual'].filter(m=>m!=='procedure'||options.procedures)
+  const modes=Object.keys(modeDocs).filter(m=>m!=='procedure'||options.procedures)
   const keep=mode==='rest'&&row.mode==='rest'&&row.target===target
-  return <Dialog title={row.object_key+' · '+t(row.operation)} close={()=>{if(!busy)close()}}>
+  return <Dialog doc={modeDocs[mode]} title={row.object_key+' · '+t(row.operation)} close={()=>{if(!busy)close()}}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       execute(async()=>{

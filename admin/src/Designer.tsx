@@ -1,4 +1,4 @@
-import {useState,useEffect} from "react"
+import {useState,useLayoutEffect} from "react"
 import {ArrowLeft,ArrowRight,Check,Database,RefreshCw,KeyRound,Network,Workflow,ListChecks,FileCode2,Sparkles} from "lucide-react"
 import {Row} from "./api"
 import {useLocale} from "./language"
@@ -11,6 +11,7 @@ import {identityField,keyIndexes} from "./objectFields"
 import "./designer.css"
 
 const stages=['source','identity','relations','fields','permissions','plan']
+const guides=['objectSource','objectIdentity','relations','fields','operations','objectPlan'] as const
 const icons=[Database,KeyRound,Network,Workflow,ListChecks,FileCode2]
 export interface ObjectForm {d:Row,tables:Row[],references:Row[],set:(changes:Row)=>void}
 
@@ -24,7 +25,7 @@ export function Designer({selected,close}:{selected:Row,close:()=>void}){
 
 function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}){
   const {t}=useLocale()
-  const {api,has}=useWorkspace()
+  const {api,has,guide}=useWorkspace()
   const {busy,alert,execute,clear}=useAction()
   const existing=data.entry.definition||data.entry.draft
   const [d,update]=useState<Row>(()=>existing?JSON.parse(data.entry.draft||existing):
@@ -45,7 +46,11 @@ function Wizard({data,creating,close}:{data:Row,creating:boolean,close:()=>void}
     set({identity:{...d.identity,localKey:keys,tenant:scope?{column:scope,source:'connection'}:undefined},
       fields:[publicId,...d.fields.filter((f:Row)=>f.key!=='id')]})
   }
-  useEffect(()=>{document.querySelector('.stage main')?.scrollTo(0,0)},[step])
+  useLayoutEffect(()=>{
+    guide(guides[step])
+    document.querySelector('.stage main')?.scrollTo(0,0)
+    return ()=>guide()
+  },[step,guide])
   const persist=async()=>{
     const createOnly=fresh&&proposed
     if(createOnly&&data.references.some((r:Row)=>r.key===d.key))throw new Error('aiDuplicate')
@@ -128,7 +133,7 @@ function Migration({action,object,plan,close,done}:{action:string,object:string,
   const {t}=useLocale()
   const [confirmed,confirm]=useState(false)
   const {execute,busy,alert}=useAction()
-  return <Dialog doc="migrations" title={t(action)} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="objectPlan" title={t(action)} close={()=>{if(!busy)close()}}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       const credentials=Object.fromEntries(new FormData(e.currentTarget))

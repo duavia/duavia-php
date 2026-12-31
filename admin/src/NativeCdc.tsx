@@ -4,6 +4,7 @@ import {Badge,CheckBox,Dialog,Header,Save,useAction,useWorkspace} from './contro
 import {useLocale} from './language'
 import {Row} from './api'
 import {cdcLabel} from './nativeCdcLabels'
+import {sourceDoc} from './Documentation'
 
 const sources:Record<string,string>={
   postgresql:'PostgreSQL · pgoutput',sqlserver:'SQL Server · CDC',oracle:'Oracle · Flashback Versions'
@@ -17,7 +18,7 @@ function Setup({data,close,saved}:{data:Row,close:()=>void,saved:()=>void}){
   const [slot,setSlot]=useState<string>(data.slot??'')
   const [publication,setPublication]=useState<string>(data.publication??'')
   const postgres=data.driver==='postgresql'
-  return <Dialog title={cdcLabel(lang,'setup')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc={sourceDoc(data.driver)} title={cdcLabel(lang,'setup')} close={()=>{if(!busy)close()}}>
     <form className="form" onSubmit={event=>{
       event.preventDefault()
       execute(async()=>{

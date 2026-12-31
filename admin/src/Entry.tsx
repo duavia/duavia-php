@@ -80,7 +80,7 @@ export function Login({onLogin}:{onLogin:()=>void}){
     }catch(e){warn(e instanceof DOMException?t('passkey'):error(e))}
     finally{wait(false)}
   }
-  return <Entry>{recovery?<Secret title="recovery" value={recovery} onClose={onLogin}/>:
+  return <Entry doc={enroll||recovery?'access':'login'}>{recovery?<Secret title="recovery" value={recovery} onClose={onLogin}/>:
     <form className="form" onSubmit={e=>{e.preventDefault();submit(new FormData(e.currentTarget))}}>
       <Fingerprint className="badgeIcon"/><h1>{t(enroll?'enroll':'adminCenter')}</h1>
       {enroll&&<>
