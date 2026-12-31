@@ -43,7 +43,7 @@ func (s *Server) start() error {
 		}
 	}
 	s.Connector = s.read("connector")
-	if s.Connector != "c" && s.Connector != "go" {
+	if s.Connector != "go" {
 		return fault(422, "invalid-connector")
 	}
 	var e error

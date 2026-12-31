@@ -17,6 +17,7 @@ recovery() (
     [ "$confirmed" = "$command" ] || exit 2
     export DUAVIA_DIR="$base" DUAVIA_UID="$uid" DUAVIA_GID="$gid" DUAVIA_DEPLOY="$mode"
     helper="$base/native/bin/duavia-recovery"
+    invoke_recovery() { "$helper" "$@"; }
     if [ "$mode" = docker ]; then
         private=$(mktemp -d "$base/.recovery.XXXXXXXX")
         container=
@@ -28,6 +29,20 @@ recovery() (
         container=$(docker create --pull never "duavia-$edition:$worker")
         docker cp "$container:/app/bin/duavia-recovery" "$private/"
         docker cp "$container:/app/duavia/sql" "$private/"
+        if [ "$worker" = c ]; then
+            docker run --pull never --rm --network none --entrypoint ldd "duavia-$edition:$worker" \
+                /app/bin/duavia-recovery >"$private/dependencies"
+            awk '$2=="=>" && $3~/^\// {print $3} $1~/^\// {print $1}' "$private/dependencies" >"$private/paths"
+            while IFS= read -r lib; do
+                case "$lib" in
+                    */ld-linux-*.so.*) destination=loader ;;
+                    *) destination=${lib##*/} ;;
+                esac
+                docker cp -L "$container:$lib" "$private/$destination"
+            done <"$private/paths"
+            [ -x "$private/loader" ] || exit 2
+            invoke_recovery() { "$private/loader" --library-path "$private" "$helper" "$@"; }
+        fi
         docker rm "$container" >/dev/null
         container=
         helper="$private/duavia-recovery"
@@ -38,18 +53,18 @@ recovery() (
     [ -x "$helper" ] || exit 2
     if [ "$command" = rotate-key ]; then
         if [ ! -e "$base/rotation" ]; then
-            before=$(request status '{}' | "$helper" status)
+            before=$(request status '{}' | invoke_recovery status)
             if [ "$before" != paused ]; then printf 'duavia pause\n' >&2; exit 2; fi
         fi
-        "$helper" prepare
+        invoke_recovery prepare
         stop_service
         if [ "$mode" = native ] && [ "$systemd" ]; then $manager disable "$unit"; fi
-        "$helper" rotate
+        invoke_recovery rotate
         start_service
         attempts=90
         while [ "$attempts" -gt 0 ]; do
             if reply=$(request status '{}' 2>/dev/null); then
-                if printf '%s' "$reply" | "$helper" finish; then
+                if printf '%s' "$reply" | invoke_recovery finish; then
                     printf '%s\n' "$reply"
                     exit 0
                 fi
@@ -60,8 +75,8 @@ recovery() (
         printf 'Preserve master and rotation, then retry duavia rotate-key.\n' >&2
         exit 1
     fi
-    if [ "$command" = restore ]; then "$helper" verify "$archive_path"; fi
-    before=$(request status '{}' | "$helper" status)
+    if [ "$command" = restore ]; then invoke_recovery verify "$archive_path"; fi
+    before=$(request status '{}' | invoke_recovery status)
     printf 'MySQL host > '; IFS= read -r db_host
     printf 'Database > '; IFS= read -r db_name
     printf 'Port [3306] > '; IFS= read -r db_port
@@ -78,7 +93,7 @@ recovery() (
         if [ "$mode" = docker ]; then compose stop duavia; else stop_service; fi
     fi
     printf '%s\n' "$db_host" "$db_name" "${db_port:-3306}" "$db_user" "$db_password" "$db_ca" |
-        "$helper" "$command" "$archive_path"
+        invoke_recovery "$command" "$archive_path"
     unset db_password
     if [ "$command" = restore ]; then
         start_service

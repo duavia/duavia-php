@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1.19
+ARG CONNECTOR=go
 FROM node:22-bookworm-slim AS ui
 WORKDIR /app/admin
 COPY admin/package*.json ./
@@ -10,20 +11,26 @@ FROM composer:2 AS phpdeps
 WORKDIR /app
 COPY runtime/duavia/web/composer.json ./
 RUN --mount=type=cache,target=/tmp/cache composer install --no-dev --no-interaction --prefer-dist --no-progress --ignore-platform-req=ext-pdo_mysql
-FROM golang:1.26-bookworm AS native-build
-ARG CONNECTOR
-RUN apt-get update && apt-get install -y --no-install-recommends unixodbc-dev libmariadb-dev libjson-c-dev zlib1g-dev libzstd-dev libcurl4-openssl-dev libssl-dev pkg-config
-COPY --from=ui /usr/local/ /usr/local/
+FROM golang:1.26-bookworm AS go-toolchain
+RUN apt-get update && apt-get install -y --no-install-recommends unixodbc-dev
 WORKDIR /src
 COPY runtime/native/ runtime/native/
+COPY connector/go/ connector/go/
+FROM debian:bookworm-slim AS c-toolchain
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates build-essential pkg-config unixodbc-dev libmariadb-dev libjson-c-dev zlib1g-dev libzstd-dev libcurl4-openssl-dev libssl-dev libarchive-dev libxml2-dev libpcre2-dev libpq-dev libsqlite3-dev libgmp-dev
+WORKDIR /src
+COPY runtime/c/ runtime/c/
+COPY connector/c/ connector/c/
+FROM ${CONNECTOR}-toolchain AS native-build
+ARG CONNECTOR
+COPY --from=ui /usr/local/ /usr/local/
 COPY runtime/duavia/portal/ runtime/duavia/portal/
 COPY runtime/sql/ runtime/sql/
 COPY contracts/ contracts/
-COPY connector/ connector/
 COPY deploy/native/build.sh deploy/native/
 RUN --mount=type=cache,target=/root/.npm --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build sh deploy/native/build.sh "$CONNECTOR" /app
 FROM debian:bookworm-slim AS native-engine
-RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certificates unixodbc libmariadb3 libjson-c5 libzstd1 zlib1g libcurl4 libssl3 libxml2-utils && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --user-group --no-create-home duavia
+RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certificates unixodbc libmariadb3 libjson-c5 libzstd1 zlib1g libcurl4 libssl3 libxml2-utils libpq5 libsqlite3-0 libarchive13 libgmp10 libpcre2-8-0 && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --user-group --no-create-home duavia
 WORKDIR /app
 COPY --from=ui /usr/local/bin/node /usr/local/bin/node
 COPY --from=native-build /app/ /app/

@@ -4,7 +4,9 @@ Only an authorized maintainer can start the [distribution workflow](https://gith
 
 ## Packaging
 
-C and Go installations use a shell launcher, a compiled Go coordinator and the selected worker. The package carries their sources. The build downloads and prepares document schemas with `runtime/native/cmd/standards`, Node.js and xslt3. No Python interpreter is needed for either connector.
+The source package includes separate C and Go build paths. With `--connector c`, the shell launcher builds the coordinator, setup, recovery and standards tools from `runtime/c` and the worker from `connector/c`. This path needs neither Go nor Python. With `--connector go`, it builds the corresponding programs from `runtime/native` and `connector/go` without Python. Both builds use Node.js and xslt3 to prepare the document rules.
+
+For native C on Linux, run `sh duavia doctor --native --connector c` in the edition checkout. Install the [required packages](operations.md#select-a-host) before continuing. The launcher checks dependencies again before installation and upgrades. For Docker, use `--docker` and keep the selected edition and connector image available for [recovery](operations.md#backup-restore-and-rotation).
 
 The optional Python builds run `python deploy/standards.py runtime/duavia/standards` from the source tree or its equivalent in the image. Install `saxonche==13.1.1` in the build environment first. This step bundles the [document schemas](../contracts/README.md#industry-formats) and compiles the CEN and Peppol rules to XSLT. Build machines need HTTPS access to the publishers and source archives. Runtime validation is local.
 

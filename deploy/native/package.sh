@@ -25,7 +25,8 @@ mkdir -p "$common/runtime/duavia" "$common/locales" "$common/deploy"
 (
     cd "$core"
     tar -cf "$tmp/src.tar" --exclude=node_modules --exclude=dist --exclude=duavia-cdc-go --exclude=duavia-cdc-c \
-        admin locales/admin contracts connector runtime/native runtime/sql runtime/duavia/portal \
+        --exclude='*.o' --exclude='*.d' --exclude=duavia-service --exclude=duavia-standards --exclude=duavia-recovery \
+        admin locales/admin contracts connector runtime/c runtime/native runtime/sql runtime/duavia/portal \
         deploy/compose.yaml deploy/Dockerfile deploy/native .dockerignore
 )
 tar -xf "$tmp/src.tar" -C "$common"

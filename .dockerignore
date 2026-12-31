@@ -18,3 +18,7 @@ runtime/duavia/standards
 **/node_modules
 **/dist
 **/__pycache__
+runtime/c/**/*.o
+runtime/c/**/*.d
+runtime/c/duavia-*
+connector/c/duavia-cdc-c

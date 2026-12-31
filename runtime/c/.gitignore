@@ -1,0 +1,5 @@
+*.o
+*.d
+/duavia-service
+/duavia-recovery
+/duavia-standards

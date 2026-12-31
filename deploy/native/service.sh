@@ -52,8 +52,6 @@ prepare_service(){
 }
 build_native(){
     export PATH="$PATH:/usr/sbin:/usr/local/sbin"
-    command -v xmllint >/dev/null
-    command -v nginx >/dev/null
     build=$(mktemp -d "$base/.build.XXXXXXXX")
     trap 'rm -rf "$build"' EXIT
     (cd "$core"; sh deploy/native/build.sh "$worker" "$build")
@@ -73,10 +71,12 @@ build_native(){
     mv "$build" "$base/native"
     trap - EXIT
     if [ -d "$base/native/old" ]; then rm -rf "$base/native/old"; fi
+    case "${DUAVIA_FPM:-}" in *[!A-Za-z0-9._/-]*) exit 2 ;; esac
     cat >"$base/run" <<EOF
 #!/bin/sh
 export DUAVIA_HOME="$state" DUAVIA_MASTER="$base/master" DUAVIA_ROOT="$base/native/duavia"
 export PATH="$base/native/bin:$base/native/tools/node_modules/.bin:$PATH"
+export DUAVIA_FPM="${DUAVIA_FPM:-}"
 export DUAVIA_BIND=127.0.0.1 DUAVIA_TRUSTED_PROXIES="${DUAVIA_TRUSTED_PROXIES:-}"
 exec "$base/native/bin/duavia-service"
 EOF

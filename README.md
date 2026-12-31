@@ -65,7 +65,7 @@ Every installation uses **MySQL 8.4 with InnoDB** for Duavia’s own state. Enab
 | **Shared MySQL 8.4** | Review and approve the generated views and triggers. A trigger records an event in the same transaction as the source write. The change data capture reader follows committed events in the binary log. |
 | **Independent source** | Duavia compares successive snapshots of the mapped records. Several writes between scans can appear as a single change. Choose this mode when the latest observed state is sufficient. |
 
-Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ and Oracle Database 12.2+ over TCPS. SQL Server, MySQL 4.x and early MySQL 5.x use ODBC.
+Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ and Oracle Database 12.2+ over TCPS. SQL Server, MySQL 4.x and early MySQL 5.x use ODBC. The C service also uses the [Oracle ODBC driver](docs/operations.md#choose-the-application-database).
 
 > [!IMPORTANT]
 > Before enabling writes, confirm that direct database changes preserve the monolith’s business rules and required side effects. Leave writes disabled where those rules depend on application code.
@@ -74,13 +74,14 @@ Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQ
 
 This is the PHP edition. Both [PHP](https://github.com/duavia/duavia-php) and [JavaScript](https://github.com/duavia/duavia-js) share the same React Admin Center in English, Romanian, German, French, Spanish and Italian.
 
-From the repository on Linux, select **C** or **Go** for a Python-free installation. Use Docker Compose v2 with BuildKit or install the [native build dependencies](docs/operations.md#select-a-host).
+Choose **C** to compile the coordinator, worker, setup and recovery tools in C. This path requires neither Go nor Python at build time or during operation. **Go** builds the corresponding Go programs without Python. Both choices work on Linux with [native dependencies](docs/operations.md#select-a-host) or Docker Compose v2 and Buildx.
 
 ```sh
-sh duavia install --docker --connector c
+sh duavia doctor --native --connector c
+sh duavia install --native --connector c
 ```
 
-For a native Go installation, run `sh duavia install --native --connector go`. Both connectors work in both modes. The installer builds a Go coordinator and only the selected worker. Python remains an option through the [packaged installer](docs/distribution.md).
+The installer checks dependencies before installation and upgrades. If any are missing, install the suggested packages and repeat the command. For Docker, use `sh duavia install --docker --connector c`. Substitute `--connector go` to choose Go. Python remains available through the [packaged installer](docs/distribution.md).
 
 1. Open `https://localhost:8080/setup` locally. Compare the certificate fingerprint with the terminal and enter the single-use token.
 2. Configure the private database, source and HTTPS origins. Review the proposed SQL before applying it.
@@ -95,7 +96,8 @@ Nginx serves HTTPS. PHP-FPM 7.x or 8.x handles the HTTP API, authentication and 
 | [admin/](admin/) · [locales/](locales/) | React and TypeScript Admin Center and six translations |
 | [runtime/duavia/web/](runtime/duavia/web/) | PHP API, authentication, server-sent events and mapping editors |
 | [connector/c/](connector/c/) · [connector/go/](connector/go/) | C and Go workers |
-| [runtime/native/](runtime/native/) · [runtime/duavia/](runtime/duavia/) · [runtime/sql/](runtime/sql/) | Compiled coordinator, optional Python service and migration SQL |
+| [runtime/c/](runtime/c/) · [runtime/native/](runtime/native/) | C and Go coordinators, setup and recovery tools |
+| [runtime/duavia/](runtime/duavia/) · [runtime/sql/](runtime/sql/) | Optional Python service and migration SQL |
 | [contracts/](contracts/) | OpenAPI components, request examples and message formats |
 | [deploy/](deploy/) · [workflows](.github/workflows/) | Linux installer, container packaging and signed distribution |
 | [docs/](docs/) | Localized guides, [operations and recovery](docs/operations.md) and [acceptance record](docs/acceptance.md) |

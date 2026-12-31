@@ -49,13 +49,18 @@ fi
 if [ -z "$mode" ]; then
     if command -v docker >/dev/null && docker compose version >/dev/null 2>&1 && docker info >/dev/null 2>&1; then mode=docker; else mode=native; fi
 fi
-if [ "$action" = doctor ] && [ ! -f "$base/deployment" ]; then
+if [ "$action" = doctor ] && [ ! -f "$base/deployment" ] && [ -z "$worker" ]; then
     uname -sm
     if [ -r /etc/os-release ]; then grep '^PRETTY_NAME=' /etc/os-release; fi
     printf '%s %s\n' "$mode" "$base"
     exit 0
 fi
 case "$worker" in c|go) ;; *) printf 'duavia install --connector c|go\n' >&2; exit 2 ;; esac
+if [ "$action" = install ] || [ "$action" = upgrade ] || { [ "$action" = doctor ] && [ ! -f "$base/deployment" ]; }; then
+    . "$core/deploy/native/requirements.sh"
+    check_host
+    if [ "$action" = doctor ]; then exit 0; fi
+fi
 if [ -L "$base" ] || [ -L "$state" ]; then exit 2; fi
 mkdir -p "$base"
 [ "$(stat -c %u "$base")" = "$(id -u)" ]

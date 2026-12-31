@@ -4,18 +4,33 @@
 
 The [PHP edition](https://github.com/duavia/duavia-php) and [Node.js edition](https://github.com/duavia/duavia-js) share the React Admin Center, connector selection and event processor. The native web server requirements below apply to PHP. Use the JavaScript repository for Node.js build instructions.
 
-At installation select `--connector python`, `--connector go` or `--connector c`. The selected worker follows the MySQL 8.4 outbox even when the source database is separate. It processes transactions, selects destinations and fields, drives Inbox operations, handles retries and sends HTTPS requests, including SNS, SQS and Cloudflare Queues. The Go coordinator for C and Go provides database access, authorization, projections, credentials and signing. These installations work without Python, including setup, maintenance and Docker builds. The Python service is selected separately.
+Choose `--connector c`, `--connector go` or `--connector python` at installation. The worker follows the MySQL 8.4 outbox even when the source database is separate. It processes committed transactions, selects destinations and fields, drives Inbox operations, handles retries and sends HTTPS requests, including SNS, SQS and Cloudflare Queues. The coordinator handles database access, permissions, projections, credentials and signing.
 
-For C or Go, use `sh duavia install --connector c` or `sh duavia install --connector go` from the source checkout. Add `--native` or `--docker` to choose the mode explicitly. Source builds require Go 1.26+, a C compiler, unixODBC development headers, Node.js 22.13+, npm and xmllint. Install Composer for the PHP edition. The JS edition also needs a C++20 compiler and Node headers. Docker builds install their own toolchains. For C install a C11 compiler, Make, pkg-config and development packages for MariaDB Connector/C 3.3+, json-c, zlib, Zstandard, libcurl and OpenSSL. Install the matching runtime libraries and trusted CA certificates on the host.
+The C option compiles its own coordinator, worker, setup, standards and recovery tools. It requires neither Go nor Python for native or Docker builds, setup, operation or recovery. The Go option compiles the corresponding Go programs without Python. Both are available from the source checkout on Linux distributions that provide the required toolchain and libraries.
+
+For a native C installation, run these commands from the edition checkout.
+
+```sh
+sh duavia doctor --native --connector c
+sh duavia install --native --connector c
+```
+
+Use `--docker` for Docker or `--connector go` for Go. Before the first installation, `doctor` reads the Linux distribution information and checks the selected host dependencies. Both `install` and `upgrade` repeat the checks before changing the service. When a package is missing or outdated, the launcher lists the requirement and suggests a command for apt-get, DNF, YUM, apk, pacman or Zypper when available. Run the package command as an administrator, then repeat the original command. Other distributions can supply equivalent packages directly.
+
+| Native build | Required tools and libraries |
+| --- | --- |
+| Common | Nginx, Node.js 22.13 or newer, npm, xmllint, trusted CA certificates and a C compiler. PHP needs Composer, PHP CLI and PHP-FPM. JavaScript needs a C++20 compiler and Node headers matching the runtime. |
+| C | A compiler supporting GNU C11, Make, pkg-config and development packages for MariaDB Connector/C 3.3+, json-c 0.15+, zlib, Zstandard, libcurl, OpenSSL libcrypto, libarchive, libxml2, PCRE2 (8-bit), libpq, unixODBC, SQLite and GMP. Keep the matching shared libraries installed. |
+| Go | Go 1.26 or newer and unixODBC development headers for the database drivers. |
 
 Start with the [signed distribution](distribution.md). Publication of a ready-to-install package is a separate maintainer operation. Use the same verified CLI file and installation identity throughout the life of an installation.
 
-`duavia doctor` uses the Linux operating system identification files, kernel and CPU architecture, free storage and local executable paths. It checks access to the Docker daemon and Compose. Host setup uses no distribution package manager. Prepare system dependencies through the operating system's own supported channels.
+On an existing installation, `sh duavia doctor` requests diagnostics from the local service. Keep the same installation directory and service account for maintenance.
 
 | Mode | Host requirements |
 | --- | --- |
 | Both | Linux, a POSIX shell, curl, flock, OpenSSL with certificate SAN support, an interactive terminal, a private installation directory, port 8080 free on loopback and at least 1 GiB free before installation. Plan separate capacity for queues, backups and binlogs. |
-| Docker | A reachable Docker engine with Compose v2 on amd64 or arm64, access to the pinned image and a private route to MySQL. The container runs with an unprivileged UID. |
+| Docker | A reachable Docker engine with Compose v2 and Buildx, access to the build inputs and a private route to MySQL. The image build supplies its own compilers and development libraries. The service runs with an unprivileged UID. |
 | Native | Nginx, PHP-FPM 7.x or 8.x with JSON, OpenSSL and PDO MySQL. Use libmysqlclient 8.x from 8.0.4, or mysqlnd with PHP 7.4.4 and newer. Only the Python option needs Python 3.11+, `venv` and `ensurepip`. |
 | Backup | The Docker path uses an ephemeral MySQL 8.4 client. Native hosts need compatible `mysqldump` and `mysql` executables. Both require the MySQL CA file and a dedicated backup or restoration account. |
 
@@ -37,12 +52,12 @@ Each installation serves one application database. The shared option uses the Du
 | MySQL 5.5.3 through 9.x, MariaDB | Host, port, database, user and password over verified TLS. |
 | PostgreSQL 12+ | Verified TLS and the account's current schema. |
 | SQLite 3.37+ | Absolute path to an existing file in the service filesystem. Grant access to its directory for journaling when enabling writes. |
-| Oracle Database 12.2+ | TCPS listener, service name and user schema. |
+| Oracle Database 12.2+ | TCPS listener, host, port, service name and user schema. With C, install the Oracle ODBC driver and register it in unixODBC under the exact name `Oracle`. |
 | Microsoft SQL Server | A unixODBC DSN with a SQL Server driver and the account's default schema. |
 
-For ODBC, install the matching vendor driver and configure the DSN with authentication and transport settings for the service user. For containers, provide the driver and DSN inside the container. Mount any SQLite database directory at the configured path.
+For SQL Server and legacy MySQL, configure the unixODBC DSN with authentication and transport settings for the service user. For Oracle with C, the coordinator builds a TCPS connection descriptor using the host, port and service name. Configure Oracle client trust for the server certificate and enable access to the wallet or trust store for the service user. In Docker, supply the vendor driver and its configuration inside the service container. Mount any SQLite database directory at the configured path.
 
-Independent sources use direct reads. On approval, Duavia records an initial projection in `ixl_source_rows` without publishing historical data. The worker compares snapshots of the mapped records five seconds after each pass. Changes between snapshots can merge or go unobserved. Size the database for the scan cost and stored projections. Shared MySQL 8.4 uses transactional triggers and binlog capture instead.
+Independent sources use direct reads. On approval, Duavia records an initial projection in `ixl_source_rows` without publishing historical data. For PostgreSQL, SQL Server and Oracle, administrators can enable [native change capture](integrations.md). With native capture disabled, the worker compares snapshots of mapped records five seconds after each pass. Changes between snapshots can merge or go unobserved. Size the database for the scan cost and stored projections. Shared MySQL 8.4 uses transactional triggers and binlog capture.
 
 Writes require a transactional source. Enable them during setup to include the `ixl_receipts` table in the source plan. The source transaction saves a receipt so a retry can finish an interrupted Inbox operation. Include receipts in coordinated backups. Grant the source account SELECT on mapped tables, the DML required by the approved operations and access to receipts. Nontransactional tables are read-only. Source and Duavia transactions commit separately. Confirm direct DML is appropriate before approving each writable object.
 
@@ -106,6 +121,8 @@ Duavia handles [supported document shapes and methods](../contracts/README.md#vi
 
 ## Backup, restore and rotation
 
+From the source checkout, use `sh duavia backup`, `sh duavia restore <backup-directory>` and `sh duavia rotate-key`. The launcher selects the installed connector's recovery program. The C program uses the C runtime libraries listed above. Docker recovery reads the helper and SQL definitions from the installed image and runs MySQL 8.4 clients in a temporary container. Keep that image available locally and allow space for a private copy of the SQL dump during restore. The archive covers Duavia's managed tables and protected files. Preserve the master key and any independent source receipts separately.
+
 Coordinate a consistent backup of the application database before using `duavia backup`. Quiesce source writers and administrative changes. Supply the matching database target, backup credentials and CA when prompted. The CLI pauses processing, captures the managed tables in one MySQL snapshot, copies the protected configuration and certificates, and records the installation schema and file authentication values. Treat the entire backup directory as confidential. Put it in encrypted offline storage with separate key custody. Save the original CLI and exact runtime distribution alongside the recovery record.
 
 Restore the coordinated application snapshot and the original master key first. With the installation running locally and all source writers stopped, execute `duavia restore <backup-directory>`. The CLI checks the backup, key, schema, host and database before replacing the managed tables. Restore stays paused. Review the saved source definitions, restored sessions, external aliases, deduplication, checkpoint and deliveries already accepted by recipients. Revoke stale sessions. Reconcile before resuming.
@@ -126,6 +143,6 @@ If interrupted with `rotation` present in the installation directory, protect it
 
 ### Upgrade or remove an installation
 
-For an upgrade, verify the new signed installer first. Keep the old distribution and recovery material. Run `duavia upgrade`, review the plan and confirm the migration. On failure keep processing paused and restore the matching package, source schema, configuration and queues as a unit.
+For an upgrade, verify the new installer first. Keep the old distribution and recovery material. For a native C installation run `sh duavia upgrade --native --connector c`. This checks dependencies before stopping the service. Review migration SQL with `sh duavia plan` and confirm it with `sh duavia apply`. On failure keep processing paused and restore the matching package, source schema, configuration and queues as a unit.
 
 For removal, stop source writes and capture a final backup. `duavia uninstall` asks for confirmation and migration credentials. The process removes verified Duavia triggers and stops the service. Source tables, queues, local state and the independent master key remain. Resolve any partial removal before resuming source writes.
