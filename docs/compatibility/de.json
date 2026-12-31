@@ -15,10 +15,10 @@
   "concepts": {
     "canonical": "Definieren Sie auf Basis Ihrer bestehenden Tabellen ein öffentliches Objekt. Jede Verbindung sieht nur die für sie freigegebenen Felder.",
     "message": "Ziehen Sie die Felder auf die entsprechenden externen Feldnamen. Dasselbe Objekt kann als XML eingehen und als MessagePack versendet werden.",
-    "cdc": "Ein Python-Dienst liest bestätigte Änderungen aus dem MySQL-Binärprotokoll. Die Anwendungstabellen durchsucht er dafür nicht.",
-    "outbox": "Ein Trigger speichert das Ereignis in derselben Transaktion wie die Änderung. Ein Rollback macht beides rückgängig.",
+    "cdc": "Bei gemeinsamem MySQL liest CDC bestätigte Änderungen aus dem Binlog. Bei externen Quellen vergleicht Duavia konsistente Momentaufnahmen der zugeordneten Daten. Zwischenstände können zusammenfallen.",
+    "outbox": "Bei gemeinsamem MySQL speichert ein Trigger das Ereignis in derselben Transaktion wie die Änderung. Ein Rollback hebt beides auf.",
     "events": "Ein Admin kann für jede Kombination aus Geltungsbereich, Verbindung und Objekt einmalig einen Erstexport starten. Danach werden Änderungen als Ereignisse übertragen.",
-    "pubsub": "Veröffentlichen Sie Nachrichten über Amazon SNS, stellen Sie sie über Amazon SQS zu oder senden Sie sie direkt per HTTPS. Für jedes Ziel gelten eigene Berechtigungen.",
+    "pubsub": "Wählen Sie für jedes erlaubte Ziel HTTPS, Amazon SNS, Amazon SQS oder Cloudflare Queues.",
     "idempotent": "Die Inbox erkennt wiederholte Anfragen. Bei gleichem Schlüssel und identischen Nutzdaten gibt sie die ursprüngliche Anfrage zurück, ohne den Schreibvorgang zu wiederholen.",
     "correlation": "Verfolgen Sie eine Änderung anhand der Korrelations-ID vom Eingang bis zur Zustellung. Bei einem erneuten Versuch bleibt die Zustellungs-ID erhalten.",
     "dead": "Fehlgeschlagene Zustellungen bleiben sichtbar und lassen sich prüfen und erneut ausführen. Für AWS können Sie eigene Dead-Letter-Queues einrichten."
@@ -32,12 +32,12 @@
     "Bereitstellung"
   ],
   "details": [
-    "MySQL 8.4 mit InnoDB, zeilenbasierter Protokollierung (ROW) und vollständigen Zeilenabbildern (FULL). Die monolithische Anwendung kann in jeder Programmiersprache geschrieben sein. Duavia legt seine technischen Tabellen in derselben Datenbank an.",
+    "Duavia verwendet intern MySQL 8.4 mit InnoDB, Binlog-Format ROW und vollständigen Zeilenabbildern (FULL). Nutzen Sie die gemeinsame Duavia-Datenbank oder eine externe Quelle. Für MySQL 4.x, frühe Versionen von MySQL 5.x und Microsoft SQL Server benötigen Sie einen kompatiblen ODBC-DSN. Direkt unterstützt werden MySQL 5.5.3 bis 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ und Oracle Database 12.2+ über TCPS. Bei externen Schreibzugriffen speichert Duavia die Anfrage-ID zusammen mit der Änderung in derselben Transaktion in ixl_receipts. Wiederholungen führen den Schreibvorgang dadurch nur einmal aus.",
     "Ordnen Sie im Admin-Bereich die Felder für Ein- und Ausgabe zu. Empfangen Sie POST-Anfragen und senden Sie POST, PUT, PATCH oder DELETE über HTTPS mit Bearer-Authentifizierung. Die integrierten Webhooks verwenden signierte Nachrichten.",
     "Wählen Sie für jede Richtung ein Format. Die Feldzuordnung unterstützt verschachtelte Objekte und skalare Felder. Bei XML kommt jedes untergeordnete Element nur einmal vor. Als Binärformat dient MessagePack.",
-    "Unterstützt werden Standard-Themen und Standard-Warteschlangen. SNS kann Nachrichten direkt veröffentlichen oder an SQS weiterleiten. Ein SQS-Worker kann sie an ein HTTPS-Ziel mit Feldzuordnung zustellen. Die AWS-Nachrichtenhüllen verwenden JSON.",
+    "SNS veröffentlicht direkt oder über SQS. SQS kann an HTTPS weiterleiten. Cloudflare Queues benötigt die Konto-ID und ein Token mit Queues Edit. Aktivieren Sie für den Eingang HTTP Pull. Veröffentlichen Sie direkt in die Ausgangswarteschlange oder aktivieren Sie dort HTTP Pull zur Weiterleitung über HTTPS.",
     "Rufen Sie die Duavia-REST-API über HTTPS mit einem Bearer-Token und einem Idempotenzschlüssel auf.",
-    "Betreiben Sie Duavia direkt unter Linux oder mit Docker Compose. Das Admin-Dashboard zeigt die laufenden Aktivitäten per SSE über Nginx und PHP an."
+    "Betrieb unter Linux oder mit Docker Compose. Nginx leitet Authentifizierung, API und SSE an PHP weiter. PHP erstellt die Zuordnungspläne für die internen Python-Dienste. Verwenden Sie PHP-FPM 7.0 bis 8.x mit pdo_mysql und libmysqlclient 8.x ab Version 8.0.4. Ab PHP 7.4.4 ist auch mysqlnd möglich. Die gesamte Duavia-Verwaltung kann im Intranet bleiben, ohne öffentlich über das Internet erreichbar zu sein."
   ],
   "sectors": [
     "Versicherungen",

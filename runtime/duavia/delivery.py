@@ -5,7 +5,7 @@ from time import monotonic
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from . import aws_channels as aws, delivery_store as store, webhooks
+from . import aws_channels as aws, cloudflare_queues as cloudflare, delivery_store as store, webhooks
 from .aws_identity import credentials
 from .db import Db, Fault
 from .events import publish
@@ -19,9 +19,6 @@ ACTIVE, METRICS, POLLS, NEXT = {}, {}, set(), {}
 
 
 class Delivery(Publication):
-    def verify(self, request, body, scope, connection):
-        webhooks.verify(self.db, request, body, scope, connection)
-
     def validate(self, url):
         try:
             webhooks.resolve(url)
@@ -60,12 +57,12 @@ class Delivery(Publication):
         for route in routes:
             pair = route["scope_id"], route["connection_id"]
             tasks = ["send"]
-            if route["channel"] == "aws":
-                if route["queue_url"]:
+            if route["channel"] in ("aws", "cloudflare"):
+                if route["queue_url"] and route["destination"]:
                     tasks.append("queue_url")
                 if route["inbound_queue_url"]:
                     tasks.append("inbound_queue_url")
-                if NEXT.get((pair, "monitor"), 0) <= monotonic():
+                if route["channel"] == "aws" and NEXT.get((pair, "monitor"), 0) <= monotonic():
                     tasks.append("monitor")
             start = NEXT.get(pair, 0) % len(tasks)
             NEXT[pair] = start + 1
@@ -74,7 +71,7 @@ class Delivery(Publication):
                     if ACTIVE.get(pair, 0) >= settings.get("parallel_deliveries", 8):
                         break
                     if kind != "send":
-                        if (pair, kind) in POLLS:
+                        if (pair, kind) in POLLS or NEXT.get((pair, kind), 0) > monotonic():
                             continue
                         POLLS.add((pair, kind))
                     if kind == "monitor":
@@ -87,6 +84,8 @@ class Delivery(Publication):
             target = self.permitted(job)
             if not target:
                 outcome = "blocked", None, "unauthorized", 0
+            elif not from_queue and job["event_id"] and target["channel"] == "cloudflare":
+                outcome = cloudflare.publish(self.db, target, job["body"])
             elif (not from_queue and job["event_id"] and target["channel"] == "aws"
                   and (target["topic_arn"] or target["queue_url"])):
                 outcome = aws.publish(credentials(self.db, target), target, aws_body(job["body"]))
@@ -108,41 +107,45 @@ class Delivery(Publication):
 
     def consume(self, route, kind, settings):
         queue = route[kind]
-        pair = route["scope_id"], route["connection_id"]
         incoming = kind == "inbound_queue_url"
+        if route["channel"] == "cloudflare":
+            return cloudflare.consume(self.db, route, kind, settings,
+                                      lambda body: self.process_queued(route, kind, settings, body))
         clients = credentials(self.db, route)
         for message in aws.receive(clients, queue, incoming, settings["lease_seconds"]):
             if not self.db.running():
                 return
-            body = json.loads(message["Body"])
-            with self.db.sql().cursor() as cur:
-                cur.execute("""SELECT scope_id,connection_id,status,channel,queue_url,inbound_queue_url FROM ixl_connections
-                    WHERE inbound_queue_url=%s OR queue_url=%s""", (queue, queue))
-                sources = cur.fetchall()
-                if (len(sources) != 1 or sources[0]["status"] != "active" or sources[0]["channel"] != "aws"
-                        or sources[0][kind] != queue or pair != (sources[0]["scope_id"], sources[0]["connection_id"])):
-                    raise Fault(409, "queue-owner")
-                if incoming:
-                    from .inbox import Inbox
-                    Inbox(self.db).receive_event(*pair, body["event_id"], body)
-                    done = True
-                else:
-                    job = store.lease(self.db, route, settings, body)
-                    if job:
-                        done = self.send(job, settings, True)
-                    else:
-                        cur.execute("""SELECT body FROM ixl_deliveries WHERE scope_id=%s AND destination_id=%s
-                            AND delivery_id=%s AND status IN ('accepted','abandoned','failed','blocked','retry')""",
-                            (*pair, body["delivery_id"]))
-                        row = cur.fetchone()
-                        done = row and public_event(json.loads(row["body"])) == body
-            if done:
+            if self.process_queued(route, kind, settings, json.loads(message["Body"])):
                 clients.sqs(queue).delete_message(QueueUrl=queue, ReceiptHandle=message["ReceiptHandle"])
+
+    def process_queued(self, route, kind, settings, body):
+        pair = route["scope_id"], route["connection_id"]
+        queue = route[kind]
+        with self.db.sql().cursor() as cur:
+            cur.execute("""SELECT scope_id,connection_id,status,channel,queue_url,inbound_queue_url,destination
+                FROM ixl_connections WHERE inbound_queue_url=%s OR queue_url=%s""", (queue, queue))
+            sources = cur.fetchall()
+            if (len(sources) != 1 or sources[0]["status"] != "active" or sources[0]["channel"] != route["channel"]
+                    or sources[0][kind] != queue or pair != (sources[0]["scope_id"], sources[0]["connection_id"])
+                    or kind == "queue_url" and sources[0]["destination"] != route["destination"]):
+                raise Fault(409, "queue-owner")
+            if kind == "inbound_queue_url":
+                from .inbox import Inbox
+                Inbox(self.db).receive_event(*pair, body["event_id"], body)
+                return True
+            job = store.lease(self.db, route, settings, body)
+            if job:
+                return self.send(job, settings, True)
+            cur.execute("""SELECT body FROM ixl_deliveries WHERE scope_id=%s AND destination_id=%s
+                AND delivery_id=%s AND status IN ('accepted','abandoned','failed','blocked','retry')""",
+                (*pair, body["delivery_id"]))
+            row = cur.fetchone()
+            return row and public_event(json.loads(row["body"])) == body
 
 
 def _work(pair, route, kind, settings):
     from pymysql import MySQLError
-    db = None
+    db, delay = None, 0
     try:
         db = Db()
         if not db.running():
@@ -157,14 +160,18 @@ def _work(pair, route, kind, settings):
             if job:
                 Delivery(db).send(job, settings, False)
         else:
-            Delivery(db).consume(route, kind, settings)
-    except (Fault, MySQLError, ClientError, BotoCoreError, OSError, TypeError, ValueError, KeyError, AttributeError):
+            delay = Delivery(db).consume(route, kind, settings)
+    except (Fault, MySQLError, ClientError, BotoCoreError, OSError, TypeError, ValueError, KeyError, AttributeError) as error:
+        if route["channel"] == "cloudflare" and kind != "send":
+            delay = max(settings.get("retry_seconds", 5), getattr(error, "after", 0))
         with LOCK:
             gauges = METRICS.setdefault(pair, {})
             gauges["queue_errors"] = gauges.get("queue_errors", 0) + 1
     finally:
         with LOCK:
             ACTIVE[pair] -= 1
+            if delay:
+                NEXT[(pair, kind)] = monotonic() + delay
             POLLS.discard((pair, kind))
         if db:
             db.close()

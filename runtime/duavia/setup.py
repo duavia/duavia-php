@@ -3,18 +3,16 @@ import secrets
 import ssl
 import threading
 import time
-from fastapi import APIRouter, Depends, Request
 import pymysql
 from .access import Access
 from .capture import Capture
-from .db import Db, Fault, get_db, HOME
+from .db import Fault
 from .engine import Engine
 from .install_checks import access_after_install, configuration, credentials, installation_lock, preflight
 from .install_schema import Baseline
 from .mysql_catalog import rows, execute
-from .shape import require
+from .source_plan import source_plan, install_source
 
-router = APIRouter(prefix="/setup")
 _guard = threading.RLock()
 _pending = None
 
@@ -35,26 +33,9 @@ def remember(payload, plan):
     expiry.start()
 
 
-def local(request, cli):
-    host = request.headers.get("host", "")
-    if host not in ("localhost:8080", "127.0.0.1:8080", "localhost", "127.0.0.1"):
-        raise Fault(404, "not-found")
-    origin = request.headers.get("origin")
-    if cli:
-        if origin:
-            raise Fault(403, "invalid-origin")
-    elif origin not in ("https://localhost:8080", "https://127.0.0.1:8080"):
-        raise Fault(403, "invalid-origin")
-
-
 def bootstrap(db, data):
     if db.ready() or not db.exists("token"):
         raise Fault(404, "not-found")
-    token = data.get("token")
-    if not isinstance(token, str) or not secrets.compare_digest(db.read("token").encode(), token.encode()):
-        raise Fault(403, "invalid-token")
-    if time.time() - (HOME / "token").stat().st_mtime > 900:
-        raise Fault(403, "expired-token")
     db.config = configuration(data)
 
 
@@ -98,6 +79,7 @@ def migrate(db, action, data):
             return {"status": "uninstalled"}
         migration = Baseline(db, server)
         plan = migration.plan()
+        source_plan(db, plan)
         if action == "doctor":
             return {"server": server, "pending": len(plan["ddl"])}
         if action == "plan":
@@ -109,6 +91,7 @@ def migrate(db, action, data):
         if db.ready() and plan["ddl"] and not db.exists("paused"):
             raise Fault(409, "pause-required")
         migration.run()
+        install_source(db, plan)
         return initialize(db, data)
 
 
@@ -124,9 +107,7 @@ def dispatch(db, action, data):
         db.clear_migration()
 
 
-@router.post("/{action}")
-def setup(action: str, payload: dict, request: Request, db: Db = Depends(get_db)):
-    local(request, False)
+def setup(db, action, payload):
     with _guard:
         if db.ready() or action not in ("doctor", "plan", "apply"):
             raise Fault(404, "not-found")
@@ -147,12 +128,7 @@ def status(db):
     return result
 
 
-@router.post("/cli/{action}")
-def cli(action: str, payload: dict, request: Request, db: Db = Depends(get_db)):
-    local(request, True)
-    secret = request.headers.get("x-duavia-cli", "")
-    if not db.exists("cli") or not secrets.compare_digest(db.read("cli").encode(), secret.encode()):
-        raise Fault(403, "invalid-cli")
+def cli(db, action, payload):
     if action == "status" or action == "doctor" and (db.ready() or not _pending):
         return status(db)
     if action == "enrollment" and db.ready() and db.exclusive():

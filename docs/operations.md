@@ -2,6 +2,10 @@
 
 ## Select a host
 
+The [PHP edition](https://github.com/duavia/duavia-php) and [Node.js edition](https://github.com/duavia/duavia-js) share the React Admin Center, connector selection and event processor. The native web server requirements below apply to PHP. Use the JavaScript repository for Node.js build instructions.
+
+At installation select the MySQL binlog reader with `--connector python`, `--connector go` or `--connector c`. The interactive prompt defaults to Python. Docker includes all three. For native Go builds install Go 1.25 or newer. For C install a C11 compiler, Make, pkg-config, MariaDB Connector/C 3.3+ development headers, json-c, zlib and Zstandard development packages. The selected reader follows the MySQL 8.4 outbox even when the source database is separate. The Python service applies the same transaction checkpoints, processing and delivery rules to all three readers. Upgrades preserve the installation choice.
+
 Start with the [signed distribution](distribution.md). Publication of a ready-to-install package is a separate maintainer operation. Use the same verified CLI file and installation identity throughout the life of an installation.
 
 `duavia doctor` uses the Linux operating system identification files, kernel and CPU architecture, free storage and local executable paths. It checks access to the Docker daemon and Compose. Host setup uses no distribution package manager. Prepare system dependencies through the operating system's own supported channels.
@@ -10,7 +14,7 @@ Start with the [signed distribution](distribution.md). Publication of a ready-to
 | --- | --- |
 | Both | Linux, Python 3.8+ for the CLI, OpenSSL with certificate SAN support, an interactive terminal, a private installation directory, port 8080 free on loopback and at least 1 GiB free before installation. Plan separate capacity for queues, backups and binlogs. |
 | Docker | A reachable Docker engine with Compose v2 on amd64 or arm64, access to the pinned image and a private route to MySQL. The container runs with an unprivileged UID. |
-| Native | Python 3.11+ with `venv` and `ensurepip`, Nginx, PHP-FPM with OpenSSL and PDO MySQL, and access to packages compatible with the host architecture. Set `DUAVIA_PYTHON` to the Python executable if needed. |
+| Native | Python 3.11+ with `venv` and `ensurepip`, Nginx, PHP-FPM 7.x or 8.x with JSON, OpenSSL and PDO MySQL. Use libmysqlclient 8.x from 8.0.4, or mysqlnd with PHP 7.4.4 and newer. Set `DUAVIA_PYTHON` to the Python executable if needed. |
 | Backup | The Docker path uses an ephemeral MySQL 8.4 client. Native hosts need compatible `mysqldump` and `mysql` executables. Both require the MySQL CA file and a dedicated backup or restoration account. |
 
 `duavia install` prefers a usable Docker deployment and otherwise selects native mode. Use `duavia install --native` on hosts with rootless Docker. An explicit `--docker` or `--native` selection fixes the mode for the installation. Use `--lang` with `en`, `ro`, `de`, `fr`, `es` or `it` to override host language detection.
@@ -19,9 +23,30 @@ Root installations default to `/opt/duavia`. User installations default to `$XDG
 
 Native mode creates a private virtual environment and uses a system or user systemd unit when the appropriate service manager is available. Otherwise it launches a detached process. For that mode, arrange startup through the host's supervisor and use `duavia resume` only when processing should resume. A user systemd service needs an active user manager after logout.
 
-## Prepare MySQL
+## Choose the application database
 
-Use one existing MySQL 8.4 database, InnoDB source tables, row-based binary logging, full row images and a unique replication server ID. Keep binary logs for longer than the longest expected outage plus recovery time. Require TLS with a CA that validates the configured MySQL hostname. Use a private DNS name or private network. On Docker, `DUAVIA_NETWORK` selects an existing network. `host.docker.internal` resolves to the configured host gateway. Keep the database port private.
+The entire graphical Admin Center can stay on the intranet. Use an internal DNS name with HTTPS, route the Admin host only inside the private network and configure the Admin CIDR. Give partners access only to the API host where needed. Nginx sends dynamic requests to PHP-FPM. PHP authenticates users and integrations and compiles object and REST mappings into JSON. Internal Python workers receive execution commands over a private Unix socket.
+
+Each installation serves one application database. The shared option uses the Duavia MySQL database directly. To connect an independent source, select the driver on the source step and provide a dedicated account. The application does not need a binary log in this mode.
+
+| Independent source | Connection |
+| --- | --- |
+| MySQL 4.x and early 5.x | A unixODBC DSN with a driver matching the server protocol, character set and authentication. Use an isolated local connection or private tunnel for legacy servers. |
+| MySQL 5.5.3 through 9.x, MariaDB | Host, port, database, user and password over verified TLS. |
+| PostgreSQL 12+ | Verified TLS and the account's current schema. |
+| SQLite 3.37+ | Absolute path to an existing file in the service filesystem. Grant access to its directory for journaling when enabling writes. |
+| Oracle Database 12.2+ | TCPS listener, service name and user schema. |
+| Microsoft SQL Server | A unixODBC DSN with a SQL Server driver and the account's default schema. |
+
+For ODBC, install the matching vendor driver and configure the DSN with authentication and transport settings for the service user. For containers, provide the driver and DSN inside the container. Mount any SQLite database directory at the configured path.
+
+Independent sources use direct reads. On approval, Duavia records an initial projection in `ixl_source_rows` without publishing historical data. The worker compares snapshots of the mapped records five seconds after each pass. Changes between snapshots can merge or go unobserved. Size the database for the scan cost and stored projections. Shared MySQL 8.4 uses transactional triggers and binlog capture instead.
+
+Writes require a transactional source. Enable them during setup to include the `ixl_receipts` table in the source plan. The source transaction saves a receipt so a retry can finish an interrupted Inbox operation. Include receipts in coordinated backups. Grant the source account SELECT on mapped tables, the DML required by the approved operations and access to receipts. Nontransactional tables are read-only. Source and Duavia transactions commit separately. Confirm direct DML is appropriate before approving each writable object.
+
+## Prepare Duavia storage
+
+Use MySQL 8.4 with InnoDB, row-based binary logging, full row images and a unique replication server ID. Keep binary logs for longer than the longest expected outage plus recovery time. Require TLS with a CA that validates the configured MySQL hostname. Use a private DNS name or private network. On Docker, `DUAVIA_NETWORK` selects an existing network. `host.docker.internal` resolves to the configured host gateway. Keep the database port private.
 
 Separate the MySQL identities and scope grants to the installation. The compiler checks the privileges required by each plan. An account used as a trigger definer must remain valid while the triggers run.
 
@@ -55,6 +80,10 @@ Save the draft, inspect its public fields, SQL and propagation cost, then have t
 Only an Admin can start the initial export manually in Admin Center. Select the data scope, connection and object. Check the authorized fields and destination before starting. Each combination allows one initial export. Duavia never schedules exports, and an external integration can only [read its own authorized batches](../contracts/README.md#read-the-initial-export) using GET.
 
 Duavia captures up to 500 records per transaction and saves the cursor with the records. After an interruption, resolve the cause and resume processing. Capture continues under the original `batch_id` at the last committed cursor. Check delivery counts separately after capture completes. CDC supplies subsequent changes.
+
+### Use Cloudflare Queues
+
+Select **Cloudflare Queues** on a connection. Enter the account ID and a token with Queues Edit. For inbound events, configure the input queue ID and enable an [HTTP pull consumer](https://developers.cloudflare.com/queues/configuration/pull-consumers/). Duavia acknowledges a JSON event after durable Inbox acceptance. Use a separate output queue ID for [direct publication](https://developers.cloudflare.com/queues/examples/publish-to-a-queue-via-http/). To forward output to an HTTPS destination, enable HTTP pull on that queue as well and enter the destination. REST mappings apply at the final HTTPS step. Configure retry and dead-letter policies on Cloudflare. Deduplicate messages by event ID.
 
 ### Map an external REST API
 

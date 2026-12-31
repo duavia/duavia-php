@@ -15,10 +15,10 @@
   "concepts": {
     "canonical": "Definisci un unico oggetto pubblico a partire dalle tabelle esistenti. Ogni connessione vede solo i campi che è autorizzata a leggere.",
     "message": "Trascina ogni campo sul nome esterno corrispondente. Lo stesso oggetto può arrivare in XML e uscire in MessagePack.",
-    "cdc": "Un servizio Python segue le modifiche confermate nel log binario di MySQL. Non esegue mai scansioni delle tabelle dell’applicazione per individuare gli aggiornamenti.",
-    "outbox": "Un trigger salva l’evento nella stessa transazione della modifica. Un rollback annulla entrambi.",
+    "cdc": "Nel database MySQL condiviso, CDC legge le modifiche confermate dal log binario. Per le origini esterne, Duavia confronta istantanee coerenti dei dati mappati. Più modifiche possono apparire come una sola.",
+    "outbox": "Nel database MySQL condiviso, un trigger salva l’evento nella stessa transazione della modifica. Un rollback annulla entrambi.",
     "events": "Un utente con il ruolo Admin può avviare una sola esportazione iniziale per ogni combinazione di ambito dei dati, connessione e oggetto. Da quel momento le modifiche vengono trasmesse come eventi.",
-    "pubsub": "Pubblica su Amazon SNS, consegna tramite Amazon SQS o invia direttamente via HTTPS. Ogni destinazione ha i propri permessi.",
+    "pubsub": "Scegli HTTPS, Amazon SNS, Amazon SQS o Cloudflare Queues per ogni destinazione autorizzata.",
     "idempotent": "Inbox riconosce i tentativi ripetuti. Se invii di nuovo la stessa chiave e lo stesso contenuto, ottieni la richiesta originale senza ripetere la scrittura.",
     "correlation": "Segui una modifica dalla ricezione alla consegna tramite l’ID di correlazione. I nuovi tentativi mantengono lo stesso ID di consegna.",
     "dead": "Le consegne non riuscite restano visibili per consentirti di esaminarle e riprovare. I percorsi AWS possono usare code dedicate ai messaggi non recapitati."
@@ -32,12 +32,12 @@
     "Distribuzione"
   ],
   "details": [
-    "MySQL 8.4 con InnoDB, log binario in modalità ROW e immagini delle righe in modalità FULL. Il monolite può essere scritto in qualsiasi linguaggio di programmazione. Duavia salva le proprie tabelle tecniche nello stesso database.",
+    "Duavia usa internamente MySQL 8.4 con InnoDB, log binario in formato ROW e immagini complete delle righe (FULL). Condividi il database di Duavia o collega un’origine esterna. Per MySQL 4.x, le prime versioni di MySQL 5.x e Microsoft SQL Server serve un DSN ODBC compatibile. Puoi collegare direttamente MySQL da 5.5.3 a 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ e Oracle Database 12.2+ tramite TCPS. Per le scritture esterne, Duavia registra l’ID della richiesta in ixl_receipts nella stessa transazione della modifica. Un nuovo tentativo non ripete la scrittura.",
     "Configura le mappature in entrata e in uscita in Admin. Ricevi richieste POST e invia POST, PUT, PATCH o DELETE via HTTPS con autenticazione Bearer. I webhook nativi usano messaggi firmati.",
     "Scegli un formato per ciascuna direzione. I record mappati supportano oggetti annidati e campi scalari. In XML ogni elemento figlio può comparire una sola volta sotto lo stesso elemento padre. Il formato binario è MessagePack.",
-    "Topic e code standard. SNS può pubblicare direttamente o inviare messaggi a SQS. Un processo che legge da SQS può consegnarli a una destinazione HTTPS con mappatura dei campi. I messaggi AWS sono incapsulati in JSON.",
+    "SNS pubblica direttamente o tramite SQS, che può consegnare via HTTPS. Per Cloudflare Queues inserisci l’ID dell’account e un token con il permesso Queues Edit. Abilita HTTP Pull in entrata. Pubblica direttamente nella coda in uscita o abilita anche qui HTTP Pull per inoltrare via HTTPS.",
     "Chiama l’API REST di Duavia tramite HTTPS con un token Bearer e una chiave di idempotenza.",
-    "Esegui Duavia in modalità nativa su Linux o usa Docker Compose. La dashboard di Admin mostra l’attività in tempo reale con SSE tramite Nginx e PHP."
+    "Installa Duavia su Linux o con Docker Compose. Nginx inoltra autenticazione, API e SSE a PHP, che genera i piani di mappatura per i servizi Python interni. Usa PHP-FPM da 7.0 a 8.x con pdo_mysql collegato a libmysqlclient 8.x dalla versione 8.0.4. Da PHP 7.4.4 puoi usare anche mysqlnd. L’intera interfaccia di amministrazione di Duavia può restare nella rete intranet senza essere pubblicata su Internet."
   ],
   "sectors": [
     "Assicurazioni",

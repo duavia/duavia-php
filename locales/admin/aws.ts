@@ -18,7 +18,7 @@ export const aws = {
   "secretAccessKey": ["Secret access key","Cheie secretă de acces","Geheimer Zugriffsschlüssel","Clé d’accès secrète","Clave secreta de acceso","Chiave di accesso segreta"],
   "sessionToken": ["Session token","Token de sesiune","Sitzungstoken","Jeton de session","Token de sesión","Token di sessione"],
   "connectAws": ["Verify and save","Verifică și salvează","Prüfen und speichern","Vérifier et enregistrer","Verificar y guardar","Verifica e salva"],
-  "published": ["Published to SNS","Publicat în SNS","In SNS veröffentlicht","Publié sur SNS","Publicado en SNS","Pubblicato su SNS"],
+  "published": ["Published","Publicat","Veröffentlicht","Publié","Publicado","Pubblicato"],
   "aws": ["AWS","AWS","AWS","AWS","AWS","AWS"],
   "aws-key-required": ["Choose an AWS identity","Alege o identitate AWS","AWS-Identität auswählen","Choisissez une identité AWS","Selecciona una identidad AWS","Seleziona un’identità AWS"],
   "aws-key-invalid": ["Check your AWS access keys","Verifică cheile de acces AWS","AWS-Zugriffsschlüssel prüfen","Vérifiez les clés d’accès AWS","Revisa las claves de acceso AWS","Verifica le chiavi di accesso AWS"],

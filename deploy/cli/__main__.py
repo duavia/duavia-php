@@ -11,6 +11,7 @@ import sys
 import time
 from pathlib import Path
 from archive import backup, credentials, restore
+from connector import OPTIONS, choose
 from host import BASE, STATE, DEPLOY, fail, requirements, secure_base, store
 from messages import LANGUAGES, language, msg
 from rotation import PENDING, rotate
@@ -57,8 +58,9 @@ def confirm(action):
         fail("cancel")
 
 
-def install(mode, owner):
+def install(mode, owner, connector):
     interactive()
+    choose(connector, owner)
     secrets_setup(owner)
     prepare(mode, owner)
     token = None
@@ -91,7 +93,7 @@ def operation(args, mode, owner):
         display(rotate(mode, owner, cli))
         return
     if action == "install":
-        install(mode, owner)
+        install(mode, owner, args.connector)
         return
     if action in ("plan", "apply"):
         auth = {}
@@ -144,11 +146,14 @@ def main():
     parser.add_argument("action", choices=actions)
     parser.add_argument("path", nargs="?")
     parser.add_argument("--lang", choices=LANGUAGES)
+    parser.add_argument("--connector", choices=OPTIONS)
     modes = parser.add_mutually_exclusive_group()
     for mode in ("native", "docker"):
         modes.add_argument("--" + mode, action="store_const", const=mode, dest="mode")
     args = parser.parse_args()
     language(args.lang)
+    if args.connector and args.action != "install":
+        parser.error("--connector: duavia install")
     if args.path and args.action != "restore":
         parser.error(args.path)
     if args.action == "doctor" and not DEPLOY.exists():

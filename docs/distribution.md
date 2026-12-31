@@ -1,6 +1,6 @@
 # Duavia distribution
 
-Only an authorized maintainer can start the [distribution workflow](https://github.com/duavia/duavia/actions/workflows/image.yml) manually on `main`. Publishing requires prior approval. Repository pushes and pull requests do not publish artifacts.
+Only an authorized maintainer can start the [distribution workflow](https://github.com/duavia/duavia-php/actions/workflows/image.yml) manually on `main`. Publishing requires prior approval. Repository pushes and pull requests do not publish artifacts.
 
 ## Packaging
 
@@ -21,7 +21,7 @@ Use a clean directory, ORAS 1.2 or newer and Cosign 3 or newer on the Linux host
 ```sh
 oras pull ghcr.io/duavia/distribution:main
 cosign verify-blob --bundle duavia.sigstore.json \
-  --certificate-identity https://github.com/duavia/duavia/.github/workflows/image.yml@refs/heads/main \
+  --certificate-identity https://github.com/duavia/duavia-php/.github/workflows/image.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia
 ```
 

@@ -98,7 +98,7 @@ def receive_ixl(inbox, client, mapping, payload, idem, expected):
     require(expected is None, "unexpected-header")
     require(payload.get("object_key") == mapping["object_key"] and payload.get("operation") == mapping["operation"],
             "event-operation")
-    reverse = {path: key for key, path in mapping["fields"].items()}
+    reverse = mapping["compiled"]["tree"]
     for attr in ("data", "expected"):
         if attr in payload:
             values = document(payload[attr], reverse.keys())

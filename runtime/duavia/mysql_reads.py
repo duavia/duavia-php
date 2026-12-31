@@ -23,9 +23,13 @@ class Reads:
             parsed = self.keys.local(field["mapping"], parsed)
         return self.bind(parsed)
 
+    def comparison(self, key):
+        column = quote(key)
+        return f"CAST({column} AS BINARY)" if self.shape.fields[key]["type"] == "string" else column
+
     def condition(self, expr, depth=0):
         if not expr and not depth:
-            return "TRUE"
+            return "1=1"
         require(depth <= 10 and isinstance(expr, dict) and expr, "invalid-filter")
         for group in ("and", "or"):
             if group in expr:
@@ -35,9 +39,7 @@ class Reads:
                 return "(" + join.join(self.condition(child, depth + 1) for child in children) + ")"
         key, op, value = expr.get("field"), expr.get("op"), expr.get("value")
         require(set(expr) <= {"field", "op", "value"} and key in self.shape.fields, "unknown-filter")
-        column, field = quote(key), self.shape.fields[key]
-        if field["type"] == "string":
-            column = f"CAST({column} AS BINARY)"
+        column, field = self.comparison(key), self.shape.fields[key]
         if op == "isNull":
             require(type(expr.get("value", True)) is bool, "null-filter")
             return column + (" IS NOT NULL" if value is False else " IS NULL")
@@ -53,7 +55,7 @@ class Reads:
         column, desc = self.order[index]
         value = cursor[index]
         if value is None:
-            clause = "FALSE" if desc else column + " IS NOT NULL"
+            clause = "1=0" if desc else column + " IS NOT NULL"
         elif desc:
             clause = f"({column}<{self.bind(value)} OR {column} IS NULL)"
         else:
@@ -63,7 +65,7 @@ class Reads:
         same = column + (" IS NULL" if value is None else "=" + self.bind(value))
         return "(" + clause + " OR (" + same + " AND " + self.seek(cursor, index + 1) + "))"
 
-    def page(self, op, fields, filters, sort, after, limit, export):
+    def sort_fields(self, op, fields, sort, limit, export):
         require(type(limit) is int and 0 < limit <= (500 if export else 200), "invalid-limit")
         sort = sort or []
         require(type(sort) is list and len(sort) <= 8, "invalid-sort")
@@ -71,7 +73,10 @@ class Reads:
         for rule in sort:
             key = rule.get("field")
             require(key in fields and key in approved and type(rule.get("desc", False)) is bool, "sort-denied")
-            self.order.append((quote(key), rule.get("desc", False)))
+            yield key, rule.get("desc", False)
+
+    def page(self, op, fields, filters, sort, after, limit, export):
+        self.order.extend((quote(k), desc) for k, desc in self.sort_fields(op, fields, sort, limit, export))
         self.order.append(("_key", False))
         columns = [f"{col} AS _s{i}" for i, (col, _) in enumerate(self.order)]
         order = [col + (" DESC" if desc else " ASC") for col, desc in self.order]

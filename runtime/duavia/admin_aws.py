@@ -24,17 +24,21 @@ def options(cur, actor):
     return dict(regions=regions(), configured=[row["connection_id"] for row in cur.fetchall()])
 
 
+def retained(cur, db, scope, connection, kind):
+    cur.execute("""SELECT material FROM ixl_credentials WHERE scope_id=%s AND connection_id=%s
+                   AND kind=%s AND status='active' AND revoked_at IS NULL AND valid_from<=UTC_TIMESTAMP(6)
+                   AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP(6)) ORDER BY valid_from DESC LIMIT 1 FOR UPDATE""",
+                (scope, connection, kind))
+    row = cur.fetchone()
+    if not row:
+        raise Fault(409, "aws-key-required" if kind == "aws" else "cloudflare-token-required")
+    return json.loads(db.open(row["material"]))
+
+
 def identity(cur, db, scope, connection, aws):
     mode, region = aws.get("auth"), aws["region"]
     if mode == "keep":
-        cur.execute("""SELECT material FROM ixl_credentials WHERE scope_id=%s AND connection_id=%s
-                       AND kind='aws' AND status='active' AND revoked_at IS NULL AND valid_from<=UTC_TIMESTAMP(6)
-                       AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP(6)) ORDER BY valid_from DESC LIMIT 1 FOR UPDATE""",
-                    (scope, connection))
-        row = cur.fetchone()
-        if not row:
-            raise Fault(409, "aws-key-required")
-        stored = json.loads(db.open(row["material"]))
+        stored = retained(cur, db, scope, connection, "aws")
         stored["region"] = region
         return stored
     if mode == "iam":
@@ -80,31 +84,25 @@ def route(cur, db, actor, connection, body, transport):
     require(mode != "combined" or output and sns_errors, "aws-route")
     require(not output or destination and sqs_errors, "aws-route")
     route_key(dict(channel="aws", topic_arn=topic, queue_url=output, destination=destination))
-    if output or incoming:
-        urls = tuple(v for v in (output, incoming) if v)
-        cur.execute("""SELECT connection_id FROM ixl_connections WHERE NOT (scope_id=%s AND connection_id=%s)
-                       AND (queue_url IN %s OR inbound_queue_url IN %s) LIMIT 1 FOR UPDATE""",
-                    (actor.scope, connection, urls, urls))
-        if cur.fetchone():
-            raise Fault(409, "queue-owner")
     credentials = identity(cur, db, actor.scope, connection, aws)
     route_values = (topic, output, incoming, sns_errors, sqs_errors)
     transport.validate_queues(*route_values, credentials)
     return route_values, credentials
 
 
-def store(cur, db, scope, connection, credentials):
-    cur.execute("""SELECT material, (valid_from<=UTC_TIMESTAMP(6) AND revoked_at IS NULL
+def store(cur, db, scope, connection, channel, credentials):
+    cur.execute("""SELECT kind,material, (valid_from<=UTC_TIMESTAMP(6) AND revoked_at IS NULL
                    AND (expires_at IS NULL OR expires_at>UTC_TIMESTAMP(6))) AS usable
                    FROM ixl_credentials WHERE scope_id=%s AND connection_id=%s
-                   AND kind='aws' AND status='active' ORDER BY valid_from DESC FOR UPDATE""", (scope, connection))
+                   AND kind IN ('aws','cloudflare') AND status='active' ORDER BY valid_from DESC FOR UPDATE""", (scope, connection))
     previous = cur.fetchall()
-    if credentials and len(previous) == 1 and previous[0]["usable"] and credentials == json.loads(db.open(previous[0]["material"])):
+    if (credentials and len(previous) == 1 and previous[0]["usable"] and previous[0]["kind"] == channel
+            and credentials == json.loads(db.open(previous[0]["material"]))):
         return
     if previous:
         cur.execute("""UPDATE ixl_credentials SET revoked_at=UTC_TIMESTAMP(6),status='revoked' WHERE scope_id=%s
-                    AND connection_id=%s AND kind='aws' AND status='active'""", (scope, connection))
+                    AND connection_id=%s AND kind IN ('aws','cloudflare') AND status='active'""", (scope, connection))
     if credentials:
         cur.execute("""INSERT INTO ixl_credentials(scope_id,connection_id,credential_id,kind,key_id,material)
-                       VALUES(%s,%s,%s,'aws',%s,%s)""",
-                    (scope, connection, random_id(), db.key_id, db.seal(json.dumps(credentials))))
+                       VALUES(%s,%s,%s,%s,%s,%s)""",
+                    (scope, connection, random_id(), channel, db.key_id, db.seal(json.dumps(credentials))))

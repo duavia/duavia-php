@@ -33,9 +33,9 @@ class Migration:
             if ddl:
                 self.changes.append((obj, state["desired_ddl"] if active is not None else None, ddl))
 
-    def preview(self, s):
+    def preview(self, s, external=False):
         costs = []
-        for r in s.links.values():
+        for r in (() if external else s.links.values()):
             group = ",".join(quote(k) for k in r.left)
             not_null = " AND ".join(quote(k) + " IS NOT NULL" for k in r.left)
             count = rows(self.db, "SELECT COUNT(*) AS fanout FROM " + quote(r.parent)
@@ -82,7 +82,7 @@ class Migration:
                 self.db.commit()
                 raise Fault(409, "ddl-failed-" + obj) from error
 
-    def apply(self, shape=None):
+    def apply(self, shape=None, initialize=None):
         execute(self.db, """INSERT INTO ixl_objects(object_key,status) VALUES(%s,'paused')
                              ON DUPLICATE KEY UPDATE status='paused'""", self.key)
         self.db.commit()
@@ -91,6 +91,8 @@ class Migration:
             return
         self.db.begin()
         try:
+            if initialize:
+                initialize(self.db, shape)
             execute(self.db, "DELETE FROM ixl_dependencies WHERE object_key=%s", self.key)
             for table in shape.tables:
                 execute(self.db, """INSERT INTO ixl_dependencies(object_key,path_key,source_table)

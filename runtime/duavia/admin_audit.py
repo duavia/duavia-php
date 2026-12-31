@@ -1,4 +1,3 @@
-import hashlib
 import json
 import re
 from .admin_roles import settings
@@ -14,17 +13,6 @@ def resource(action, body):
 
 def snapshot(cur, db, actor, action, body):
     scope = actor.scope
-    if action == "restMapping":
-        actor.require("Admin")
-        cur.execute("""SELECT connection_id,object_key,direction,operation,method,path,format,root,fields
-                       FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s AND object_key=%s
-                       AND direction=%s AND operation=%s""",
-                    (scope, body.get("connection_id"), body.get("object_key"), body.get("direction"), body.get("operation")))
-        row = cur.fetchone()
-        if row and row["format"] == "ngds":
-            stored = json.loads(row["fields"])
-            row.update(fields=stored["paths"], schema_id=hashlib.md5(stored["schema"].encode()).hexdigest())
-        return row
     if action == "initialExport":
         actor.require("Admin")
         cur.execute("""SELECT object_key,connection_id,batch_id,request_id FROM ixl_initial_exports
@@ -56,7 +44,7 @@ def snapshot(cur, db, actor, action, body):
                        WHERE scope_id=%s AND connection_id=%s AND object_key=%s AND direction=%s AND operation=%s""",
                     (scope, body.get("connection_id"), body.get("object_key"), body.get("direction"), body.get("operation")))
         return cur.fetchone()
-    if action in ("apply", "draft", "objectState"):
+    if action in ("apply", "objectState"):
         cur.execute("SELECT status,draft,definition FROM ixl_objects WHERE object_key=%s", (body.get("object_key"),))
         row = cur.fetchone()
         if row:

@@ -119,8 +119,8 @@ def validate(validator, value):
 
 def encode(mapping, data):
     validator, kinds, _ = compiled_mapping(mapping)
-    for path in mapping["fields"].values():
-        parts = path.split(".")
+    for field, parts in mapping["compiled"]["segments"].items():
+        path = mapping["fields"][field]
         node = data
         for part in parts[:-1]:
             node = node[part]
@@ -137,9 +137,9 @@ def decode(mapping, raw):
     require(isinstance(data, dict), "invalid-ngds-document")
     validate(validator, data)
     result = {}
-    for path in mapping["fields"].values():
+    for field, parts in mapping["compiled"]["segments"].items():
         node = data
-        for part in path.split("."):
+        for part in parts:
             if not isinstance(node, dict) or part not in node:
                 break
             node = node[part]
@@ -149,5 +149,5 @@ def decode(mapping, raw):
             elif isinstance(node, Decimal):
                 require(abs(node.adjusted()) <= 1024, "invalid-ngds-document")
                 node = format(node, "f")
-            result[path] = node
+            result[mapping["fields"][field]] = node
     return result

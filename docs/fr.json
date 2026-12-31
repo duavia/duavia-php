@@ -1,32 +1,35 @@
 {
   "install": [
+    {"title": "Choisir l’édition web", "text": "Choisissez duavia/duavia-php pour PHP-FPM 7 ou 8, ou duavia/duavia-js pour Node.js 22.13 ou une version ultérieure. Les deux éditions partagent la même interface d’administration multilingue en React."},
     {
       "title": "Préparer le serveur",
-      "text": "Prévoyez Linux, OpenSSL, Python 3.8 ou supérieur pour la CLI, 1 Gio libre et le port local 8080 disponible. Le mode natif requiert Python 3.11+, venv, ensurepip, Nginx, PHP 8.2 FPM, OpenSSL et PDO MySQL. Utilisez MySQL 8.4 avec InnoDB, le format ROW et les images de lignes FULL."
+      "text": "Prévoyez Linux, OpenSSL, Python 3.8+ pour la CLI, 1 Gio d’espace libre et le port local 8080 disponible. L’installation native nécessite aussi Python 3.11+, venv, ensurepip et Nginx. L’édition JavaScript nécessite Node.js 22.13+. Pour l’édition PHP, utilisez PHP-FPM 7.0 à 8.x avec pdo_mysql lié à libmysqlclient 8.x à partir de la version 8.0.4. PHP 7.4.4 et les versions suivantes acceptent aussi mysqlnd."
     },
     {
       "title": "Vérifier le programme d’installation",
-      "text": "La publication sur GHCR attend une autorisation. Après publication, utilisez ORAS et Cosign dans un répertoire vide. Comparez la signature à l’identité exacte du workflow GitHub ci-dessous. Arrêtez la procédure en cas de divergence.",
-      "code": "oras pull ghcr.io/duavia/distribution:main\ncosign verify-blob --bundle duavia.sigstore.json \\\n  --certificate-identity https://github.com/duavia/duavia/.github/workflows/image.yml@refs/heads/main \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia"
+      "text": "Pour l’édition PHP, utilisez ORAS et Cosign dans un répertoire vide. Comparez la signature à l’identité exacte du workflow GitHub ci-dessous. Arrêtez la procédure en cas de divergence.",
+      "code": "oras pull ghcr.io/duavia/distribution:main\ncosign verify-blob --bundle duavia.sigstore.json \\\n  --certificate-identity https://github.com/duavia/duavia-php/.github/workflows/image.yml@refs/heads/main \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com duavia"
     },
     {
       "title": "Choisir le déploiement",
       "text": "La CLI signée contient Compose et le paquet Python natif. Elle choisit Docker Compose v2 sur amd64 ou arm64 quand il est disponible. Utilisez --native ou --docker pour imposer un mode. Conservez /opt/duavia/master séparément du répertoire state.",
-      "code": "sudo install -m 0755 duavia /usr/local/bin/duavia\nsudo duavia install"
+      "code": "sudo install -m 0755 duavia /usr/local/bin/duavia"
     },
+    {"title": "Choisir le lecteur CDC pour MySQL", "text": "À l’installation, choisissez Python, Go ou C pour lire le journal binaire de MySQL. Appuyez sur Entrée pour accepter Python, le choix par défaut. Le traitement interne reste en Python dans tous les cas.\n\nPour choisir directement, exécutez duavia install --connector go, duavia install --connector c ou duavia install --connector python.", "code": "sudo duavia install"},
     {
       "title": "Ouvrir la configuration locale",
-      "text": "Comparez l’empreinte du certificat à celle du terminal. Saisissez le jeton à usage unique sous 15 minutes. Relancez install si le jeton expire avant la fin. Choisissez la langue, le domaine HTTPS d’administration et le certificat.",
+      "text": "Comparez l’empreinte du certificat à celle du terminal. Saisissez le jeton à usage unique sous 15 minutes. Relancez install si le jeton expire avant la fin. Choisissez la langue, le domaine HTTPS d’administration et le certificat. Toute l’interface d’administration de Duavia peut rester sur votre intranet, sans exposition publique sur Internet.",
       "code": "https://localhost:8080/setup"
     },
     {
-      "title": "Connecter MySQL",
-      "text": "Renseignez la base, le port et le certificat de l’autorité. Utilisez l’adresse privée du serveur ou le nom du service MySQL sur le réseau Docker commun. Séparez les comptes de migration, de service, de réplication et d’écriture. Réservez un identifiant unique de réplication et résolvez les conflits.",
+      "title": "Connecter la base de données Duavia",
+      "text": "Duavia utilise en interne MySQL 8.4 avec InnoDB, un journal binaire au format ROW et des images de lignes complètes (FULL). Renseignez la base, le port et le certificat de l’autorité. Utilisez l’adresse privée du serveur ou le nom du service MySQL sur le réseau Docker commun. Séparez les comptes de migration, de service, de réplication et d’écriture. Réservez un identifiant unique de réplication et résolvez les conflits.",
       "code": "sudo duavia doctor\nsudo duavia plan"
     },
+    {"title": "Choisir la base de l’application", "text": "Partagez la base de Duavia ou connectez une source externe. Utilisez un DSN ODBC compatible pour MySQL 4.x, les premières versions de MySQL 5.x et Microsoft SQL Server. La connexion directe prend en charge MySQL de 5.5.3 à 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ et Oracle Database 12.2+ via TCPS. Pour SQLite, indiquez le chemin absolu du fichier sur le serveur. Pour Oracle, indiquez le nom du service. Activez les écritures uniquement si l’application les autorise."},
     {
       "title": "Examiner les changements",
-      "text": "Suspendez les écritures à la source. Le plan initial crée les tables ixl_ et les déclencheurs d’export dans la base existante. Vérifiez les droits et les conflits de noms. Fixez la position initiale du journal avant de rouvrir les écritures. Seul un administrateur peut lancer l’export initial des données existantes.",
+      "text": "Suspendez les écritures de l’application. Vérifiez les privilèges et les conflits de noms des tables internes ixl_. Si la base MySQL est partagée, vérifiez les déclencheurs et fixez la position initiale du journal binaire avant la reprise. Pour écrire dans une source transactionnelle externe, autorisez la création de la table ixl_receipts. MyISAM est en lecture seule.",
       "code": "sudo duavia apply\nsudo duavia status"
     },
     {
@@ -43,7 +46,7 @@
   "example": [
     {
       "title": "Choisir la table principale",
-      "text": "Cet exemple suppose des tables existantes. Dans Object Designer, choisissez customers comme racine, customer comme clé publique et le couple tenant_id, id comme clé stable. La connexion détermine le locataire.",
+      "text": "Cet exemple suppose des tables existantes. Dans Éditeur d’objets, choisissez customers comme racine, customer comme clé publique et le couple tenant_id, id comme clé stable. La connexion détermine le locataire.",
       "code": "customers (tenant_id, id, name, city_id)\ncities    (tenant_id, id, name)"
     },
     {
@@ -118,9 +121,10 @@
     },
     {
       "title": "Envoyer un document au destinataire",
-      "text": "Configurez le jeton Bearer du destinataire et l’URL HTTPS de base sans paramètres. Associez chaque opération, y compris export si nécessaire. Incluez tous les champs obligatoires du profil ou le document complet. Accordez les droits de lecture et de publication. Utilisez POST, PUT ou PATCH. Pour supprimer, choisissez POST ou DELETE avec {id} et sans corps. SNS et SQS transportent du JSON. Après SQS, Duavia convertit la requête HTTPS finale.",
+      "text": "Configurez le jeton Bearer du destinataire et l’URL HTTPS de base sans paramètres. Associez chaque opération, y compris export si nécessaire. Incluez tous les champs obligatoires du profil ou le document complet. Accordez les droits de lecture et de publication. Utilisez POST, PUT ou PATCH. Pour supprimer, choisissez POST ou DELETE avec {id} et sans corps. SNS, SQS et Cloudflare Queues transportent des événements JSON. Duavia applique la correspondance des champs lors du transfert de la file vers HTTPS.",
       "code": "PATCH /customers/{id}\nContent-Type: application/xml\n\n<customer>\n  <profile><displayName>Atelier</displayName></profile>\n</customer>"
     },
+    {"title": "Connecter Cloudflare Queues", "text": "Dans Connexions, sélectionnez Cloudflare Queues. Indiquez l’ID du compte et un jeton API avec le droit Account → Queues → Edit. Utilisez un ID de file distinct pour chaque sens. Activez HTTP Pull sur la file de réception. Laissez la destination vide pour publier directement dans la file d’envoi. Pour transférer les messages par HTTPS, indiquez l’URL et activez HTTP Pull aussi sur la file d’envoi. Le statut published confirme la réception par la file."},
     {
       "title": "Limites des documents",
       "text": "Tous les formats acceptent un seul document non compressé de 1 Mio maximum. Les correspondances génériques utilisent des chemins uniques de 16 niveaux et 512 caractères au maximum, sans tableaux. Les enfants d’un même élément XML doivent avoir des noms distincts. MessagePack exige un dictionnaire à clés textuelles. Les profils natifs ont leurs propres règles de structure et de répétition.",
@@ -135,7 +139,7 @@
     },
     {
       "title": "Suspendre le traitement",
-      "text": "La pause persiste après redémarrage. Les déclencheurs continuent à enregistrer les changements. Surveillez le disque et la rétention du journal. À 80 %, recherchez la cause. À 90 %, suspendez les nouveaux exports et prévoyez davantage d’espace ou un arrêt des écritures.",
+      "text": "La pause persiste après redémarrage. Sur la base MySQL partagée, les déclencheurs continuent à enregistrer les changements. Les instantanés des sources externes reprennent avec le traitement. Surveillez le disque et la rétention du journal. À 80 %, recherchez la cause. À 90 %, suspendez les nouveaux exports et prévoyez davantage d’espace ou un arrêt des écritures.",
       "code": "sudo duavia pause"
     },
     {
@@ -170,23 +174,24 @@
   "how": [
     {
       "title": "Une installation par monolithe",
-      "text": "Duavia est une couche open source d’échange d’informations entre applications monolithiques et systèmes externes. Vous choisissez les relations, champs et règles d’écriture. Duavia génère des projections SQL, des déclencheurs et une API pour la base existante. Le site ne reçoit aucune donnée de l’installation."
+      "text": "Duavia est une couche open source d’échange d’informations (IXL) pour les applications monolithiques. Selon l’édition, Nginx transmet les requêtes d’authentification, les appels API et les connexions SSE du tableau de bord à PHP-FPM ou à Node.js. Le service web convertit les correspondances de champs en un plan textuel exécuté par les services Python internes. Les schémas illustrent une installation avec une base MySQL 8.4 partagée. Le site ne reçoit aucune donnée de l’installation."
     },
     {
-      "title": "Flux sortant",
+      "title": "Flux sortant · MySQL 8.4",
       "text": "Les déclencheurs enregistrent chaque changement dans la transaction source. Après validation, CDC lit le journal binaire MySQL. Le pointillé transporte seulement l’identifiant de l’événement. Le trait plein suit la projection enregistrée depuis la vue jusqu’aux destinataires autorisés.",
       "code": "customers → TRIGGER → ixl_outbox\nCOMMIT → MySQL ROW → CDC\nCDC ··· event_id ···▶ Éditeur\nixl_outbox → ixl_evt_customer → Éditeur\nÉditeur → HTTPS\nÉditeur → SNS\nÉditeur → SQS → HTTPS\nÉditeur → SNS → SQS → HTTPS"
     },
     {
-      "title": "Flux entrant",
+      "title": "Flux entrant · MySQL 8.4",
       "text": "Duavia vérifie les droits avant de confirmer l’enregistrement dans Inbox. La deuxième transaction résout les références externes, écrit les colonnes autorisées et enregistre le résultat avec les captures. Une annulation laisse la source intacte.",
       "code": "HTTPS → /api/ → ixl_inbox → COMMIT → 202\nixl_inbox → DML → ixl_outbox → applied\nCOMMIT → GET /api/requests/{request_id}"
     },
     {
-      "title": "Synchronisation initiale",
+      "title": "Synchronisation initiale · MySQL 8.4",
       "text": "Seul le rôle Admin permet de lancer manuellement l’export, une fois par combinaison de périmètre, de connexion et d’objet. Duavia copie jusqu’à 500 enregistrements par transaction. Après une interruption, le même lot reprend au dernier curseur validé. CDC transmet les changements suivants.",
       "code": "ixl_src_customer → ixl_export_items\nTRIGGER → ixl_outbox → CDC"
     },
+    {"title": "Détecter les changements dans une source externe", "text": "Duavia compare des instantanés cohérents des champs et des relations configurés. Si un enregistrement change plusieurs fois entre deux instantanés, seule la différence finale peut apparaître. Un enregistrement créé puis supprimé pendant cet intervalle peut passer inaperçu. Pour les écritures externes, Duavia enregistre l’ID de la requête dans ixl_receipts au cours de la même transaction que la modification. Une nouvelle tentative ne répète pas l’écriture."},
     {
       "title": "Isolation et ordre",
       "text": "Chaque connexion dispose de ses propres alias et droits. Les modifications ne repartent pas vers leur provenance. Un destinataire peut recevoir plusieurs fois le même événement. Il identifie les doublons par event_id et les opérations liées par correlation_id."

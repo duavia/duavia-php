@@ -99,6 +99,7 @@ export function Settings(){
   const edit=has("Admin",true)
   if(!data)return <><Header title={t('settings')}><button className="icon" aria-label={t('refresh')} onClick={refresh}><RefreshCw/></button></Header>{state}</>
   return <div className="form"><Header title={t('settings')}/>
+    <p className="muted">{t('adminIntranet')}</p>
     <form className="panel form" onChange={()=>mark(false)} onSubmit={e=>{
       e.preventDefault()
       const values=Object.fromEntries(Array.from(new FormData(e.currentTarget)).map(([k,v])=>[k,Number(v)]))

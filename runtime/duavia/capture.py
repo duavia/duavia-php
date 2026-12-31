@@ -6,6 +6,7 @@ from pymysqlreplication import BinLogStreamReader
 from pymysqlreplication.event import HeartbeatLogEvent, QueryEvent, RotateEvent, XidEvent
 from pymysqlreplication.row_event import WriteRowsEvent
 
+from . import binlog
 from .db import Fault
 from .events import publish
 from .publication import Publication
@@ -78,10 +79,7 @@ class Capture:
             cur.execute("UPDATE ixl_cdc_offsets SET binlog_file=%s,binlog_pos=%s WHERE slot=1 AND blocked=FALSE", (file, pos))
         return True
 
-    def consume(self, stream):
-        pending = []
-        last = monotonic()
-        self.db.update_status(cdc="running", cdc_lag_ms=0)
+    def python_events(self, stream):
         for event in stream:
             if not self.db.running():
                 return
@@ -89,7 +87,7 @@ class Capture:
                 if event.table == "ixl_outbox" and event.schema == self.db.config["database"]:
                     for row in event.rows:
                         identifier = next(iter(row["values"].values()))
-                        pending.append(identifier.decode() if isinstance(identifier, bytes) else identifier)
+                        yield {"type": "row", "id": identifier.decode() if isinstance(identifier, bytes) else identifier}
                 continue
             if isinstance(event, (HeartbeatLogEvent, RotateEvent)):
                 continue
@@ -98,31 +96,57 @@ class Capture:
                 statement = event.query.strip()
                 action = statement.split(" ", 1)[0].upper()
                 if action == "ROLLBACK":
-                    pending.clear()
+                    yield {"type": "rollback"}
                     continue
                 if action in {"ALTER", "CREATE", "DROP", "RENAME"} and "ixl_outbox" in statement.lower():
                     ddl = statement
                 elif action != "COMMIT":
                     continue
-            if not pending and not ddl and monotonic() - last < 30:
+            yield dict(type="commit", file=stream.log_file, pos=stream.log_pos, ddl=ddl, timestamp=event.timestamp)
+
+    def consume(self, events):
+        pending = []
+        last = monotonic()
+        self.db.update_status(cdc="running", cdc_lag_ms=0)
+        for event in events:
+            if not self.db.running():
+                return
+            kind = event["type"]
+            if kind == "row":
+                pending.append(event["id"])
                 continue
-            if not self.commit(pending, stream.log_file, stream.log_pos, ddl):
+            if kind == "rollback":
+                pending.clear()
+                continue
+            if kind != "commit":
+                raise ValueError("connector-event")
+            if not pending and not event["ddl"] and monotonic() - last < 30:
+                continue
+            if not self.commit(pending, event["file"], event["pos"], event["ddl"]):
                 return
             last = monotonic()
             pending.clear()
-            self.db.update_status(cdc="running", cdc_lag_ms=max(0, int((time() - event.timestamp) * 1000)))
+            self.db.update_status(cdc="running", cdc_lag_ms=max(0, int((time() - event["timestamp"]) * 1000)))
+
+    def read(self, file, pos):
+        name = binlog.connector()
+        if name != "python":
+            with binlog.stream(self.db, name, file, pos) as events:
+                self.consume(events)
+            return
+        stream = BinLogStreamReader(connection_settings=self.connection(), server_id=int(self.db.config["serverId"]),
+            resume_stream=True, log_file=file, log_pos=pos, only_tables=["ixl_outbox"],
+            only_schemas=[self.db.config["database"]], only_events=[WriteRowsEvent, XidEvent, QueryEvent, HeartbeatLogEvent, RotateEvent],
+            blocking=True, slave_heartbeat=2, verify_checksum=True, enable_logging=False, use_column_name_cache=False)
+        with closing(stream):
+            self.consume(self.python_events(stream))
 
     def run(self):
         if not self.db.running():
             return
         try:
             file, pos = self.point()
-            stream = BinLogStreamReader(connection_settings=self.connection(), server_id=int(self.db.config["serverId"]),
-                resume_stream=True, log_file=file, log_pos=pos, only_tables=["ixl_outbox"],
-                only_schemas=[self.db.config["database"]], only_events=[WriteRowsEvent, XidEvent, QueryEvent, HeartbeatLogEvent, RotateEvent],
-                blocking=True, slave_heartbeat=2, verify_checksum=True, enable_logging=False, use_column_name_cache=False)
-            with closing(stream):
-                self.consume(stream)
+            self.read(file, pos)
             if self.db.running():
                 raise Fault(503, "cdc-stopped")
             self.db.update_status(cdc="stopped")

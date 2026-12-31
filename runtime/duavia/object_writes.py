@@ -12,8 +12,10 @@ def equivalent(record, data):
 
 
 class Writes:
-    def __init__(self, shape, keys, access):
+    def __init__(self, shape, keys, access, source=None):
         self.s, self.keys, self.access = shape, keys, access
+        self.source = source
+        self.before = self.after = None
         self.db = keys.db
         self.identity = (keys.scope, keys.connection, shape.key, "inbound")
 
@@ -46,14 +48,18 @@ class Writes:
         return True
 
     def read(self, local, op):
-        record = Reads(self.s, self.keys).one(local, lock=True)
+        if self.source:
+            from .source_reads import SourceReads
+            record = SourceReads(self.source, self.s, self.keys).one(local, lock=True)
+        else:
+            record = Reads(self.s, self.keys).one(local, lock=True)
         if not self.access.matches(*self.identity, op, record):
             raise Fault(404, "not-found")
         return record
 
     def apply(self, op, external, data, expected, root, correlation, request):
         self.check_fields(op, data, expected)
-        dml = Dml(self.s, self.keys)
+        dml = Dml(self.s, self.keys, self.source)
         mapped = self.keys.find(self.s.key, "external_id", external, True) if external else None
         local = as_str(mapped["local_key"]) if mapped else None
         raw = dml.normalize(data, True)
@@ -68,7 +74,7 @@ class Writes:
         else:
             if not mapped or mapped["status"] != "active":
                 raise Fault(404, "not-found")
-            current = self.read(local, op)
+            self.before = current = self.read(local, op)
             for key in self.s.operations[op].get("expectedOnChange", []):
                 if key in raw and not equivalent(current, {key: raw[key]}):
                     require(key in expected, "expected-required-" + key)
@@ -78,7 +84,7 @@ class Writes:
                             VALUES(CONNECTION_ID(),%s,%s,%s,%s)""", self.keys.scope, self.keys.connection, correlation, root)
         local = dml.apply(op, local)
         if op != "delete":
-            self.read(local, op)
+            self.after = self.read(local, op)
         if op == "create":
             external = self.keys.external(self.s.key, local, external)
         if root:

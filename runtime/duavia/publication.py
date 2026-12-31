@@ -46,7 +46,8 @@ class Publication:
             cur.execute("""SELECT c.connection_id,c.destination,c.channel,c.topic_arn,c.queue_url FROM ixl_connections c
                 JOIN ixl_scopes s ON c.scope_id=s.scope_id
                 WHERE c.scope_id=%s AND c.status='active' AND s.status='active'
-                AND (c.destination IS NOT NULL OR (c.channel='aws' AND c.topic_arn IS NOT NULL))
+                AND (c.destination IS NOT NULL OR (c.channel='aws' AND c.topic_arn IS NOT NULL)
+                     OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL))
                 ORDER BY c.connection_id""", (scope,))
             for destination in cur.fetchall():
                 connection = destination["connection_id"]

@@ -4,7 +4,7 @@ import re
 import secrets
 
 from .access import Access
-from . import admin_aws
+from . import admin_aws, cloudflare_queues
 from .admin_roles import affected, settings
 from .admin_session import random_id
 from .db import Fault
@@ -17,7 +17,7 @@ from .shape import Shape, require, names
 def connection(cur, db, actor, body):
     actor.require("Admin")
     channel, key = body.get("channel"), body.get("connection_key")
-    require(channel in ("https", "aws") and isinstance(key, str) and key.strip() and len(key) <= 96, "connection-key")
+    require(channel in ("https", "aws", "cloudflare") and isinstance(key, str) and key.strip() and len(key) <= 96, "connection-key")
     destination, callback = body.get("destination") or None, body.get("callback") or None
     transport = Delivery(db)
     for endpoint in (destination, callback):
@@ -29,7 +29,17 @@ def connection(cur, db, actor, body):
                     (actor.scope, identifier))
         if not cur.fetchone():
             raise Fault(404, "connection")
-    queues, credentials = admin_aws.route(cur, db, actor, identifier, body, transport)
+    if channel == "cloudflare":
+        queues, credentials = cloudflare_queues.configure(cur, db, actor.scope, identifier, body)
+    else:
+        queues, credentials = admin_aws.route(cur, db, actor, identifier, body, transport)
+    urls = tuple(v for v in queues[1:3] if v)
+    if urls:
+        cur.execute("""SELECT connection_id FROM ixl_connections WHERE NOT (scope_id=%s AND connection_id=%s)
+                       AND (queue_url IN %s OR inbound_queue_url IN %s) LIMIT 1 FOR UPDATE""",
+                    (actor.scope, identifier, urls, urls))
+        if cur.fetchone():
+            raise Fault(409, "queue-owner")
     if body.get("connection_id"):
         cur.execute("""SELECT 1 FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s
                        AND direction='outbound' LIMIT 1""", (actor.scope, identifier))
@@ -46,7 +56,7 @@ def connection(cur, db, actor, body):
         cur.execute("""INSERT INTO ixl_connections(connection_key,channel,destination,callback,topic_arn,queue_url,
                     inbound_queue_url,sns_dlq,sqs_dlq,relay,scope_id,connection_id) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                     values)
-    admin_aws.store(cur, db, actor.scope, identifier, credentials)
+    admin_aws.store(cur, db, actor.scope, identifier, channel, credentials)
     return dict(connection_id=identifier)
 
 

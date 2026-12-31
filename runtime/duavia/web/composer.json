@@ -1,0 +1,16 @@
+{
+  "name": "duavia/admin",
+  "type": "project",
+  "license": "Apache-2.0",
+  "require": {
+    "php": "^7.0 || ^8.0",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "ext-pdo_mysql": "*",
+    "phpseclib/phpseclib": "~3.0"
+  },
+  "config": {
+    "platform": { "php": "7.0.33" },
+    "allow-plugins": false
+  }
+}

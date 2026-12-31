@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import zipfile
+from connector import compile_connector
 from pathlib import Path
 from host import BASE, CLI, DEPLOY, MASTER, ROOT, STATE, VENV, available, fail, store, wheel
 
@@ -44,7 +45,7 @@ def prepare(mode, owner, upgrade=False):
             store(BASE / ".env", "DUAVIA_NETWORK=" + network + "\nDUAVIA_EXTERNAL_NETWORK=true\n")
         with zipfile.ZipFile(CLI) as package:
             store(BASE / "compose.yaml", package.read("compose.yaml"))
-        if upgrade or not DEPLOY.exists():
+        if (upgrade or not DEPLOY.exists()) and "pull_policy: never" not in (BASE / "compose.yaml").read_text():
             compose("pull")
     elif not DEPLOY.exists() or upgrade:
         python = os.getenv("DUAVIA_PYTHON", sys.executable)
@@ -57,6 +58,7 @@ def prepare(mode, owner, upgrade=False):
                 store(package, content)
                 run(str(PYTHON), "-m", "pip", "install", "--prefer-binary", "--disable-pip-version-check",
                     "--force-reinstall", str(package))
+            compile_connector()
         finally:
             os.umask(previous)
     if mode == "native" and systemd():

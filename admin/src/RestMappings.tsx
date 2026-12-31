@@ -50,7 +50,7 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
   const patch=(update:Partial<Mapping>)=>change(prev=>({...prev,...update}))
   const dest=connection.destination
   const available=!!dest&&dest.startsWith('https://')&&!/[?#]/.test(dest)
-    &&(connection.channel==='https'||connection.channel==='aws'&&!!connection.queue_url)
+    &&(connection.channel==='https'||['aws','cloudflare'].includes(connection.channel)&&!!connection.queue_url)
   const inbound=m.direction==='inbound',noBody=m.method==='DELETE'
   const directions=available||!inbound?['inbound','outbound']:['inbound']
   const fields=page==='fields'

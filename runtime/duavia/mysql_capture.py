@@ -1,4 +1,4 @@
-from .shape import path, quote
+from .shape import quote
 
 
 def as_text(expr):
@@ -62,9 +62,9 @@ class Projection:
             cols = [k for k in link.right if k != self.s.tenants[link.table]]
             return f"IF({self.col(link.table, cols[0])} IS NULL,NULL,{self.local(link.table, cols)})"
         if "calc" not in f:
-            return self.col(*path(f["source"]))
+            return self.col(*self.s.binding(f))
         calc = f["calc"]
-        terms = [self.col(*path(arg)) for arg in calc["args"]]
+        terms = [self.col(*pair) for pair in self.s.binding(f, "args")]
         default = {"empty": "''", "zero": "0"}.get(calc["nulls"])
         if default:
             terms = [f"COALESCE({term},{default})" for term in terms]
@@ -112,11 +112,14 @@ def capture(s, table, event):
             + joins + (" WHERE " + " AND ".join(where) if where else "") + " FOR SHARE")
 
 
+def event_view(s):
+    evt = "ixl_evt_" + s.key
+    return {evt: "CREATE OR REPLACE SQL SECURITY INVOKER VIEW " + quote(evt)
+                 + f" AS SELECT * FROM ixl_outbox WHERE object_key='{s.key}'"}
+
+
 def statements(s):
-    src, evt = "ixl_src_" + s.key, "ixl_evt_" + s.key
-    result = {src: Projection(s).view(),
-              evt: "CREATE OR REPLACE SQL SECURITY INVOKER VIEW " + quote(evt)
-                   + f" AS SELECT * FROM ixl_outbox WHERE object_key='{s.key}'"}
+    result = {"ixl_src_" + s.key: Projection(s).view(), **event_view(s)}
     for index, table in enumerate(s.tables):
         for event in ("INSERT", "UPDATE", "DELETE"):
             key = f"ixl_cap_{s.key}_{index}_{event[0]}"

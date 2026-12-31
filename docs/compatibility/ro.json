@@ -15,10 +15,10 @@
   "concepts": {
     "canonical": "Definești un singur obiect public peste tabelele existente. Fiecare conexiune vede doar câmpurile la care are acces.",
     "message": "Tragi câmpurile peste denumirile folosite de partener. Același obiect poate intra ca XML și ieși ca MessagePack.",
-    "cdc": "Serviciul Python urmărește schimbările confirmate în jurnalul binar MySQL. Tabelele aplicației nu sunt interogate periodic.",
-    "outbox": "Un trigger salvează evenimentul în aceeași tranzacție cu modificarea. Un rollback le anulează pe amândouă.",
+    "cdc": "În baza MySQL comună, CDC citește modificările confirmate din binlog. Pentru surse externe, Duavia compară instantanee coerente ale datelor mapate. Mai multe modificări intermediare pot apărea ca una singură.",
+    "outbox": "În baza MySQL comună, un trigger salvează evenimentul în aceeași tranzacție cu modificarea. Un rollback le anulează pe amândouă.",
     "events": "Adminul poate porni o singură dată exportul inițial pentru fiecare domeniu, conexiune și obiect. Apoi circulă doar evenimentele de modificare.",
-    "pubsub": "Poți publica prin Amazon SNS, livra prin Amazon SQS sau trimite direct prin HTTPS. Fiecare destinație are propriile permisiuni.",
+    "pubsub": "Alegi HTTPS, Amazon SNS, Amazon SQS sau Cloudflare Queues pentru fiecare destinație autorizată.",
     "idempotent": "Inbox recunoaște reîncercările. Aceeași cheie cu același conținut întoarce cererea inițială fără să repete scrierea.",
     "correlation": "Urmărești o schimbare de la primire până la livrare prin ID-ul de corelare. O reîncercare păstrează ID-ul livrării.",
     "dead": "Livrările eșuate rămân vizibile pentru verificare și reluare. În AWS poți folosi cozi separate pentru mesajele nelivrate."
@@ -32,12 +32,12 @@
     "Instalare"
   ],
   "details": [
-    "MySQL 8.4 cu InnoDB, jurnal binar ROW și imagine completă a rândului (FULL). Aplicația poate fi scrisă în orice limbaj. Duavia păstrează tabelele tehnice în aceeași bază.",
+    "Duavia folosește intern MySQL 8.4 cu InnoDB, jurnal binar ROW și imagine completă a rândului (FULL). Poți folosi baza comună cu Duavia sau o sursă externă. Pentru MySQL 4.x, primele versiuni MySQL 5.x și Microsoft SQL Server, configurează un DSN ODBC compatibil. Te poți conecta direct la MySQL de la 5.5.3 până la 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ și Oracle Database 12.2+ prin TCPS. La scrierea în surse externe, Duavia salvează ID-ul cererii în ixl_receipts în aceeași tranzacție cu modificarea. Astfel, o reîncercare nu repetă scrierea.",
     "Configurezi intrarea și ieșirea din Admin. Primești POST și trimiți POST, PUT, PATCH sau DELETE prin HTTPS cu autentificare Bearer. Webhookurile native folosesc mesaje semnate.",
     "Alegi câte un format pentru fiecare sens. Mapezi obiecte imbricate și valori simple. XML folosește elemente unice în fiecare nod. Formatul binar este MessagePack.",
-    "Folosești subiecte și cozi standard. SNS publică direct sau către SQS. Din SQS poți livra prin HTTPS cu maparea aleasă. Mesajele transportate prin AWS sunt JSON.",
+    "SNS publică direct sau către SQS. Din SQS poți livra prin HTTPS. Pentru Cloudflare Queues introdu ID-ul contului și un token cu drepturi Queues Edit. Activează HTTP Pull la intrare. La ieșire publici direct în coadă sau activezi HTTP Pull și pe aceasta pentru retransmitere prin HTTPS.",
     "Poți apela API-ul REST Duavia prin HTTPS cu un token Bearer și o cheie de idempotență.",
-    "Rulezi nativ pe Linux sau cu Docker Compose. Panoul Admin primește activitatea prin SSE, cu Nginx și PHP."
+    "Rulezi nativ pe Linux sau cu Docker Compose. Nginx direcționează autentificarea, API-ul și SSE către PHP, care generează planurile de mapare executate intern de Python. Folosește PHP-FPM de la 7.0 până la 8.x cu pdo_mysql compilat cu libmysqlclient 8.x, începând cu 8.0.4. De la PHP 7.4.4 poți folosi și mysqlnd. Interfața de administrare Duavia poate rămâne integral în intranet, fără acces public de pe internet."
   ],
   "sectors": [
     "Asigurări",

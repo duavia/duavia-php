@@ -83,11 +83,11 @@ def requirements(requested, create=False):
         os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/sbin:/usr/local/sbin"
         if not available("nginx"):
             fail("missing", "nginx")
-        candidates = [p for d in os.environ["PATH"].split(":") if d and os.access(d, os.R_OK | os.X_OK)
-                      for p in Path(d).glob("php*fpm*")
-                      if re.fullmatch(r"php[0-9.]*-fpm[0-9.]*", p.name) and os.access(p, os.X_OK)]
-        if not any({"openssl", "pdo_mysql"} <= set(output([str(p), "-m"]).splitlines()) for p in candidates):
-            fail("missing", "php-fpm · php-openssl · php-mysql")
+        from web_runtime import server_command
+        try:
+            server_command(os.environ["PATH"], VENV, STATE)
+        except RuntimeError as error:
+            fail("missing", error)
     if create:
         if not available("openssl"):
             fail("missing", "OpenSSL ≥ 1.1.1")
@@ -157,7 +157,9 @@ def wheel():
 
 
 def schemas():
-    with zipfile.ZipFile(io.BytesIO(wheel()[1])) as package:
+    with zipfile.ZipFile(CLI) as archive:
+        source = CLI if "duavia/sql/schema.sql" in archive.namelist() else io.BytesIO(wheel()[1])
+    with zipfile.ZipFile(source) as package:
         definitions = b"\n".join(package.read("duavia/sql/" + p + ".sql") for p in ("schema", "admin", "cdc"))
         tables = re.findall(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\x60?(ixl_[a-z0-9_]+)", definitions.decode(), re.I)
         if not {"ixl_inbox", "ixl_outbox", "ixl_cdc_offsets", "ixl_cdc_history"} <= set(tables):

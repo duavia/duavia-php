@@ -15,10 +15,10 @@
   "concepts": {
     "canonical": "Définissez un objet public à partir de vos tables existantes. Chaque connexion ne voit que les champs auxquels elle a accès.",
     "message": "Faites glisser chaque champ sur le nom qui lui correspond dans le système externe. Un même objet peut être reçu en XML et envoyé en MessagePack.",
-    "cdc": "Un service Python suit les modifications validées dans le journal binaire de MySQL. Il ne parcourt jamais les tables de l’application pour y rechercher des mises à jour.",
-    "outbox": "Un déclencheur enregistre l’événement dans la même transaction que la modification. L’annulation de la transaction annule les deux.",
+    "cdc": "Sur la base MySQL partagée, CDC lit les changements validés dans le journal binaire. Pour les sources externes, Duavia compare des instantanés cohérents des données configurées. Plusieurs changements peuvent se fondre en un seul.",
+    "outbox": "Sur la base MySQL partagée, un déclencheur enregistre l’événement dans la transaction de la modification. Une annulation supprime les deux.",
     "events": "Un administrateur peut lancer un seul export initial par combinaison de périmètre, de connexion et d’objet. Les modifications suivantes sont transmises sous forme d’événements.",
-    "pubsub": "Publiez vos messages sur Amazon SNS, acheminez-les via Amazon SQS ou envoyez-les directement en HTTPS. Chaque destination dispose de ses propres autorisations.",
+    "pubsub": "Choisissez HTTPS, Amazon SNS, Amazon SQS ou Cloudflare Queues pour chaque destination autorisée.",
     "idempotent": "L’Inbox reconnaît les nouvelles tentatives. Si la clé et le contenu sont identiques, elle renvoie la requête d’origine sans répéter l’écriture.",
     "correlation": "Suivez une modification de sa réception à sa livraison grâce à un identifiant de corrélation. L’identifiant de livraison reste le même à chaque tentative.",
     "dead": "Les échecs de livraison restent visibles pour vous permettre de les examiner et de relancer les envois. Sur AWS, vous pouvez utiliser des files dédiées aux messages non livrés."
@@ -32,12 +32,12 @@
     "Déploiement"
   ],
   "details": [
-    "MySQL 8.4 avec InnoDB, journalisation par ligne (ROW) et images complètes des lignes (FULL). L’application monolithique peut être écrite dans n’importe quel langage. Duavia stocke ses tables techniques dans la même base de données.",
+    "Duavia utilise en interne MySQL 8.4 avec InnoDB, un journal binaire au format ROW et des images de lignes complètes (FULL). Partagez la base de Duavia ou connectez une source externe. Utilisez un DSN ODBC compatible pour MySQL 4.x, les premières versions de MySQL 5.x et Microsoft SQL Server. La connexion directe prend en charge MySQL de 5.5.3 à 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ et Oracle Database 12.2+ via TCPS. Pour les écritures externes, Duavia enregistre l’ID de la requête dans ixl_receipts au cours de la même transaction que la modification. Une nouvelle tentative ne répète pas l’écriture.",
     "Configurez la correspondance des champs en entrée et en sortie dans l’interface d’administration. Recevez des requêtes POST et envoyez des requêtes POST, PUT, PATCH ou DELETE en HTTPS avec une authentification par jeton Bearer. Les webhooks intégrés utilisent des messages signés.",
     "Choisissez un format pour chaque sens d’échange. La correspondance des champs prend en charge les objets imbriqués et les valeurs scalaires. En XML, chaque élément enfant ne peut apparaître qu’une fois. Le format binaire est MessagePack.",
-    "Duavia prend en charge les rubriques et les files d’attente standard. SNS peut publier directement ou alimenter une file SQS. Un processus chargé de cette file peut livrer les messages à une destination HTTPS selon la correspondance configurée. Les enveloppes AWS sont au format JSON.",
+    "SNS publie directement ou via SQS, qui peut livrer par HTTPS. Cloudflare Queues nécessite l’ID du compte et un jeton avec le droit Queues Edit. Activez HTTP Pull en réception. Publiez directement dans la file d’envoi ou activez également HTTP Pull sur cette file pour transférer les messages par HTTPS.",
     "Appelez l’API REST de Duavia via HTTPS avec un jeton Bearer et une clé d’idempotence.",
-    "Exécutez Duavia directement sous Linux ou avec Docker Compose. Le tableau de bord d’administration affiche l’activité en continu grâce aux événements SSE transmis via Nginx et PHP."
+    "Installez Duavia sur Linux ou avec Docker Compose. Nginx transmet l’authentification, les appels API et les connexions SSE à PHP. PHP crée les plans de correspondance pour les services Python internes. Utilisez PHP-FPM 7.0 à 8.x avec pdo_mysql lié à libmysqlclient 8.x à partir de la version 8.0.4. PHP 7.4.4 et les versions suivantes acceptent aussi mysqlnd. Toute l’interface d’administration de Duavia peut rester sur votre intranet, sans exposition publique sur Internet."
   ],
   "sectors": [
     "Assurance",

@@ -1,7 +1,6 @@
 import json
 import re
 
-from .admin_auth import login_pattern
 from .admin_session import digest, random_id
 from .db import Fault
 from .shape import require
@@ -31,7 +30,7 @@ def scope(cur, actor, body):
 def account(cur, actor, action, body):
     actor.require("Admin")
     login, role = body.get("login", ""), body.get("role")
-    require(login_pattern.fullmatch(login), "login")
+    require(re.fullmatch(r"[a-zA-Z0-9._@+-]{1,128}", login), "login")
     cur.execute("SELECT scope_id FROM ixl_scopes WHERE scope_id=%s FOR UPDATE", (actor.scope,))
     if not cur.fetchone():
         raise Fault(404, "scope")

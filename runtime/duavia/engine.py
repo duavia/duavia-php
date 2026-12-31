@@ -4,13 +4,17 @@ from typing import Protocol
 from .access import Access
 from .db import Db, Fault, LOCK
 from .identities import ExternalKeys
-from .mysql_capture import statements
+from .mysql_capture import statements, event_view
 from .mysql_catalog import Catalog, rows
 from .mysql_migration import Migration
 from .mysql_reads import Reads
 from .object_writes import Writes
 from .shape import Shape
 from .shape_checks import validate
+from .source_db import source_connection
+from .source_reads import SourceReads
+from .source_plan import ExternalCatalog
+from .source_sync import initialize_rows, write_source
 
 
 class DatabaseAdapter(Protocol):
@@ -28,16 +32,21 @@ class Engine(DatabaseAdapter):
     def __init__(self, db: Db, access: Access):
         self.db = db
         self.access = access
+        self.external = "source" in db.config
+
+    def catalog(self):
+        return ExternalCatalog(self.db) if self.external else Catalog(self.db.install())
 
     def discover(self):
-        catalog = Catalog(self.db.install())
-        return {"tables": list(catalog.tables.values()), "dialect": "mysql", "repeatableRead": catalog.repeatable}
+        catalog = self.catalog()
+        return {"tables": list(catalog.tables.values()), "dialect": catalog.dialect if self.external else "mysql",
+                "repeatableRead": catalog.repeatable}
 
     def _compile(self, definition):
-        catalog = Catalog(self.db.install())
+        catalog = self.catalog()
         shape = Shape(copy.deepcopy(definition))
         validate(shape, catalog)
-        migration = Migration(catalog, shape.key, statements(shape))
+        migration = Migration(catalog, shape.key, event_view(shape) if self.external else statements(shape))
         review = dict(ddl=[sql for _, _, sql in migration.changes], contract=shape.definition,
                       schema=[catalog.table(t) for t in shape.tables])
         return shape, migration, json.dumps(review, sort_keys=True, default=str)
@@ -45,7 +54,7 @@ class Engine(DatabaseAdapter):
     def plan(self, definition):
         with LOCK:
             shape, migration, review = self._compile(definition)
-            preview = migration.preview(shape)
+            preview = migration.preview(shape, self.external)
             self.db.save("plan-" + shape.key, self.db.seal(review))
             return preview
 
@@ -58,7 +67,11 @@ class Engine(DatabaseAdapter):
             if not self.db.exists(token) or self.db.open(self.db.read(token)) != review:
                 raise Fault(409, "review-required")
             self.db.remove(token)
-            migration.apply(shape)
+            if self.external:
+                with source_connection(self.db) as source:
+                    migration.apply(shape, lambda conn, model: initialize_rows(conn, source, model))
+            else:
+                migration.apply(shape)
 
     def uninstall(self):
         with LOCK:
@@ -71,10 +84,16 @@ class Engine(DatabaseAdapter):
 
     def page(self, definition, scope, connection, op, fields, filters, sort, after, limit, export=False):
         keys = ExternalKeys(self.db.sql(), scope, connection)
+        if self.external:
+            with source_connection(self.db) as source:
+                return SourceReads(source, Shape(definition), keys).page(op, fields, filters, sort, after, limit, export)
         return Reads(Shape(definition), keys).page(op, fields, filters, sort, after, limit, export)
 
     def local(self, definition, scope, connection, local_key):
         keys = ExternalKeys(self.db.sql(), scope, connection)
+        if self.external:
+            with source_connection(self.db) as source:
+                return SourceReads(source, Shape(definition), keys).one(local_key)
         return Reads(Shape(definition), keys).one(local_key, lock=True)
 
     def one(self, definition, scope, connection, external_id, fields):
@@ -82,7 +101,11 @@ class Engine(DatabaseAdapter):
         keys = ExternalKeys(self.db.sql(), scope, connection)
         local = keys.local(shape.key, external_id)
         rule = self.access.filter(scope, connection, shape.key, "inbound", "read")
-        item = Reads(shape, keys).one(local, rule)
+        if self.external:
+            with source_connection(self.db) as source:
+                item = SourceReads(source, shape, keys).one(local, rule)
+        else:
+            item = Reads(shape, keys).one(local, rule)
         return keys.project(shape, local, item, fields)
 
     def project(self, definition, scope, connection, local_key, data, fields):
@@ -91,5 +114,8 @@ class Engine(DatabaseAdapter):
 
     def write(self, definition, scope, connection, op, external_id, data, expected, root_event, correlation, request_id):
         keys = ExternalKeys(self.db.dml(), scope, connection)
+        if self.external:
+            return write_source(self.db, self.access, Shape(definition), keys, op, external_id, data, expected,
+                                root_event, correlation, request_id)
         return Writes(Shape(definition), keys, self.access).apply(
             op, external_id, data or {}, expected or {}, root_event, correlation, request_id)

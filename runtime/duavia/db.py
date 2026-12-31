@@ -7,7 +7,6 @@ import secrets
 import ssl
 import tempfile
 import threading
-import time
 from pathlib import Path
 
 import pymysql
@@ -165,20 +164,3 @@ class Db:
 
     def set_metadata(self, data):
         self.save('metadata', self.seal(json.dumps(data, default=str)))
-
-    def consume(self, token):
-        with LOCK:
-            if not self.exists('enrollment'):
-                raise Fault(403, 'invalid-enrollment')
-            data = json.loads(self.open(self.read('enrollment')))
-            if time.time() > data['expires'] or not secrets.compare_digest(token, data['token']):
-                raise Fault(403, 'invalid-enrollment')
-            self.remove('enrollment')
-
-
-def get_db():
-    db = Db()
-    try:
-        yield db
-    finally:
-        db.close()

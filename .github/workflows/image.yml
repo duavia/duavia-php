@@ -16,7 +16,7 @@ defaults:
 
 jobs:
   package:
-    if: github.repository == 'duavia/duavia' && github.ref == 'refs/heads/main'
+    if: github.repository == 'duavia/duavia-php' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -42,7 +42,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path output/distribution -Force
           docker buildx build --platform linux/amd64,linux/arm64 --file deploy/Dockerfile `
-            --label org.opencontainers.image.source=https://github.com/duavia/duavia `
+            --label org.opencontainers.image.source=https://github.com/duavia/duavia-php `
             --label "org.opencontainers.image.revision=$env:GITHUB_SHA" `
             --metadata-file output/metadata.json --output type=oci,dest=output/image.tar .
       - name: Build the native runtime and embed it in the installer
@@ -50,6 +50,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           npm --prefix admin install --prefer-offline --no-audit --no-fund
           npm --prefix admin run build
+          composer install --working-dir=runtime/duavia/web --no-dev --no-interaction --prefer-dist --no-progress --ignore-platform-req=ext-pdo_mysql
           Copy-Item -Recurse -LiteralPath admin/dist -Destination runtime/duavia/static
           Copy-Item -Recurse -LiteralPath contracts -Destination runtime/duavia/contracts
           Copy-Item -Recurse -LiteralPath runtime/sql -Destination runtime/duavia/sql
@@ -66,6 +67,8 @@ jobs:
           $compose = Get-Content -LiteralPath deploy/compose.yaml -Raw
           $compose.Replace('ghcr.io/duavia/duavia:main', $image) | Set-Content -LiteralPath output/distribution/compose.yaml -NoNewline
           Copy-Item -LiteralPath output/distribution/compose.yaml -Destination deploy/cli/compose.yaml
+          Copy-Item -LiteralPath runtime/duavia/web_runtime.py -Destination deploy/cli/web_runtime.py
+          Copy-Item -LiteralPath connector -Recurse -Destination deploy/cli/connector
           python -m zipapp deploy/cli -p '/usr/bin/env python3' -o output/distribution/duavia
           Copy-Item -LiteralPath LICENSE,NOTICE -Destination output/distribution
           @{ revision = $env:GITHUB_SHA; image = $image; digest = $digest } | ConvertTo-Json | Set-Content output/distribution/build.json
@@ -130,7 +133,7 @@ jobs:
           oras cp --from-oci-layout "../image.tar@$($build.digest)" ghcr.io/duavia/duavia:main
           $files = @(Get-ChildItem -File -Name | Sort-Object)
           oras push ghcr.io/duavia/distribution:main --artifact-type application/vnd.duavia.distribution.v1 `
-            --annotation org.opencontainers.image.source=https://github.com/duavia/duavia `
+            --annotation org.opencontainers.image.source=https://github.com/duavia/duavia-php `
             --annotation "org.opencontainers.image.revision=$env:GITHUB_SHA" @files
           "Image $($build.image) from $env:GITHUB_SHA" | Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY
           $distribution = oras resolve ghcr.io/duavia/distribution:main

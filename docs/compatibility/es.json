@@ -15,10 +15,10 @@
   "concepts": {
     "canonical": "Define un único objeto público a partir de las tablas existentes. Cada conexión solo ve los campos que tiene permiso para consultar.",
     "message": "Arrastra cada campo hasta su nombre externo. Un mismo objeto puede llegar en XML y salir en MessagePack.",
-    "cdc": "Un servicio en Python sigue los cambios confirmados en el registro binario de MySQL. Nunca recorre las tablas de la aplicación en busca de actualizaciones.",
-    "outbox": "Un disparador guarda el evento en la misma transacción que el cambio. Si se revierte la transacción, se anulan ambos.",
+    "cdc": "En la base MySQL compartida, CDC lee los cambios confirmados en el registro binario. En orígenes externos, Duavia compara instantáneas coherentes de los datos asignados. Varios cambios pueden aparecer como uno solo.",
+    "outbox": "En la base MySQL compartida, un disparador guarda el evento en la misma transacción que el cambio. Una reversión cancela ambos.",
     "events": "Un usuario con el rol Admin puede iniciar una única exportación inicial por cada combinación de ámbito de datos, conexión y objeto. A partir de ahí, los cambios se transmiten como eventos.",
-    "pubsub": "Publica en Amazon SNS, entrega a través de Amazon SQS o envía directamente por HTTPS. Cada destino tiene sus propios permisos.",
+    "pubsub": "Elige HTTPS, Amazon SNS, Amazon SQS o Cloudflare Queues para cada destino autorizado.",
     "idempotent": "Inbox reconoce los reintentos. Si repites la misma clave y el mismo contenido, recuperas la solicitud original sin repetir la escritura.",
     "correlation": "Sigue un cambio desde la recepción hasta la entrega mediante el identificador de correlación. Los reintentos conservan el identificador de entrega.",
     "dead": "Las entregas fallidas quedan visibles para que puedas revisarlas y reintentarlas. Las rutas de AWS pueden usar colas dedicadas a los mensajes no entregados."
@@ -32,12 +32,12 @@
     "Despliegue"
   ],
   "details": [
-    "MySQL 8.4 con InnoDB, registro binario en modo ROW e imágenes de fila FULL. El monolito puede estar escrito en cualquier lenguaje de programación. Duavia almacena sus tablas técnicas en la misma base de datos.",
+    "Duavia utiliza internamente MySQL 8.4 con InnoDB, registro binario en formato ROW e imágenes completas de las filas (FULL). Comparte la base de Duavia o conecta un origen externo. Usa un DSN ODBC compatible para MySQL 4.x, las primeras versiones de MySQL 5.x y Microsoft SQL Server. La conexión directa admite MySQL de 5.5.3 a 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ y Oracle Database 12.2+ mediante TCPS. Al escribir en un origen externo, Duavia guarda el ID de la solicitud en ixl_receipts dentro de la misma transacción que el cambio. Así se evita repetir la escritura al reintentar.",
     "Configura las asignaciones de entrada y salida en Admin. Recibe solicitudes POST y envía POST, PUT, PATCH o DELETE por HTTPS con autenticación Bearer. Los webhooks nativos usan mensajes firmados.",
     "Elige un formato para cada sentido. Los registros asignados admiten objetos anidados y campos escalares. En XML, cada elemento hijo puede aparecer una sola vez bajo el mismo padre. El formato binario es MessagePack.",
-    "Temas y colas estándar. SNS puede publicar directamente o enviar mensajes a SQS. Un proceso de SQS puede entregarlos a un destino HTTPS con asignación de campos. Los mensajes de AWS se encapsulan en JSON.",
+    "SNS publica directamente o mediante SQS, que puede entregar por HTTPS. Cloudflare Queues requiere el ID de cuenta y un token con el permiso Queues Edit. Activa HTTP Pull en la entrada. Publica directamente en la cola de salida o activa HTTP Pull también en ella para reenviar por HTTPS.",
     "Llama a la API REST de Duavia por HTTPS con un token Bearer y una clave de idempotencia.",
-    "Ejecuta Duavia de forma nativa en Linux o usa Docker Compose. El panel de Admin muestra la actividad en tiempo real mediante SSE a través de Nginx y PHP."
+    "Instala Duavia en Linux o con Docker Compose. Nginx envía la autenticación, la API y SSE a PHP, que crea los planes de asignación para los servicios internos de Python. Usa PHP-FPM de 7.0 a 8.x con pdo_mysql vinculado a libmysqlclient 8.x desde la versión 8.0.4. A partir de PHP 7.4.4 también puedes usar mysqlnd. Toda la interfaz de administración de Duavia puede permanecer en la intranet sin exponerse al público en Internet."
   ],
   "sectors": [
     "Seguros",

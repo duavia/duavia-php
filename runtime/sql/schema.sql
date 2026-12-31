@@ -97,6 +97,10 @@ CREATE TABLE ixl_delivery_attempts (
  PRIMARY KEY(delivery_id,attempt_no)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 CREATE TABLE ixl_settings (setting_key VARCHAR(64) PRIMARY KEY,setting_value INT NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
+CREATE TABLE ixl_source_rows (
+ object_key VARCHAR(48),scope_id VARCHAR(96),local_key VARBINARY(1024),data JSON NOT NULL,
+ PRIMARY KEY(object_key,scope_id,local_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
 CREATE TRIGGER ixl_event_context BEFORE INSERT ON ixl_outbox FOR EACH ROW
  SET NEW.root_event_id=IF(NEW.root_event_id='',NEW.event_id,NEW.root_event_id),
      NEW.correlation_id=IF(NEW.correlation_id='',NEW.event_id,NEW.correlation_id);

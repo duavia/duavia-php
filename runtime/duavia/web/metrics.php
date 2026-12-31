@@ -51,7 +51,9 @@ function dashboard(PDO $pdo, string $scope, array $state): array
             $stream[] = ['view' => $table] + $item;
         }
     }
-    usort($stream, static fn(array $a, array $b): int => strcmp($b['created_at'], $a['created_at']));
+    usort($stream, static function (array $a, array $b): int {
+        return strcmp($b['created_at'], $a['created_at']);
+    });
     $metrics['stream'] = array_slice($stream, 0, 8);
     $metrics['history'] = $history;
     return ['metrics' => $metrics, 'queues' => (object)($state['queue_metrics'][$scope] ?? [])];

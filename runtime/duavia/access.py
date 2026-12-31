@@ -1,27 +1,6 @@
 import json
-import secrets
 from decimal import Decimal
-from fastapi import Depends, Request
-from .db import Db, Fault, get_db
-
-
-def principal(request: Request, db: Db = Depends(get_db)):
-    if not db.running():
-        raise Fault(503, 'unavailable')
-    bearer, _, token = request.headers.get('authorization','').partition(' ')
-    credential, _, secret = token.partition('.')
-    if bearer.casefold() != 'bearer' or not credential or not secret:
-        raise Fault(401, 'unauthorized')
-    with db.sql().cursor() as cur:
-        cur.execute("""SELECT a.scope_id,a.connection_id,a.material FROM ixl_credentials a
-            JOIN ixl_connections b USING(scope_id,connection_id) JOIN ixl_scopes s ON s.scope_id=a.scope_id
-            WHERE a.credential_id=%s AND a.kind='bearer' AND a.status='active' AND b.status='active'
-            AND s.status='active' AND a.valid_from<=UTC_TIMESTAMP(6) AND a.revoked_at IS NULL
-            AND (a.expires_at IS NULL OR a.expires_at>UTC_TIMESTAMP(6))""", (credential,))
-        row = cur.fetchone()
-    if not row or not secrets.compare_digest(db.open(row['material']).encode(),secret.encode()):
-        raise Fault(401, 'unauthorized')
-    return row['scope_id'], row['connection_id']
+from .db import Fault
 
 
 def evaluate(rule, record, level=0):

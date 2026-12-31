@@ -1,24 +1,16 @@
 import contextlib
 import re
 
-from fastapi import APIRouter, Depends, Request, Response
 from pymysql.err import IntegrityError
 
 from . import admin_queries as views, admin_roles as roles, admin_integrations as links, admin_objects as objects, initial_export
 from .admin_audit import resource, snapshot
-from .admin_auth import router as auth
-from .admin_session import actor, audit, logout, random_id
-from .db import Db, Fault, get_db
+from .admin_session import Actor, audit, random_id
+from .db import Fault
 from .events import publish
 from . import profile_ngds, rest_mapping
 
-router = APIRouter(prefix="/admin/service")
-router.include_router(auth)
-
-
 def change(cur, db, user, action, body):
-    if action == "restMapping":
-        return rest_mapping.save(cur, db, user, body)
     if action == "initialExport":
         return initial_export.start(cur, db, user, body)
     if action in ("credential", "permission", "identity", "connection"):
@@ -33,8 +25,6 @@ def change(cur, db, user, action, body):
         return roles.scope(cur, user, body)
     if action == "objectState":
         return objects.object_state(cur, user, body)
-    if action == "draft":
-        return objects.draft(cur, user, body)
     if action in ("apply", "plan", "refreshSchema"):
         return objects.migration(cur, db, user, action, body)
     if action in ("pause", "resume", "reconcile"):
@@ -71,12 +61,9 @@ def save(db, user, action, body):
     return result
 
 
-@router.post("/{action}")
-def console(action: str, request: Request, response: Response, body: dict, db: Db = Depends(get_db)):
-    user = actor(db, request)
+def console(db, identity, action, body):
+    user = Actor(**dict(identity, roles=frozenset(identity["roles"])))
     with db.sql().cursor() as cur:
-        if action == "logout":
-            return logout(cur, request, response)
         if action == "preferences":
             return roles.preferences(cur, user)
         if action == "prefer":
@@ -96,6 +83,4 @@ def console(action: str, request: Request, response: Response, body: dict, db: D
             return roles.settings(cur)
         if action == "catalog":
             return views.catalog(cur, user)
-        if action == "designer":
-            return objects.designer(cur, db, user, body)
     return save(db, user, action, body)

@@ -1,5 +1,4 @@
 import json
-import re
 import threading
 
 from .access import Access
@@ -10,28 +9,6 @@ from .engine import Engine
 from .shape import require
 
 editor_lock = threading.Lock()
-
-
-def designer(cur, db, actor, body):
-    actor.require("Designer", True)
-    cur.execute("SELECT draft,definition,status FROM ixl_objects WHERE object_key=%s", (body.get("object_key"),))
-    entry = cur.fetchone() or {}
-    cur.execute("SELECT object_key,definition FROM ixl_objects WHERE definition IS NOT NULL")
-    references = [dict(key=r["object_key"], table=json.loads(r["definition"])["root"]) for r in cur.fetchall()]
-    return dict(catalog=db.metadata(), entry=entry, references=references)
-
-
-def draft(cur, actor, body):
-    actor.require("Designer", True)
-    definition, key = body.get("definition"), body.get("object_key")
-    require(isinstance(definition, dict) and key == definition.get("key")
-            and re.fullmatch(r"[a-z][a-z0-9_]{0,37}", key), "object-key")
-    require(type(definition.get("label")) is str and 0 < len(definition["label"]) <= 160, "invalid-label")
-    cur.execute("""INSERT INTO ixl_objects(object_key,label,draft) VALUES(%s,%s,%s) AS fresh
-                   ON DUPLICATE KEY UPDATE draft=fresh.draft,
-                   label=IF(ixl_objects.definition IS NULL,fresh.label,ixl_objects.label)""",
-                (key, definition["label"], json.dumps(definition)))
-    return {}
 
 
 def migration(cur, db, actor, action, body):
@@ -48,7 +25,10 @@ def migration(cur, db, actor, action, body):
         entry = cur.fetchone()
         if not entry:
             raise Fault(409, "draft")
-        definition = json.loads(entry["draft"])
+        definition = body["compiledObject"]
+        persisted = json.loads(entry["draft"])
+        if {k: v for k, v in definition.items() if k != "execution"} != {k: v for k, v in persisted.items() if k != "execution"}:
+            raise Fault(409, "planChanged")
         if action == "plan":
             preview = engine.plan(definition)
             checked = dict(source=definition, preview=preview, admin=actor.admin)

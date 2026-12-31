@@ -10,8 +10,7 @@ from email.utils import parsedate_to_datetime
 from types import SimpleNamespace
 from urllib.parse import urlsplit
 
-from http_message_signatures import HTTPMessageSigner, HTTPMessageVerifier, HTTPMessageSignaturesException, algorithms
-from pymysql.err import IntegrityError
+from http_message_signatures import HTTPMessageSigner, HTTPMessageSignaturesException, algorithms
 from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import HTTPError, SSLError
 
@@ -40,32 +39,6 @@ class Secrets:
         if not row:
             raise Fault(403, "unknown-signer")
         return base64.b64decode(self.db.open(row["material"]), validate=True)
-
-    resolve_public_key = resolve_private_key
-
-
-def verify(db, request, body, scope, connection):
-    for header in ("signature", "signature-input", "content-digest", "idempotency-key", "host"):
-        if len(request.headers.getlist(header)) != 1:
-            raise Fault(401, "signed-header")
-    verifier = HTTPMessageVerifier(signature_algorithm=algorithms.HMAC_SHA256,
-                                   key_resolver=Secrets(db, scope, connection))
-    try:
-        signed, = verifier.verify(request, max_age=timedelta(minutes=5), require_components=COVER, body=body)
-    except (HTTPMessageSignaturesException, ValueError, TypeError):
-        raise Fault(401, "signature") from None
-    params = signed.parameters
-    if not signed.nonce or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,160}", signed.nonce):
-        raise Fault(401, "nonce")
-    if not params.get("alg") or not params.get("expires") or not 0 < params["expires"] - params["created"] <= 300:
-        raise Fault(401, "signature-expired")
-    expiry = datetime.fromtimestamp(params["expires"] + 30, timezone.utc).replace(tzinfo=None)
-    with db.sql().cursor() as cur:
-        try:
-            cur.execute("""INSERT INTO ixl_webhook_nonces(scope_id,connection_id,signer_id,nonce,expires_at)
-                VALUES(%s,%s,%s,%s,%s)""", (scope, connection, params["keyid"], signed.nonce, expiry))
-        except IntegrityError:
-            raise Fault(401, "reused-nonce") from None
 
 
 def resolve(url):

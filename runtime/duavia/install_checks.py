@@ -9,6 +9,7 @@ from .capture import Capture
 from .db import Fault
 from .mysql_catalog import rows, Grants
 from .shape import require
+from .source_db import source_config
 
 
 def credentials(user):
@@ -56,6 +57,8 @@ def configuration(payload):
     accounts = {role: credentials(payload.get(role)) for role in ("install", "runtime", "dml", "cdc")}
     require(len({c["user"] for c in accounts.values()}) == 4, "distinct-logins")
     accounts.pop("install")
+    if payload.get("source") is not None:
+        options["source"] = source_config(payload["source"])
     return options | accounts
 
 
@@ -97,6 +100,10 @@ def access_after_install(db):
     dml.check("ixl_identity_map", "SELECT", "INSERT")
     dml.check("ixl_causality", "SELECT", "INSERT", "UPDATE")
     dml.check("ixl_deliveries", "INSERT")
+    if "source" in db.config:
+        for user in (runtime, dml):
+            user.check("ixl_source_rows", "SELECT", "INSERT", "UPDATE", "DELETE")
+            user.check("ixl_outbox", "INSERT")
 
 
 @contextmanager

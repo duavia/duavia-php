@@ -3,6 +3,9 @@
 /.ijfw/
 /ijfw/
 /website/
+/duavia-js/
+/connector/go/duavia-cdc-go
+/connector/c/duavia-cdc-c
 node_modules/
 dist/
 target/

@@ -46,7 +46,11 @@ def compatible(field, col):
         field.update(bits=INT[sql], unsigned=col["sqlType"].endswith(" unsigned"))
     elif kind == "decimal":
         require(sql == "decimal" and all(field.get(p, col[p]) == col[p] for p in ("precision", "scale")), error)
-        field.update(precision=col["precision"], scale=col["scale"])
+        for attr in ("precision", "scale"):
+            if col[attr] is None:
+                field.pop(attr, None)
+            else:
+                field[attr] = col[attr]
     elif kind == "boolean":
         require(col["sqlType"] == "bit(1)" or col["sqlType"].startswith("tinyint(1)"), error)
     elif kind == "datetime":

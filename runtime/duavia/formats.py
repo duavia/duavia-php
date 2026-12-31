@@ -16,20 +16,6 @@ XML_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,95}")
 NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
 
 
-def validate_format(mapping):
-    fmt = mapping.get("format")
-    require(isinstance(fmt, str) and fmt in TYPES, "invalid-format")
-    root = mapping.get("root")
-    if fmt in profiles.PROFILES:
-        profiles.validate_mapping(mapping)
-    elif fmt == "xml":
-        require(isinstance(root, str) and XML_NAME.fullmatch(root), "invalid-xml-root")
-        for path in mapping["fields"].values():
-            require(all(XML_NAME.fullmatch(k) for k in path.split(".")), "invalid-xml-field")
-    else:
-        require(root == "", "unexpected-root")
-
-
 def unique(pairs):
     result = {}
     for key, value in pairs:

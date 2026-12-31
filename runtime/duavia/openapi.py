@@ -60,7 +60,7 @@ class OpenApi:
             responses[f"Error{code}"] = failure
         self.route("get", "/openapi.json", "contract", {"type": "object"})
         with self.db.sql().cursor() as cur:
-            cur.execute("SELECT destination,callback,topic_arn FROM ixl_connections WHERE scope_id=%s AND connection_id=%s AND status='active'",
+            cur.execute("SELECT destination,callback,topic_arn,queue_url FROM ixl_connections WHERE scope_id=%s AND connection_id=%s AND status='active'",
                         (scope, connection))
             destination = cur.fetchone()
             cur.execute("""SELECT DISTINCT p.object_key FROM ixl_permissions p JOIN ixl_objects o ON p.object_key=o.object_key
@@ -79,7 +79,7 @@ class OpenApi:
         else:
             self.schemas.pop("Export")
             self.schemas["RequestResult"]["properties"].pop("batch_id")
-        if self.published:
+        if self.published and (destination["destination"] or destination["topic_arn"]):
             self.webhook("outbound", {"oneOf": self.published})
         if self.received:
             self.route("post", "/webhooks/inbound", "receiveEvent", {"oneOf": self.received}, SIGNED)
@@ -119,7 +119,7 @@ class OpenApi:
         mapped = has_outbound(self.db, scope, connection, key)
         for op in ("create", "update", "delete", "export"):
             rule = operations.get(op, {})
-            if destination["destination"] or destination["topic_arn"]:
+            if destination["destination"] or destination["topic_arn"] or destination["queue_url"]:
                 published = (export if op == "export" else read) & self.access.fields(scope, connection, key, "outbound", op)
                 if "id" in published and mapped:
                     mapping = lookup(self.db, scope, connection, key, "outbound", op)

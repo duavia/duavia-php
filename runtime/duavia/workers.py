@@ -8,6 +8,7 @@ from .capture import Capture
 from .db import Db, HOME, Fault
 from .delivery import Delivery
 from .jobs import process,export_batch
+from .source_sync import synchronize
 
 
 class Workers:
@@ -16,7 +17,7 @@ class Workers:
         self.threads=[]
 
     def start(self):
-        for function in (self.leader,self.capture,self.receive,self.dispatch,self.export):
+        for function in (self.leader,self.capture,self.receive,self.dispatch,self.export,self.source):
             task=Thread(target=function,daemon=True,name=function.__name__)
             self.threads.append(task)
             task.start()
@@ -94,3 +95,6 @@ class Workers:
 
     def export(self):
         self.cycle(export_batch,1)
+
+    def source(self):
+        self.cycle(synchronize,5)

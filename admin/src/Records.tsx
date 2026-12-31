@@ -118,10 +118,10 @@ export function Records({view,initial}:{view:string,initial:Row}){
         filter(criteria);pageTo(0);close()
       }}>
         <div className="grid2">{keys.map(k=>{
-          const choices=k==='channel'?['https','aws']:k==='status'&&view==='deliveries'?
+          const choices=k==='channel'?['https','aws','cloudflare']:k==='status'&&view==='deliveries'?
             ['pending','queued','processing','retry','failed','blocked','abandoned','accepted','published']:null
           return <label key={k}>{t(k)}{choices?<select name={k} defaultValue={filters[k]}>
-            <option value="">·</option>{choices.map(v=><option key={v} value={v}>{k==='channel'?v.toUpperCase():t(v)}</option>)}
+            <option value="">·</option>{choices.map(v=><option key={v} value={v}>{v==='https'?'HTTPS':t(v)}</option>)}
           </select>:<input name={k} defaultValue={filters[k]}/>}</label>
         })}
           {columns.includes('created_at')&&['from','to'].map(k=>{

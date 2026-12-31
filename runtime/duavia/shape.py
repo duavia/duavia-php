@@ -69,6 +69,7 @@ class Shape:
         self.fields = {name(f.get("key")): f for f in definition.get("fields", [])}
         require(len({k.lower() for k in self.fields}) == len(definition.get("fields", [])), "duplicate-field")
         require(self.fields.get("id", {}).get("mapping") == self.key, "public-identity")
+        self.execution = definition.get("execution", {}).get("fields", {})
         self.links = {}
         pending = [Link(r) for r in definition.get("relations", [])]
         self.tenants = {self.root: self.tenant}
@@ -89,8 +90,15 @@ class Shape:
                                      for f in names(self.operations.get(op, {}).get(k, []))})
         require(set(self.preconditions) <= self.fields.keys(), "unknown-precondition")
 
+    def binding(self, f, mode="read"):
+        if self.execution:
+            return self.execution[f["key"]][mode]
+        if mode == "args":
+            return [path(arg) for arg in f["calc"]["args"]]
+        return path(f["target" if mode == "write" else "source"])
+
     def reference(self, f):
-        table, col = path(f.get("source"))
+        table, col = self.binding(f)
         choices = [r for r in self.links.values()
                    if r.parent == table and col in r.left and r.target == f.get("mapping")]
         require(len(choices) == 1 and not choices[0].owned, "ambiguous-reference-" + f["key"])

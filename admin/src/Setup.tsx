@@ -1,10 +1,11 @@
 import {useState,useRef} from "react"
-import {ArrowRight,ArrowLeft,Check,ShieldCheck,Database,FileKey,Users,FileCode2} from "lucide-react"
+import {ArrowRight,ArrowLeft,Check,ShieldCheck,Database,FileKey,Users,FileCode2,Cable} from "lucide-react"
 import {Entry,Secret} from "./Entry"
+import {SourceSetup} from "./SourceSetup"
 import {useLocale} from "./language"
 import {client,Row} from "./api"
 
-const steps=['bootstrap','domains','database','accounts','plan']
+const steps=['bootstrap','domains','duaviaDatabase','accounts','dataSource','plan']
 const accounts=['install','runtime','dml','cdc']
 const fields=[
   ['token'],
@@ -12,19 +13,25 @@ const fields=[
   ['host','port','database','serverId','mysqlCa'],
   accounts.flatMap(a=>[a+'.user',a+'.password'])
 ]
-const icons=[ShieldCheck,FileKey,Database,Users,FileCode2]
+const icons=[ShieldCheck,FileKey,Database,Users,Cable,FileCode2]
 
 export function Setup(){
   const {lang,t,error}=useLocale()
   const [step,go]=useState(0),[busy,wait]=useState(false),[issue,warn]=useState('')
   const [ddl,plan]=useState<string[]>([]),[enrollment,complete]=useState('')
+  const [source,configure]=useState<Row>()
   const values=useRef<Row>({port:'3306'})
   const read=(key:string)=>values.current[key]||''
   const Icon=icons[step]
   async function next(){
     warn('')
-    if(step<3) {go(step+1);return}
+    if(step<4) {go(step+1);return}
     const data:Row={language:lang}
+    if(source){
+      data.source={...source}
+      if(source.port)data.source.port=Number(source.port)
+      if(!source.ca)delete data.source.ca
+    }
     for(const key of fields.flat()){
       const [group,param]=key.split('.')
       if(param)(data[group]??={})[param]=read(key)
@@ -32,13 +39,14 @@ export function Setup(){
     }
     wait(true)
     try{
-      if(step===3){
+      if(step===4){
         await client()('setup/doctor',data)
         plan((await client()('setup/plan',data)).ddl)
-        go(4)
+        go(5)
       }else{
         const result=await client()('setup/apply',data)
         values.current={adminOrigin:data.adminOrigin}
+        configure(undefined)
         complete(result.enrollment)
       }
     }catch(e){warn(error(e))}
@@ -51,9 +59,10 @@ export function Setup(){
       <div className="pair success"><Check/>{t('ready')}</div>
       <Secret title="invite" value={enrollment}/>
       <a className="primary" href={read('adminOrigin')+'/admin'}>{t('adminCenter')} <ArrowRight/></a>
-    </div>:<form className="form" key={step} onSubmit={e=>{e.preventDefault();next()}}>
-      <span className="eyebrow"><Icon size={18}/>{t('setup')} · 0{step+1} / 05</span><h1>{t(steps[step])}</h1>
-      {step===4?<pre tabIndex={0}>{ddl.join(';\n\n')}</pre>:<div className={step===3?'grid2':'form'}>
+    </div>:<form className="form" key={step} inert={busy} onSubmit={e=>{e.preventDefault();if(!busy)next()}}>
+      <span className="eyebrow"><Icon size={18}/>{t('setup')} · 0{step+1} / 0{steps.length}</span><h1>{t(steps[step])}</h1>
+      {step===1&&<p className="muted">{t('adminIntranet')}</p>}
+      {step===5?<pre tabIndex={0}>{ddl.join(';\n\n')}</pre>:step===4?<SourceSetup source={source} change={configure}/>:<div className={step===3?'grid2':'form'}>
         {fields[step].map((key,i)=>{
           const [name,kind]=key.split('.')
           const secret=key==='token'||kind==='password'
@@ -70,7 +79,7 @@ export function Setup(){
       </div>}
       {issue&&<p role="alert">{issue}</p>}
       <div className="actions">{step>0&&<button type="button" disabled={busy} onClick={()=>{go(step-1);warn('')}}><ArrowLeft/>{t('back')}</button>}
-        <button className="primary" disabled={busy}>{t(busy?'waiting':step===4?'apply':step===3?'inspect':'next')}<ArrowRight/></button></div>
+        <button className="primary" disabled={busy}>{t(busy?'waiting':step===5?'apply':step===4?'inspect':'next')}<ArrowRight/></button></div>
     </form>}
   </Entry>
 }

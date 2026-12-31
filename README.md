@@ -1,50 +1,113 @@
-# Duavia
+<p align="center">
+  <a href="https://duavia.eu/en/"><img src="docs/duavia.svg" width="100%" alt="Duavia. Define Once. Exchange both ways."></a>
+</p>
 
-**Define Once. Exchange both ways.**
+<p align="center">
+  <strong><a href="https://duavia.eu/en/#demo">Try the live demo</a></strong> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/en/how-it-works/">How it works</a> &nbsp; · &nbsp;
+  <a href="#installation">Install</a> &nbsp; · &nbsp;
+  <a href="https://github.com/duavia/duavia-js">JavaScript edition</a> &nbsp; · &nbsp;
+  <a href="contracts/README.md">API contracts</a> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/en/compatibility/">Compatibility</a>
+</p>
 
-Duavia is an open source Information eXchange Layer (IXL) for monolithic applications. Define a public object in a visual editor, map its fields to an existing MySQL schema, and decide which operations each external connection can perform.
+**Duavia is an open source Information eXchange Layer (IXL) for monolithic applications.** Define a public object over existing database tables, choose what each partner can read or change, and exchange updates in both directions. Each connection gets its own OpenAPI contract and external identifiers.
 
-A customer record can expose the name of its city. An integration can change the customer's city reference while the shared city name stays read-only. This is a contract illustration. Duavia installs without industry-specific tables or sample data.
+**Admin Center can stay entirely on your intranet.** Partners only need access to the integration endpoints you choose to expose.
 
-[Website](https://duavia.eu/) · [Installation](docs/operations.md) · [API](contracts/README.md) · [Distribution](docs/distribution.md) · [Acceptance record](docs/acceptance.md)
+[![Duavia Admin Center showing capture lag, inbound and outbound traffic, and individual events with sample data](docs/admin-center.webp)](https://duavia.eu/en/#gallery)
 
-## Architecture
+<p align="center">
+  <sub>Admin Center with sample data &nbsp; · &nbsp; <a href="https://duavia.eu/en/#gallery-objects">Objects</a> &nbsp; · &nbsp; <a href="https://duavia.eu/en/#gallery-permissions">Permissions</a> &nbsp; · &nbsp; <a href="https://duavia.eu/en/#gallery-deliveries">Deliveries</a> &nbsp; · &nbsp; <a href="https://duavia.eu/en/#gallery-audit">Audit log</a></sub>
+</p>
 
-An installation serves one monolith and its existing MySQL 8.4 InnoDB database. The Object Designer produces a reviewable plan for source views, event views and triggers. An Admin approves it. Object changes take effect through the installed plan. Each connection has its own field grants and external identifiers.
+## One city, four identifiers
 
-- **Visual REST mapping**. An Admin links public fields to paths in a partner’s JSON, XML or MessagePack document for each direction and operation. Duavia handles [supported requests and deliveries](contracts/README.md#visual-rest-mapping) internally, without a separate adapter. The connection’s permissions still apply.
-- **Initial synchronization**. Only an Admin can manually start the initial export, once per scope, connection and object. An interruption resumes the same batch from its saved cursor. External integrations can read only their own exports over GET. Exports cannot be scheduled.
-- **Outbound**. A trigger records an immutable event projection with the source write. The Python CDC reader follows committed row events in the binary log. Choose direct HTTPS, Amazon SNS, Amazon SQS or SNS feeding SQS. AWS carries JSON events. Both outbound SQS routes apply the configured mapping at final HTTPS delivery.
-- **Inbound**. An authenticated request enters the durable Inbox. HTTP 202 acknowledges receipt. A worker resolves external identifiers, checks preconditions and commits the permitted source changes, triggered events and final request state together. Poll the returned status location or use a callback.
-- **Administration**. Nginx serves the local HTTPS entry point. React and TypeScript provide the editor and operational views. PHP-FPM uses PDO and server-sent events for dashboard updates. The internal Python service runs behind a Unix socket.
+An ERP calls Cluj-Napoca `1042`. A CRM calls it `Cluj`. A portal uses `Cluj Napoca` and a mobile app uses `ClujNapoca`. [Duavia maps all four](https://duavia.eu/en/#identities) to the same local record. Each system keeps its own identifier.
 
-The public documentation site is independent of every installation. It has no role in authentication, data exchange or processing.
+In **Object Designer**, a customer object can draw from two tables. A partner can move a customer to a different city while the shared city name stays read-only.
+
+| Public field | Source | Partner access |
+| :--- | :--- | :--- |
+| `id` | `customers.id` | Read the partner’s external identifier |
+| `name` | `customers.name` | Read and update |
+| `cityId` | `customers.city_id` | Read and change the reference using the partner’s city identifier |
+| `cityName` | `cities.name` | Read through the relationship |
+
+The table names are illustrative. Duavia installs without sample records or an industry-specific schema.
+
+[Try the three-field demo](https://duavia.eu/en/#demo) to see a change travel from the monolith to an external app and back. The demo is public. Use fictional data.
+
+## How data moves
+
+**Inbound** · A partner submits a change with an `Idempotency-Key`. Duavia records it in the Inbox and returns `202 Accepted`. A worker resolves external identifiers, checks permissions and prior values, then applies the permitted changes. Follow the `Location` header for the final outcome or configure a callback.
+
+**Outbound** · Duavia records changes in the Outbox, applies the recipient’s field and record permissions, and tracks delivery attempts. Send directly over HTTPS or use Amazon SNS, Amazon SQS, SNS feeding SQS, or Cloudflare Queues. Queues carry Duavia JSON events. When delivery ends at an HTTPS API, Duavia applies the partner’s mapping on the final hop.
+
+**Initial sync** · Only an administrator can start the initial export, once per scope, connection and object. After an interruption, Duavia resumes the same batch from its saved cursor. Partners can [read their own authorized exports](contracts/README.md#read-the-initial-export) over GET. Exports cannot be scheduled.
+
+### Connect a partner
+
+Fetch `GET /api/openapi.json` with the connection’s bearer token to see its authorized operations and fields. In the [visual REST editor](contracts/README.md#visual-rest-mapping), map a field such as `name` to `profile.displayName` for each direction and operation. Duavia handles JSON, XML and MessagePack mappings internally. Access still depends on the connection’s grants.
+
+[Industry formats](contracts/README.md#industry-formats) include selected field profiles and document validators for HL7 FHIR, ISO 20022, GS1 EPCIS, OneRoster and Peppol. Admin also includes 18 Duavia insurance profiles. Licensed ACORD NGDS mappings use a JSON Schema supplied by the operator.
+
+## Choose a capture mode
+
+Every installation uses **MySQL 8.4 with InnoDB** for Duavia’s own state. Enable row-based binary logging with full row images (`ROW` and `FULL`). The monolith can share that database or run independently.
+
+| Mode | How changes are captured |
+| :--- | :--- |
+| **Shared MySQL 8.4** | Review and approve the generated views and triggers. A trigger records an event in the same transaction as the source write. The change data capture reader follows committed events in the binary log. |
+| **Independent source** | Duavia compares successive snapshots of the mapped records. Several writes between scans can appear as a single change. Choose this mode when the latest observed state is sufficient. |
+
+Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQLite 3.37+ and Oracle Database 12.2+ over TCPS. SQL Server, MySQL 4.x and early MySQL 5.x use ODBC.
+
+> [!IMPORTANT]
+> Before enabling writes, confirm that direct database changes preserve the monolith’s business rules and required side effects. Leave writes disabled where those rules depend on application code.
 
 ## Installation
 
-The CLI targets Linux. It detects the host, uses Docker Compose v2 on supported hosts or installs a native Python environment. MySQL must have row-based binary logging with full row images. Reserve a unique replication identifier and separate MySQL identities for installation, runtime, writes and CDC.
+This is the PHP edition. Both [PHP](https://github.com/duavia/duavia-php) and [JavaScript](https://github.com/duavia/duavia-js) share the same React Admin Center in English, Romanian, German, French, Spanish and Italian.
 
-The public image and signed installer require an approved publication. See [distribution and signature verification](docs/distribution.md) for the workflow, package contents and publication status. After retrieving and verifying the CLI, run these commands on the installation host.
+The Linux installer selects Docker Compose v2 on supported amd64 or arm64 hosts, or a native environment with Python 3.11+, Nginx and PHP-FPM. Review the [host and database requirements](docs/operations.md) first.
+
+The public image and signed installer require an approved publication. Once available, [retrieve and verify the distribution](docs/distribution.md#retrieve-and-verify), install the CLI on the host and run it under the same account throughout setup.
 
 ```sh
 duavia doctor
 duavia install
 ```
 
-Open `https://localhost:8080/setup` locally. Compare the certificate fingerprint, enter the short-lived token, configure the private database and HTTPS origins, and inspect the proposed SQL. Apply the plan once and enroll the first administrator at the configured `/admin` origin. No historical export runs automatically.
+Choose **Python**, **Go** or **C** at the MySQL binlog reader prompt. Press Enter for Python, or select a reader directly with `duavia install --connector go`. Event processing and delivery run in the shared Python service with every reader.
 
-Before opening a write operation, confirm that direct DML preserves the monolith's business rules and required side effects. Keep incompatible operations disabled. See [operations and recovery](docs/operations.md) before applying changes to a live schema.
+1. Open `https://localhost:8080/setup` locally. Compare the certificate fingerprint with the terminal and enter the single-use token.
+2. Configure the private database, source and HTTPS origins. Review the proposed SQL before applying it.
+3. Enroll the first administrator at `/admin`, define an object and grant a connection access. Historical data stays in place until an administrator starts an export.
 
-## Source layout
+## Inside the repository
 
-| Path | Contents |
-| --- | --- |
-| [runtime](runtime/) | Python exchange service, MySQL compiler, CDC, HTTP interfaces, PHP dashboard and migration SQL |
-| [admin](admin/) | Local React and TypeScript application |
-| [deploy](deploy/) | Installer, Compose, container build and HTTPS routing template |
-| [contracts](contracts/) | Shared contract components and protocol guide |
-| [docs](docs/) | Localized guides, deployment, distribution and acceptance record |
-| [locales](locales/) | Admin translations for English, Romanian, German, French, Spanish and Italian |
-| [.github/workflows](.github/workflows/) | Packaging, licensing inventory and authorized publication |
+Nginx serves HTTPS. PHP-FPM 7.x or 8.x handles the HTTP API, authentication and Admin requests. PHP compiles object definitions and REST mappings into JSON execution plans. Internal Python workers execute the plans and handle capture and delivery. They communicate with PHP through a private Unix socket. The public website runs independently.
 
-The website is maintained separately. It consumes the localized guides in this repository. See [contributing](CONTRIBUTING.md) and [security reporting](SECURITY.md). Duavia source is distributed under [Apache-2.0](LICENSE).
+| Path | What you’ll find |
+| :--- | :--- |
+| [admin/](admin/) · [locales/](locales/) | React and TypeScript Admin Center and six translations |
+| [runtime/duavia/web/](runtime/duavia/web/) | PHP API, authentication, server-sent events and mapping editors |
+| [connector/c/](connector/c/) · [connector/go/](connector/go/) | Native MySQL binlog readers |
+| [runtime/duavia/](runtime/duavia/) · [runtime/sql/](runtime/sql/) | Python workers, database connectors, capture, delivery and migration SQL |
+| [contracts/](contracts/) | OpenAPI components, request examples and message formats |
+| [deploy/](deploy/) · [workflows](.github/workflows/) | Linux installer, container packaging and signed distribution |
+| [docs/](docs/) | Localized guides, [operations and recovery](docs/operations.md) and [acceptance record](docs/acceptance.md) |
+
+[Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security reporting](SECURITY.md) · [Apache 2.0](LICENSE) · [Notices](NOTICE)
+
+---
+
+<p align="center">
+  <a href="https://duavia.eu/en/">English</a> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/ro/">Română</a> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/de/">Deutsch</a> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/fr/">Français</a> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/it/">Italiano</a> &nbsp; · &nbsp;
+  <a href="https://duavia.eu/es/">Español</a>
+</p>

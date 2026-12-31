@@ -8,6 +8,8 @@
 !runtime/**
 !contracts/
 !contracts/**
+!connector/
+!connector/**
 !deploy/
 !deploy/standards*.py
 runtime/duavia/standards

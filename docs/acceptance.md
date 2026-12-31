@@ -46,4 +46,4 @@ The runtime implementation uses Python for CDC and exchange processing, Nginx fo
 
 ## Availability and evidence
 
-The intended public endpoints are [the repository](https://github.com/duavia/duavia) and [the documentation site](https://duavia.eu/). Publication of the application image and signed installer requires explicit maintainer approval and public registry access. A source change or workflow definition alone does not establish operational acceptance. Record the deployment identifier, observation date, environment and redacted evidence before marking any criterion complete.
+The intended public endpoints are [the repository](https://github.com/duavia/duavia-php) and [the documentation site](https://duavia.eu/). Publication of the application image and signed installer requires explicit maintainer approval and public registry access. A source change or workflow definition alone does not establish operational acceptance. Record the deployment identifier, observation date, environment and redacted evidence before marking any criterion complete.
