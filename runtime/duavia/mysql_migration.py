@@ -5,6 +5,13 @@ from .shape import quote, require
 from .mysql_catalog import execute, rows
 
 
+def matches_trigger(db, name, statement):
+    if not statement.startswith("CREATE TRIGGER "):
+        return False
+    installed = rows(db, "SHOW CREATE TRIGGER " + quote(name))[0]["SQL Original Statement"]
+    return installed.endswith(statement.removeprefix("CREATE "))
+
+
 class Migration:
     def __init__(self, catalog, key, desired):
         self.catalog, self.db, self.key = catalog, catalog.db, key
@@ -24,8 +31,8 @@ class Migration:
                 if done:
                     require(active == state["installed_ddl"], "definition-changed-" + obj)
                 else:
-                    require(active == state["installed_ddl"] or
-                            previous.startswith("CREATE TRIGGER") and previous.endswith(active), "incomplete-ddl-" + obj)
+                    require(active == state["installed_ddl"] or matches_trigger(self.db, obj, previous),
+                            "incomplete-ddl-" + obj)
                 if done and previous == ddl:
                     continue
                 if obj.startswith(f"ixl_cap_{key}_"):
@@ -67,7 +74,7 @@ class Migration:
                 require(not current if drop else len(current) == 1 and current[0]["ddl"], "verification-" + obj)
                 installed[obj] = None if drop else current[0]["ddl"]
                 if trigger and not drop:
-                    require(sql.endswith(installed[obj]), "trigger-definition-" + obj)
+                    require(matches_trigger(self.db, obj, sql), "trigger-definition-" + obj)
                 execute(self.db, """
                     UPDATE ixl_ddl_steps SET status='applied',finished_at=UTC_TIMESTAMP(6),installed_ddl=%s
                     WHERE plan_id=%s AND step_no=%s
