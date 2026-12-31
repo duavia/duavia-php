@@ -11,7 +11,7 @@
   <a href="https://duavia.eu/en/compatibility/">Compatibility</a>
 </p>
 
-**Duavia is an open source Information eXchange Layer (IXL) for monolithic applications.** Define a public object over existing database tables, choose what each partner can read or change, and exchange updates in both directions. Each connection gets its own OpenAPI contract and external identifiers.
+**Duavia PHP lets you build a REST API for an existing database.** This open-source Information eXchange Layer (IXL) maps columns from multiple tables to one API object. Choose which fields each partner can read or update. Each connection gets its own OpenAPI contract and external identifiers.
 
 **Make any legacy application API-ready and AI-ready. Without rewriting it.**
 
