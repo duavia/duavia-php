@@ -26,6 +26,11 @@ def configure(contract, integration):
     base = fmt["schema"]["properties"]
     spec = json.loads((ROOT / "contracts" / "ai-integration.json").read_text(encoding="utf-8"))
     fields = {k: v for k, v in base.items() if k != "partner"}
+    owner = fields["ownership"]["properties"]
+    owner["mode"]["enum"] = [integration["access"]]
+    if integration["access"] == "all":
+        for field in ("source", "lookup"):
+            owner[field]["enum"] = [""]
     obj = structure(**fields, **spec["extensions"])
     fmt.update(name="duavia_integration", schema=structure(objects=collection(obj)))
     contract["max_output_tokens"] = 16384

@@ -93,6 +93,12 @@ func (a admRequest) modelContract() (M, error) {
 		spec := obj(decode(raw))
 		props := obj(obj(format["schema"])["properties"])
 		delete(props, "partner")
+		owner := obj(obj(props["ownership"])["properties"])
+		obj(owner["mode"])["enum"] = []string{str(integration["access"])}
+		if integration["access"] == "all" {
+			obj(owner["source"])["enum"] = []string{""}
+			obj(owner["lookup"])["enum"] = []string{""}
+		}
 		maps.Copy(props, obj(spec["extensions"]))
 		schema := func(p M) M {
 			return M{"type": "object", "properties": p, "additionalProperties": false, "required": slices.Sorted(maps.Keys(p))}

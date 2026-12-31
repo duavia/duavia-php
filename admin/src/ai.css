@@ -65,5 +65,5 @@ li.aiLine{border-top:1px solid #e6ecf5}
   .aiLine code,.aiLine strong{font-size:.82rem}
   .aiType{grid-column:3;padding:0;background:none;color:var(--muted)}
   .aiPreview .actions button,.aiSubmit button{min-height:44px;padding:9px 12px}
-  .aiSubmit button.primary{flex:1}
+  .aiSubmit button.primary{flex:1 1 auto}
 }
