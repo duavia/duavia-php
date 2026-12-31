@@ -1,0 +1,33 @@
+name: Verify Duavia on dev
+on:
+  push:
+    branches: [main]
+permissions: {}
+jobs:
+  verify:
+    if: github.repository == 'duavia/duavia-php'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Run all 40 checks on dev.duavia.eu
+        shell: pwsh
+        env:
+          VERIFY_KEY: ${{ secrets.DUAVIA_VERIFY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (-not $env:VERIFY_KEY) { throw 'Missing Duavia verification credential' }
+          $headers = @{ Authorization = "Bearer " + $env:VERIFY_KEY.Trim() }
+          $body = @{ revision = $env:GITHUB_SHA; run = $env:GITHUB_RUN_ID; attempt = $env:GITHUB_RUN_ATTEMPT } | ConvertTo-Json
+          $url = 'https://dev.duavia.eu/admin/verify-push'
+          do {
+            $result = Invoke-RestMethod -Uri $url -Method Post -Headers $headers -ContentType 'application/json' -Body $body -MaximumRetryCount 6 -RetryIntervalSec 10 -TimeoutSec 30
+            if ($result.revision -ne $env:GITHUB_SHA) { throw 'Unexpected revision' }
+            if ($result.status -in 'complete','failed') { break }
+            Start-Sleep -Seconds 15
+          } while ($true)
+          $results = $result.checks.PSObject.Properties
+          foreach ($check in $results) { Write-Output "$($check.Name) $($check.Value)" }
+          Write-Output "Cleanup $($result.cleanup)"
+          if ($result.cleanup -ne 'passed' -or $result.status -ne 'complete' -or @($results).Count -ne 40) { throw 'Dev verification failed' }
+          foreach ($missing in $results | Where-Object Value -EQ 'excluded') { Write-Output "::warning::$($missing.Name) unavailable" }
+          if (@($results | Where-Object Value -NotIn @('passed','excluded')).Count) { throw 'Incomplete verification' }

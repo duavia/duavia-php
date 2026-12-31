@@ -1,0 +1,10 @@
+[Unit]
+Description=Process pending Duavia pushes
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=8s
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

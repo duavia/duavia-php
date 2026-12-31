@@ -1,0 +1,18 @@
+[Unit]
+Description=Verify a Duavia main push
+After=network-online.target duavia-verify-db.service duavia-dev-relay.service duavia-verify-native.service
+Wants=duavia-verify-native.service
+Requires=duavia-verify-db.service
+
+[Service]
+Type=oneshot
+User=duavia-dev
+Group=duavia-dev
+WorkingDirectory=/home/duavia.eu/dev
+Environment=HOME=/home/duavia.eu/dev TMPDIR=/home/duavia.eu/dev/cache/tmp PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=/home/duavia.eu/dev/verification/native/environment
+UMask=0077
+ExecStart=/home/duavia.eu/dev/venv/bin/python -B /home/duavia.eu/dev/dispatch.py
+TimeoutStartSec=45min
+TimeoutStopSec=150s
+KillMode=mixed
