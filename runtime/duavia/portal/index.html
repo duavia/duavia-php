@@ -9,18 +9,21 @@
 </head>
 <body>
   <header>
-    <div class="wrap bar">
-      <div class="brand">
-        <svg aria-hidden="true" viewBox="0 0 42 38" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 4h16a15 15 0 0 1 0 30H4l6-6"/>
-          <path d="M4 22h17a3 3 0 0 0 0-6H4l6-6" transform="translate(0 -1)" opacity=".8"/>
-        </svg>
-        <b>Duavia</b>
+    <div class="wrap toolbar">
+      <div class="bar">
+        <div class="brand">
+          <svg aria-hidden="true" viewBox="0 0 42 38" fill="none" stroke="currentColor" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 4h16a15 15 0 0 1 0 30H4l6-6"/>
+            <path d="M4 22h17a3 3 0 0 0 0-6H4l6-6" transform="translate(0 -1)" opacity=".8"/>
+          </svg>
+          <b>Duavia</b>
+        </div>
+        <select id="lang"></select>
+        <button id="logout" hidden></button>
       </div>
-      <select id="lang"></select>
-      <button id="logout" hidden></button>
+      <nav hidden></nav>
+      <div id="guide"></div>
     </div>
-    <nav class="wrap" hidden></nav>
   </header>
   <main class="wrap">
     <form id="login" class="stack" autocomplete="off">

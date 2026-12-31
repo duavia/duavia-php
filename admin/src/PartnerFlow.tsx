@@ -68,7 +68,7 @@ export function PartnerFlow({partner,ownership,definition,back,close,finish}:Flo
   }
   const title=result?'partnerSuccess':plan?'partnerPlan':'partnerCredentials'
   const controls={busy,alert,onBack:exit(back)}
-  return <Dialog key={title} title={t(title)} wide={!!(result||plan)} close={exit(result?finish:close)}>
+  return <Dialog doc="partnerPlan" key={title} title={t(title)} wide={!!(result||plan)} close={exit(result?finish:close)}>
     {result?<PartnerSuccess result={result} close={exit(finish)}/>:
       plan?<PartnerPlan {...controls} plan={plan} onApprove={approve}/>:
       <PartnerCredentials {...controls} partner={partner} definition={definition} onPrepare={prepare}/>}

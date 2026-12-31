@@ -22,7 +22,7 @@ interface Props {
 export function AiAssistant(props:Props){
   const {data,state}=useLoad<Provider>('aiSettings')
   const {t}=useLocale()
-  if(!data)return <Dialog title={t('aiTitle')} close={props.close}>{state}</Dialog>
+  if(!data)return <Dialog doc="ai" title={t('aiTitle')} close={props.close}>{state}</Dialog>
   return <Assistant {...props} initial={data}/>
 }
 
@@ -61,7 +61,7 @@ function Assistant({tables,root,references,close,finish,accept,initial}:Props&{i
   if(screen==='partnerCredentials'&&suggestion?.partner)return <PartnerFlow {...suggestion}
     back={()=>step('aiPreview')} close={close} finish={finish}/>
   const wide=screen==='aiPreview'||screen==='aiTitle'
-  return <Dialog wide={wide} key={screen} title={t(screen)} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="ai" wide={wide} key={screen} title={t(screen)} close={()=>{if(!busy)close()}}>
     {screen==='aiKey'&&<AiProvider config={config} busy={busy} alert={alert} back={back}
       disconnect={()=>step('aiDisconnect')} save={configure}/>}
     {screen==='aiDisconnect'&&<div className="form">

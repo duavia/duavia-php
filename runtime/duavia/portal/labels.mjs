@@ -6,6 +6,8 @@ const labels = {
   enter:['Sign in','Autentificare','Anmelden','Connexion','Iniciar sesión','Accedi'],
   logout:['Sign out','Ieșire','Abmelden','Déconnexion','Cerrar sesión','Esci'],
   docs:['API reference','Documentație API','API-Referenz','Référence API','Referencia de API','Riferimento API'],
+  guide:['Guide','Ghid','Hilfe','Guide','Guía','Guida'],
+  newTab:['opens in a new tab','se deschide într-o filă nouă','öffnet sich in einem neuen Tab','s’ouvre dans un nouvel onglet','se abre en una pestaña nueva','si apre in una nuova scheda'],
   sandbox:['Sandbox','Sandbox','Sandbox','Sandbox','Sandbox','Sandbox'],
   tests:['Tests','Teste','Tests','Tests','Pruebas','Test'],
   history:['Deliveries','Livrări','Zustellungen','Livraisons','Entregas','Consegne'],

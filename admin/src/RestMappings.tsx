@@ -21,7 +21,7 @@ export function RestMappings({connection,close}:Props){
   const [selected,edit]=useState<Mapping|null>()
   if(data&&selected!==undefined)return <RestEditor connection={connection} catalog={data} original={selected}
     close={()=>edit(undefined)} saved={()=>{edit(undefined);refresh()}}/>
-  return <Dialog wide title={'REST API · '+connection.connection_key} close={close}>
+  return <Dialog doc="rest" wide title={'REST API · '+connection.connection_key} close={close}>
     {state||data&&<div className="form">
       {data.items.map((item,i)=>{
         const Action=item.direction==='inbound'?ArrowDownLeft:ArrowUpRight
@@ -102,14 +102,15 @@ function RestEditor({connection,catalog,original,close,saved}:EditProps){
   const cancel=()=>{if(!busy)close()}
   if(page==='transforms')return <RestTransforms m={m} close={()=>go('fields')}
     save={transforms=>{patch({transforms});go('fields')}}/>
-  if(page==='remove'&&original)return <Dialog title={t('removeMapping')} close={()=>go('route')}>
+  if(page==='remove'&&original)return <Dialog doc="rest" title={t('removeMapping')} close={()=>go('route')}>
     <form className="form" onSubmit={e=>{e.preventDefault();save(true)}}>
       <strong>{original.object_key} · {t(original.direction)} · {t(original.operation)}</strong>
       <code className="restUrl">{original.method} {endpoint(original)}</code>
       {alert}<Save busy={busy} label="confirm"/>
     </form>
   </Dialog>
-  return <Dialog key={page} wide title={'REST API · '+(fields?t('fields'):connection.connection_key)} close={cancel}>
+  return <Dialog doc={m.connector==='sap'?'sap':m.connector&&!fields?'marketplace':'rest'}
+    key={page} wide title={'REST API · '+(fields?t('fields'):connection.connection_key)} close={cancel}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       if(!valid||busy)return

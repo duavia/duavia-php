@@ -43,7 +43,7 @@ export function Review({peer,invitation,connection,close,saved,back}:Props){
       set(choice?[...next,choice]:next)
       edit('')
     }}/>
-  return <Dialog wide title={t(invitation?'dn.preview':'dn.compare')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="invitation" wide title={t(invitation?'dn.preview':'dn.compare')} close={()=>{if(!busy)close()}}>
     <div className="form dn" inert={busy}>
       <div className="row">
         <CompanyName item={peer}/>

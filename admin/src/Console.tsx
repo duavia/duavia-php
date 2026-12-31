@@ -5,6 +5,7 @@ import {Activity,Box,Cable,Fingerprint,KeyRound,SlidersHorizontal,
   Workflow,FlaskConical,Network,GitCompareArrows,DatabaseZap,Orbit} from "lucide-react"
 import {Context,Dialog,Reorder,Select,Workspace} from "./controls"
 import {Logo} from "./Entry"
+import {Documentation} from "./Documentation"
 import {Lang,languages,useLocale} from "./language"
 import {client,Row,Session} from "./api"
 import {Dashboard,Settings} from "./Dashboard"
@@ -64,7 +65,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
   const has=(role:string,global=false)=> (!global||scope==='default')&&(roles.includes("Admin")||roles.includes(role))
   const allowed=Object.keys(screens).filter(k=>!Object.hasOwn(tools,k)&&!['credentials','access','scopes'].includes(k)
     ||has("Admin",['scopes','impact','nativeCdc','network'].includes(k)))
-  const view=allowed.includes(screen)?screen:'dashboard'
+  const view=allowed.includes(screen)?screen as keyof typeof screens:'dashboard'
   const nav=prefs?.menu??{}
   const order:string[]=[...new Set<string>([...(nav.order||[]),...allowed])].filter(k=>allowed.includes(k))
   function prefer(view:string,settings:Row){
@@ -88,7 +89,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
     try{await writes.current;await api('logout');logout()}
     catch(e){leave(false);warn(error(e))}
   }
-  const context:Workspace={api,scope,prefs:prefs||{},prefer,has,open,reload}
+  const context:Workspace={api,scope,view,prefs:prefs||{},prefer,has,open,reload}
   const items=<nav aria-label={t('menu')}>{order.map(k=>{
     const Icon=screens[k as keyof typeof screens]
     return <button key={k} title={t(k)} aria-label={t(k)} aria-current={k===view?'page':undefined} onClick={()=>open(k)}>
@@ -110,7 +111,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
             <select aria-label={t('scope_id')} disabled={leaving||saving} value={scope} onChange={e=>setScope(e.target.value)}>
               {options.map(s=><option key={s}>{s}</option>)}</select>
           </div></div>
-          <div className="pair"><span className="desktop">{session.user}</span><b className="avatar">{session.user[0].toUpperCase()}</b></div>
+          <div className="pair"><Documentation doc={view}/><span className="desktop">{session.user}</span><b className="avatar">{session.user[0].toUpperCase()}</b></div>
         </header>
         <main tabIndex={-1} ref={main}>
           {issue&&!preferences&&<p role="alert">{issue}</p>}
@@ -127,7 +128,7 @@ function Desktop({session,logout,reload,scope,options,setScope,initialData}:Shel
       <dialog className="drawer" id="drawer" aria-label={t('menu')} ref={menu} onCancel={closeMenu}>
         <div className="row"><Logo/><button className="icon" aria-label={t('close')} onClick={closeMenu}><X/></button></div>{items}{bottom}
       </dialog>
-      {preferences&&<Dialog title={t('preferences')} close={()=>showPreferences(false)}>
+      {preferences&&<Dialog doc="preferences" title={t('preferences')} close={()=>showPreferences(false)}>
         <div className="form" aria-busy={saving}>{issue&&<p role="alert">{issue}</p>}
           <Select name={t('language')} value={lang} values={Object.entries(languages)}
           change={code=>{change(code as Lang);update({language:code})}}/>

@@ -63,7 +63,7 @@ export function Connection({row,options,close,saved}:Props){
       inputMode={key==='account'?'numeric':'text'} maxLength={key==='account'?12:key==='topic'?256:secret?8192:80}
       pattern={key==='account'?'[0-9]{12}':secret?undefined:'[A-Za-z0-9_\\-]+'}
       value={aws[key]||''} onChange={e=>assign(key,e.target.value)}/></label>
-  return <Dialog wide title={t('connections')+' · '+t(row.connection_id?'edit':'new')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc={network?'invitation':cf?'cloudflare':'transport'} wide title={t('connections')+' · '+t(row.connection_id?'edit':'new')} close={()=>{if(!busy)close()}}>
     <form className="form" ref={form} inert={busy} onSubmit={e=>{
       e.preventDefault()
       if(busy||blocked||step===1&&!allowed)return

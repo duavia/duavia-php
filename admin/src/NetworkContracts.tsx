@@ -59,7 +59,7 @@ export function FieldMapping({source,targets,mapping,close,save}:Props){
     const next=Object.fromEntries(entries.filter(([k,v])=>k!==from&&v!==to))
     update(from?{...next,[from]:to}:next)
   }
-  return <Dialog wide title={t('dn.mapping')+' · '+source.key} close={close}>
+  return <Dialog doc="invitation" wide title={t('dn.mapping')+' · '+source.key} close={close}>
     <form className="form dn" onSubmit={event=>{
       event.preventDefault()
       if(target)save({source:source.key,target:key,fields:{...Object.fromEntries(entries),id:'id'}})

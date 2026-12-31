@@ -128,7 +128,7 @@ function Migration({action,object,plan,close,done}:{action:string,object:string,
   const {t}=useLocale()
   const [confirmed,confirm]=useState(false)
   const {execute,busy,alert}=useAction()
-  return <Dialog title={t(action)} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="migrations" title={t(action)} close={()=>{if(!busy)close()}}>
     <form className="form" onSubmit={e=>{
       e.preventDefault()
       const credentials=Object.fromEntries(new FormData(e.currentTarget))

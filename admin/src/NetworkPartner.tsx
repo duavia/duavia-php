@@ -41,7 +41,7 @@ export function Partner({peer,status,close,saved}:Actions&{peer:Peer,status:Stat
       {alert}<Save busy={busy} label="dn.revoke"/>
     </form>
   </Dialog>
-  if(view==='policy')return <Dialog title={t('dn.route')} close={()=>{if(!busy)back()}}>
+  if(view==='policy')return <Dialog doc="routes" title={t('dn.route')} close={()=>{if(!busy)back()}}>
     <form className="form dn" inert={busy} onSubmit={event=>{
       event.preventDefault()
       execute(async()=>saved(await request('policy',{id,policy})))
@@ -51,7 +51,7 @@ export function Partner({peer,status,close,saved}:Actions&{peer:Peer,status:Stat
       {alert}<Save busy={busy||policy===peer.policy}/>
     </form>
   </Dialog>
-  return <Dialog wide title={t(pending?'dn.request':'dn.partner')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc={pending?'invitation':'networkDelivery'} wide title={t(pending?'dn.request':'dn.partner')} close={()=>{if(!busy)close()}}>
     <div className="form dn" inert={busy}>
       <div className="row"><CompanyName item={peer}/><State value={peer.state}/></div>
       <code className="dn-id">{peer.id}</code>
@@ -91,7 +91,7 @@ export function CancelInvite({ticket,close,saved}:Actions&{ticket:Ticket}){
   const {t,lang}=useLocale()
   const request=useNetwork()
   const {execute,busy,alert}=useAction()
-  return <Dialog title={t('dn.cancel')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="invitation" title={t('dn.cancel')} close={()=>{if(!busy)close()}}>
     <form className="form dn" inert={busy} onSubmit={event=>{
       event.preventDefault()
       execute(async()=>saved(await request('cancel',{code:ticket.code})))

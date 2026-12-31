@@ -1,5 +1,5 @@
 import {languages, t} from './labels.mjs'
-import {button, deliveries, docs, node, sandbox, sdk, tests} from './views.mjs'
+import {button, deliveries, docs, guide, node, sandbox, sdk, tests} from './views.mjs'
 
 const get = id => document.getElementById(id)
 const login = get('login')
@@ -29,6 +29,7 @@ function language() {
   get('access').textContent = t('token')
   get('enter').textContent = t('enter')
   get('logout').textContent = t('logout')
+  if (!spec) get('guide').replaceChildren(guide('portal'))
   nav.replaceChildren(...pages.map(key => button(t(key), () => openPage(key))))
 }
 
@@ -39,6 +40,7 @@ function reset() {
   bearer = token.value = ''
   cases.length = 0
   workspace.hidden = nav.hidden = get('logout').hidden = true
+  get('guide').replaceChildren(guide('portal'))
   document.querySelector('dialog').replaceChildren()
   view.replaceChildren()
   login.hidden = false
@@ -115,6 +117,7 @@ function showTests(results = []) {
 
 async function render(key) {
   current = key
+  get('guide').replaceChildren(guide(key))
   window.scrollTo(0, 0)
   for (const [i, tab] of Array.from(nav.children).entries()) {
     if (pages[i] === key) tab.setAttribute('aria-current', 'page')

@@ -5,7 +5,7 @@ import {SourceSetup} from "./SourceSetup"
 import {useLocale} from "./language"
 import {client,Row} from "./api"
 
-const steps=['bootstrap','domains','duaviaDatabase','accounts','dataSource','plan']
+const steps=['bootstrap','domains','duaviaDatabase','accounts','dataSource','plan'] as const
 const accounts=['install','runtime','dml','cdc']
 const fields=[
   ['token'],
@@ -53,7 +53,7 @@ export function Setup(){
     }catch(e){warn(error(e))}
     finally{wait(false)}
   }
-  return <Entry steps={!enrollment&&<div className="progress" aria-label={t('setup')}>
+  return <Entry doc={enrollment?'enrollment':steps[step]} steps={!enrollment&&<div className="progress" aria-label={t('setup')}>
     {steps.map((s,i)=><i key={s} className={i<=step?'done':''} aria-current={i===step?'step':undefined}/>)}
   </div>}>
     {enrollment?<div className="form">

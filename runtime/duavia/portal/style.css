@@ -12,7 +12,12 @@ header{background:white;border-bottom:1px solid var(--line)}
 .wrap{width:min(1120px,92%);margin:auto}
 .bar,.brand,.row,nav,.endpoints{display:flex;gap:12px;align-items:center}
 .row,.endpoints{flex-wrap:wrap}
-.bar{min-height:76px}
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;align-items:center}
+.bar{min-height:76px;grid-column:1/-1}
+.toolbar:has(nav[hidden]) .bar{grid-column:1}
+a{color:var(--accent);font-weight:600;white-space:nowrap;text-underline-offset:3px}
+a::after{content:'↗';margin-left:4px}
+#guide a{display:inline-flex;align-items:center;min-height:44px;font-size:.94rem}
 .brand{gap:9px;letter-spacing:-.055em;font-size:1.72rem;margin-right:auto}
 .brand svg{width:37px;color:var(--accent)}
 #lang,nav button{background:transparent;color:var(--muted);border:0}

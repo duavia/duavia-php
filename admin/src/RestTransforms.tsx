@@ -68,7 +68,7 @@ function RuleEditor({keys,fields,inbound,options,rules,save,close,title}:Action&
     else delete copy[key]
     set(copy)
   }
-  return <Dialog wide title={title} close={close}>
+  return <Dialog doc={fields?'transforms':'masking'} wide title={title} close={close}>
     <form className="form" onSubmit={e=>{e.preventDefault();save(values)}}>
       {keys.map(key=>{
         const spec=Object.hasOwn(values,key)?values[key]:undefined

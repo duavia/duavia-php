@@ -1,5 +1,19 @@
 import {t} from './labels.mjs'
 
+const slugs = {en:'partners', ro:'parteneri', de:'partnerportal', fr:'partenaires', es:'socios', it:'partner'}
+const sections = {portal:'portal', docs:'portal', sandbox:'sandbox', tests:'sandbox', history:'requests', sdk:'sdk', mcp:'connection'}
+
+export function guide(key) {
+  const lang = document.documentElement.lang
+  const mcp = key === 'mcp'
+  const link = node('a', mcp ? 'MCP' : t('guide'))
+  link.href = 'https://duavia.eu/' + lang + '/' + (mcp ? 'mcp' : slugs[lang]) + '/#' + sections[key]
+  link.target = '_blank'
+  link.rel = 'noopener noreferrer'
+  link.setAttribute('aria-label', t('guide') + ' · ' + (mcp ? 'MCP' : t(key)) + ' (' + t('newTab') + ')')
+  return link
+}
+
 export function node(tag, ...children) {
   const element = document.createElement(tag)
   element.append(...children)
@@ -38,7 +52,7 @@ const json = value => JSON.stringify(value, null, 2)
 
 export function docs(view, spec, download) {
   view.append(row(node('h1', t('docs')), button(t('download') + ' OpenAPI', () => download('openapi.json'), true)))
-  const endpoints = node('div', node('code', location.origin + '/api'), node('code', 'MCP · ' + location.origin + '/api/mcp'))
+  const endpoints = node('div', node('code', location.origin + '/api'), node('code', guide('mcp'), ' · ' + location.origin + '/api/mcp'))
   endpoints.className = 'endpoints'
   view.append(endpoints)
   const methods = []

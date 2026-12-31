@@ -110,7 +110,9 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
   if(secret)return <Dialog title={t(view)} close={saved}>
     {secret.credential_id&&<code>{secret.credential_id}</code>}
     <Secret value={secret.secret} title={view==='access'?'invite':'secret'} onClose={saved}/></Dialog>
-  return <Dialog title={t(view)+' · '+t(existing?'edit':'new')} close={()=>{if(!busy)close()}} wide={['access','permissions'].includes(view)}>
+  const doc=view==='permissions'?'permissions':view==='credentials'&&data?.connectors?.[values.kind]
+    ?values.kind==='sap'?'sap':'marketplace':undefined
+  return <Dialog doc={doc} title={t(view)+' · '+t(existing?'edit':'new')} close={()=>{if(!busy)close()}} wide={['access','permissions'].includes(view)}>
     {state||<form className="form" onSubmit={e=>{
       e.preventDefault()
       execute(async()=>{

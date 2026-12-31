@@ -63,7 +63,7 @@ function Decision({row,saved,close}:Finish & {row:Review}){
     saved()
   })
   const sections=[['current','businessCurrent'],['data','businessProposed'],['expected','expected']]
-  return <Dialog title={row.object_key+' · '+t(row.operation)} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="review" title={row.object_key+' · '+t(row.operation)} close={()=>{if(!busy)close()}}>
     <div className="form">
       {alert}{state}
       <dl className="detail">{(['connection_key','external_id','request_id','created_at'] as const).map(key=>

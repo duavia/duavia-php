@@ -3,9 +3,11 @@ import {X,LoaderCircle,ChevronDown,ChevronUp,Check} from "lucide-react"
 import {Client,Row} from "./api"
 import {useLocale} from "./language"
 import {Ordered} from "./Drag"
+import {Documentation,type DocKey} from './Documentation'
 
 export interface Workspace {
   api: Client
+  view: DocKey
   scope: string
   has: (role:string, global?:boolean)=>boolean
   prefs: Row
@@ -43,12 +45,15 @@ export function useAction(){
   return {busy,execute,clear:()=>warn(''),alert:issue?<p role="alert">{issue}</p>:null}
 }
 
-export function Dialog({title,close,children,wide=false}:{title:string,close:()=>void,children:ReactNode,wide?:boolean}){
+export function Dialog({title,close,children,wide=false,doc}:{title:string,close:()=>void,children:ReactNode,wide?:boolean,doc?:DocKey}){
   const ref=useRef<HTMLDialogElement>(null)
   const {t}=useLocale()
+  const {view}=useWorkspace()
   useEffect(()=>{const d=ref.current!;d.showModal();return ()=>d.close()},[])
   return <dialog ref={ref} aria-label={title} className={wide?'wide':''} onCancel={e=>{e.preventDefault();close()}}>
-    <header className="row"><h2>{title}</h2><button className="icon plain" aria-label={t('close')} onClick={close}><X/></button></header>
+    <header className="row"><h2>{title}</h2><div className="pair dialogTools">
+      <Documentation doc={doc??view}/><button className="icon plain" aria-label={t('close')} onClick={close}><X/></button>
+    </div></header>
     <div className="dialogBody">{children}</div>
   </dialog>
 }

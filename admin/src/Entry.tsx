@@ -3,6 +3,7 @@ import {ShieldCheck,Check,Copy,ArrowRight,ArrowLeft,Fingerprint,KeyRound,LoaderC
 import {create,get} from "@github/webauthn-json"
 import {Languages,useLocale} from "./language"
 import {client} from "./api"
+import {Documentation,type DocKey} from './Documentation'
 import "./entry.css"
 
 export function Logo({word=true}:{word?:boolean}){
@@ -43,12 +44,12 @@ function Signal(){
   </svg>
 }
 
-export function Entry({children,steps}:{children:ReactNode,steps?:ReactNode}){
+export function Entry({children,steps,doc='access'}:{children:ReactNode,steps?:ReactNode,doc?:DocKey}){
   const {t}=useLocale()
   return <main className="entry">
     <aside><Logo/><div><h1>{t('title')}<br/><em>{t('subtitle')}</em></h1><Signal/></div>
     <span className="pair"><ShieldCheck size={18}/>{t('local')} · MySQL</span></aside>
-    <section><header><Logo/><Languages/></header><div className="entryBody">{steps}{children}</div></section>
+    <section><header><Logo/><Documentation doc={doc}/><Languages/></header><div className="entryBody">{steps}{children}</div></section>
   </main>
 }
 

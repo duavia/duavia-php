@@ -39,7 +39,7 @@ function DownloadFile({invitation,close}:{invitation:Invitation,close:()=>void})
     set(ref)
     return ()=>URL.revokeObjectURL(ref)
   },[invitation])
-  return <Dialog title={t('dn.ready')} close={close}>
+  return <Dialog doc="invitation" title={t('dn.ready')} close={close}>
     <div className="form dn">
       <div className="dn-finish">
         <MailPlus/>
@@ -73,7 +73,7 @@ export function Invite({status,recipient,importing,close,saved}:Props){
   if(editor)return editor
   if(sent)return <DownloadFile invitation={sent} close={()=>saved()}/>
   if(preview)return <Review {...preview} connection={connection} close={close} saved={saved} back={()=>review(undefined)}/>
-  return <Dialog wide title={t(importing?'dn.import':'dn.invite')} close={()=>{if(!busy)close()}}>
+  return <Dialog doc="invitation" wide title={t(importing?'dn.import':'dn.invite')} close={()=>{if(!busy)close()}}>
     <form className="form dn" inert={busy} onChange={clear} onSubmit={event=>{
       event.preventDefault()
       if(!connection||busy||unavailable.includes(connection))return

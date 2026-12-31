@@ -43,7 +43,7 @@ export function NetworkSimulation({peer,mappings,reference,back}:Props){
     display(await request<Applied>('simulate',{...reference,mappings,source:selected,operation,data:input,
       ...(Object.keys(expected).length?{expected}:{})}))
   })
-  if(result)return <Dialog wide key="result" title={t('dn.simulated')} close={()=>display(undefined)}>
+  if(result)return <Dialog doc="invitation" wide key="result" title={t('dn.simulated')} close={()=>display(undefined)}>
     <div className="form dn">
       <strong className="pair">{selected}<ArrowRight size={16}/>{result.object_key} · {t(result.operation)}</strong>
       <div className="grid2">
@@ -59,7 +59,7 @@ export function NetworkSimulation({peer,mappings,reference,back}:Props){
       </div>
     </div>
   </Dialog>
-  return <Dialog wide title={t('simulation')} close={()=>{if(!busy)back()}}>
+  return <Dialog doc="invitation" wide title={t('simulation')} close={()=>{if(!busy)back()}}>
     <form className="form dn" inert={busy} onSubmit={event=>{event.preventDefault();run()}}>
       <div className="grid2">
         <Select name={t('object')} value={selected} values={mappings.map(m=>[m.source,m.source+' → '+m.target])}
