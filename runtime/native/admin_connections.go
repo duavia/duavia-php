@@ -86,7 +86,11 @@ func (a admRequest) connection() (M, error) {
 		if raw := a.body[name]; raw != nil && raw != "" {
 			endpoint := admText(raw)
 			admCheck(len(endpoint) <= 2048, "invalid-endpoint")
-			if _, err := workerIP(ctx, endpoint, false); err != nil {
+			policy := workerExternal
+			if name == "destination" && channel == "https" {
+				policy = workerSAP
+			}
+			if _, err := workerIP(ctx, endpoint, policy); err != nil {
 				return nil, err
 			}
 			route[name] = endpoint
@@ -122,14 +126,23 @@ func (a admRequest) connection() (M, error) {
 	args := []any{key, channel, route["destination"], route["callback"], route["topic_arn"], route["queue_url"],
 		route["inbound_queue_url"], route["sns_dlq"], route["sqs_dlq"], yes(a.body["relay"]), a.scope, id}
 	if update {
-		mapped, err := one(a.db, `SELECT 1 FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=?
-            AND direction='outbound' LIMIT 1`, a.scope, id)
+		sapOnly := usesSAPPort(str(route["destination"]))
+		query := "SELECT 1 FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=? AND direction='outbound' LIMIT 1"
+		if sapOnly {
+			query = "SELECT fields FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=? AND direction='outbound'"
+		}
+		mappings, err := rows(a.db, query, a.scope, id)
 		if err != nil {
 			return nil, err
 		}
-		if mapped != nil {
+		if len(mappings) > 0 {
 			admCheck((channel == "https" || route["queue_url"] != nil) && route["destination"] != nil &&
 				!strings.ContainsAny(str(route["destination"]), "?#\\ "), "invalid-endpoint")
+			if sapOnly {
+				for _, item := range mappings {
+					admCheck(apiUnpack(item)["connector"] == "sap", "invalid-endpoint")
+				}
+			}
 		}
 		if err = exec(a.db, `UPDATE ixl_connections SET connection_key=?,channel=?,destination=?,callback=?,topic_arn=?,
             queue_url=?,inbound_queue_url=?,sns_dlq=?,sqs_dlq=?,relay=? WHERE scope_id=? AND connection_id=?`, args...); err != nil {

@@ -14,9 +14,10 @@ from .retention import expire
 
 
 class Delivery(Publication):
-    def validate(self, url):
+    def validate(self, url, *, allow_sap=False):
         try:
-            webhooks.resolve(url)
+            target, _ = webhooks.resolve(url, allow_sap=allow_sap)
+            return target.port
         except OSError:
             raise Fault(422, "unknown-host") from None
 

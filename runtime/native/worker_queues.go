@@ -57,7 +57,7 @@ func (s *Server) workerCFCall(ctx context.Context, p *workerPipe, identity M, qu
 		method = "POST"
 		body = []byte(jsonText(payload))
 	}
-	reply, err := s.workerFetch(ctx, p, method, queue+suffix, headers, body, 4<<20, 4, 14, false)
+	reply, err := s.workerFetch(ctx, p, method, queue+suffix, headers, body, 4<<20, 4, 14, workerExternal)
 	if err != nil {
 		return nil, reply, err
 	}

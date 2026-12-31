@@ -50,7 +50,7 @@ func (w *awsWorker) Do(req *http.Request) (*http.Response, error) {
 		}
 		raw = data
 	}
-	reply, err := w.s.workerFetch(req.Context(), w.p, req.Method, req.URL.String(), headers, raw, 4<<20, 4, 10, false)
+	reply, err := w.s.workerFetch(req.Context(), w.p, req.Method, req.URL.String(), headers, raw, 4<<20, 4, 10, workerExternal)
 	if err != nil {
 		return nil, err
 	}

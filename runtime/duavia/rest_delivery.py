@@ -53,7 +53,8 @@ def request(base, snapshot, event, remote=None):
     method = mapping["method"]
     require(method in ("POST", "PUT", "PATCH", "DELETE"), "invalid-method")
     parts = mapping["compiled"]["route"]
-    url = validate_base(base) + parts[0]
+    base = validate_base(base, allow_sap=mapping.get("connector") == "sap")
+    url = base + parts[0]
     if len(parts) == 2:
         alias = data.get("id")
         require(isinstance(alias, str) and alias and alias not in (".", ".."), "invalid-external-id")
@@ -67,7 +68,7 @@ def request(base, snapshot, event, remote=None):
             method, path, projected = connectors.prepare(mapping["connector"], mapping["operation"], projected, remote)
         except ValueError:
             raise Fault(422, "connector-id") from None
-        url = validate_base(base) + path
+        url = base + path
     if mapping["format"] == "ixl":
         projected = ixl_event(mapping, event, projected)
     raw, content_type = encode(mapping, projected)

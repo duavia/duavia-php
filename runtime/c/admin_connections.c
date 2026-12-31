@@ -54,11 +54,13 @@ J adm_connection(J actor,J body){
     J id=edit?get(body,"connection_id"):txt(token());
     if(edit&&!one(sql,"SELECT connection_id FROM ixl_connections WHERE scope_id=? AND connection_id=? FOR UPDATE",scope,id))fail(404,"connection");
     J route=O("scope_id",scope,"connection_id",id,"channel",channel);
+    bool sap_only=false;
     for(int i=0;i<2;i++){
         const char *name=i?"callback":"destination",*endpoint=adm_string(body,name);
         if(!*endpoint)continue;
         require(strlen(endpoint)<=2048,"invalid-endpoint");
-        worker_ip(endpoint,0);
+        WorkerAddress address=worker_ip(endpoint,!i&&eq(str(channel),"https")?W_SAP:W_PUBLIC);
+        if(!i)sap_only=address.sap_only;
         put(route,name,txt(endpoint));
     }
     J auth=adm_queue(body,route);
@@ -68,9 +70,15 @@ J adm_connection(J actor,J body){
     push(args,scope);
     push(args,id);
     if(edit){
-        J existing=one(sql,"SELECT 1 FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=? AND direction='outbound' LIMIT 1",scope,id);
-        if(existing)require((eq(str(channel),"https")||get(route,"queue_url"))&&get(route,"destination")&&
+        J existing=rows(sql,sap_only?
+            "SELECT fields FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=? AND direction='outbound'":
+            "SELECT 1 FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=? AND direction='outbound' LIMIT 1",scope,id);
+        if(len(existing))require((eq(str(channel),"https")||get(route,"queue_url"))&&get(route,"destination")&&
             !strpbrk(val(route,"destination"),"?#\\ "),"invalid-endpoint");
+        if(sap_only)each(existing,i){
+            J stored=adm_decoded(at(existing,i),"fields");
+            require(get(stored,"compiled")&&S(stored,"connector","sap"),"invalid-endpoint");
+        }
         exec_args(sql,"UPDATE ixl_connections SET connection_key=?,channel=?,destination=?,callback=?,topic_arn=?,queue_url=?,"
             "inbound_queue_url=?,sns_dlq=?,sqs_dlq=?,relay=? WHERE scope_id=? AND connection_id=?",args);
     }else exec_args(sql,"INSERT INTO ixl_connections(connection_key,channel,destination,callback,topic_arn,queue_url,"

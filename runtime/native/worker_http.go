@@ -22,10 +22,28 @@ var workerIPBlocks = []netip.Prefix{
 	netip.MustParsePrefix("2002::/16"), netip.MustParsePrefix("3fff::/20"),
 }
 
-func workerIP(ctx context.Context, address string, internal bool) (string, error) {
+type workerEndpoint uint8
+
+const (
+	workerExternal workerEndpoint = iota
+	workerInternal
+	workerSAP
+)
+
+const sapHTTPSPort = "44300"
+
+func usesSAPPort(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.Port() == sapHTTPSPort
+}
+
+func workerIP(ctx context.Context, address string, endpoint workerEndpoint) (string, error) {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" ||
-		!internal && u.Port() != "" && u.Port() != "443" || strings.Contains(address, "\\") || strings.HasSuffix(u.Hostname(), ".") {
+		strings.Contains(address, "\\") || strings.HasSuffix(u.Hostname(), ".") {
+		return "", fault(422, "invalid-endpoint")
+	}
+	if port := u.Port(); endpoint != workerInternal && port != "" && port != "443" && !(endpoint == workerSAP && port == sapHTTPSPort) {
 		return "", fault(422, "invalid-endpoint")
 	}
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
@@ -40,7 +58,7 @@ func workerIP(ctx context.Context, address string, internal bool) (string, error
 				ok = false
 			}
 		}
-		if internal {
+		if endpoint == workerInternal {
 			ok = ip.IsPrivate() || ip.IsLoopback()
 		}
 		if !ok || ip.Zone() != "" {
@@ -51,13 +69,13 @@ func workerIP(ctx context.Context, address string, internal bool) (string, error
 }
 
 func (s *Server) workerHTTP(ctx context.Context, method, address string, headers M, body []byte, maximum int) (M, error) {
-	return s.workerFetch(ctx, nil, method, address, headers, body, maximum, 5, 30, false)
+	return s.workerFetch(ctx, nil, method, address, headers, body, maximum, 5, 30, workerExternal)
 }
 
-func (s *Server) workerFetch(ctx context.Context, p *workerPipe, method, address string, headers M, body []byte, maximum, connect, timeout int, internal bool) (M, error) {
+func (s *Server) workerFetch(ctx context.Context, p *workerPipe, method, address string, headers M, body []byte, maximum, connect, timeout int, endpoint workerEndpoint) (M, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout+5)*time.Second)
 	defer cancel()
-	ip, err := workerIP(ctx, address, internal)
+	ip, err := workerIP(ctx, address, endpoint)
 	if err != nil {
 		return nil, err
 	}

@@ -21,7 +21,7 @@ func (w *workerMutation) post(ctx context.Context, target string, payload M) (an
 	}
 	headers := M{"Authorization": "Bearer " + secret, "Content-Type": "application/json", "Idempotency-Key": w.request,
 		"IXL-Correlation-Id": w.row["correlation_id"]}
-	reply, err := w.s.workerFetch(ctx, nil, "POST", target, headers, []byte(jsonText(payload)), maximum, 5, 30, true)
+	reply, err := w.s.workerFetch(ctx, nil, "POST", target, headers, []byte(jsonText(payload)), maximum, 5, 30, workerInternal)
 	if err != nil {
 		return nil, err
 	}

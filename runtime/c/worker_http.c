@@ -26,7 +26,8 @@ static bool ipv6_ok(struct in6_addr *ip,bool internal){
 static void curl_free_url(void *ptr){curl_url_cleanup(ptr);}
 static void free_address(void *ptr){freeaddrinfo(ptr);}
 
-const char *worker_ip(const char *url,int internal){
+WorkerAddress worker_ip(const char *url,HttpPolicy policy){
+    bool internal=policy==W_INTERNAL,sap_only=false;
     require(url&&!strncmp(url,"https://",8)&&!strpbrk(url,"#\\\r\n\t ")&&strlen(url)<=8192,"invalid-endpoint");
     const char *authority=url+8;
     require(!memchr(authority,'@',strcspn(authority,"/?")),"invalid-endpoint");
@@ -40,7 +41,8 @@ const char *worker_ip(const char *url,int internal){
     require(*host&&host[strlen(host)-1]!='.'&&!strchr(host,'%'),"invalid-host");
     if(!curl_url_get(u,CURLUPART_PORT,&port,0)){
         defer(curl_free,port);
-        require((internal||eq(port,"443"))&&atoi(port)>0&&atoi(port)<=65535,"invalid-port");
+        sap_only=policy==W_SAP&&eq(port,"44300");
+        require((internal||eq(port,"443")||sap_only)&&atoi(port)>0&&atoi(port)<=65535,"invalid-port");
     }
     if(host[0]=='['){host[strlen(host)-1]=0;host++;}
     struct addrinfo hints={.ai_family=AF_UNSPEC,.ai_socktype=SOCK_STREAM},*result=NULL;
@@ -61,11 +63,11 @@ const char *worker_ip(const char *url,int internal){
         }
         if(it==result)require(inet_ntop(it->ai_family,ip,address,INET6_ADDRSTRLEN)!=NULL,"invalid-address");
     }
-    return address;
+    return (WorkerAddress){address,sap_only};
 }
 
-J w_fetch(Channel *p,const char *method,const char *url,J headers,const char *body,size_t n,int maximum,int conn,int timeout,int internal){
-    const char *ip=worker_ip(url,internal);
+J w_fetch(Channel *p,const char *method,const char *url,J headers,const char *body,size_t n,int maximum,int conn,int timeout,HttpPolicy policy){
+    const char *ip=worker_ip(url,policy).ip;
     J request=O("action",txt("http"),"method",txt(method),"url",txt(url),"address",txt(ip),"headers",headers?headers:obj(),
         "body",txt(base64(body?body:"",n,false)),"maximum",integer(maximum),"connect",integer(conn),"timeout",integer(timeout));
     J out=w_command(p,request);
@@ -80,7 +82,7 @@ J w_fetch(Channel *p,const char *method,const char *url,J headers,const char *bo
 }
 
 J worker_http(const char *method,const char *url,J headers,const char *body,size_t n,int maximum){
-    return w_fetch(NULL,method,url,headers,body,n,maximum,5,30,false);
+    return w_fetch(NULL,method,url,headers,body,n,maximum,5,30,W_PUBLIC);
 }
 
 J w_http_result(J reply){

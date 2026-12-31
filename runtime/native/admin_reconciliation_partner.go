@@ -27,7 +27,7 @@ func (s *Server) partnerPage(ctx context.Context, db DB, run M, c admComparison,
 	headers := M{"Accept": "application/json", "Accept-Encoding": "identity", "Authorization": "Bearer " + secret,
 		"IXL-Correlation-Id": run["run_id"]}
 	res, err := s.workerFetch(ctx, nil, "GET", address, headers, nil, 4*1024*1024,
-		num(settings["connect_seconds"]), num(settings["timeout_seconds"]), false)
+		num(settings["connect_seconds"]), num(settings["timeout_seconds"]), workerExternal)
 	if err != nil {
 		if res["error"] == "too-large" {
 			return nil, fault(422, "partner-size")

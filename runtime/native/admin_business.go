@@ -152,7 +152,7 @@ func (a admRequest) businessChange() error {
 			!strings.HasPrefix(u.Path, "//"), "invalid-endpoint")
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, err = workerIP(ctx, text, true); err != nil {
+		if _, err = workerIP(ctx, text, workerInternal); err != nil {
 			return err
 		}
 		target = text

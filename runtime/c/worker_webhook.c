@@ -38,12 +38,12 @@ static J contact_result(J reply,J args,const char *kind,const char *alias,bool m
     return w_http_result(reply);
 }
 
-static void sap(Channel *p,const char *url,J headers,J settings){
+static void sap(Channel *p,const char *url,J headers,J settings,HttpPolicy policy){
     const char *end=strstr(url,"/A_BusinessPartner");
     require(end!=NULL,"sap-endpoint");
     J first=apiSelect(headers,"Host Authorization");
     put(first,"X-CSRF-Token",txt("Fetch"));
-    J reply=w_fetch(p,"GET",fmt("%.*s/",(int)(end-url),url),first,NULL,0,0,I(settings,"connect_seconds"),I(settings,"timeout_seconds"),0);
+    J reply=w_fetch(p,"GET",fmt("%.*s/",(int)(end-url),url),first,NULL,0,0,I(settings,"connect_seconds"),I(settings,"timeout_seconds"),policy);
     int status=I(reply,"status");
     w_require(status>=200&&status<300,status>=500||status==429?503:422,"sap-preflight");
     const char *csrf=V(get(reply,"headers"),"x-csrf-token");
@@ -124,8 +124,9 @@ J w_webhook(Channel *p,J route,J job,J settings,J mapping){
     if(!host[hostlen])url=fmt("%s/",url);
     if(*mime)put(headers,"Content-Type",txt(mime));
     if(!mapping)w_sign_headers(url,method,headers,body,size,worker_secret(route,"signature"));
-    if(eq(kind,"sap"))sap(p,url,headers,settings);
-    J reply=w_fetch(p,method,url,headers,body,size,*kind?1048576:0,I(settings,"connect_seconds"),I(settings,"timeout_seconds"),0);
+    HttpPolicy policy=!callback&&S(route,"channel","https")&&eq(kind,"sap")?W_SAP:W_PUBLIC;
+    if(eq(kind,"sap"))sap(p,url,headers,settings,policy);
+    J reply=w_fetch(p,method,url,headers,body,size,*kind?1048576:0,I(settings,"connect_seconds"),I(settings,"timeout_seconds"),policy);
     if(!*kind||I(reply,"status")<200||I(reply,"status")>=300)return w_http_result(reply);
     return contact_result(reply,args,kind,alias,modifying);
 }

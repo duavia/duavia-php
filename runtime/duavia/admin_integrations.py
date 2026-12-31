@@ -11,6 +11,7 @@ from .db import Fault
 from .delivery import Delivery
 from .engine import Engine
 from .identities import ExternalKeys, parse_field
+from .rest_mapping import validate_destination
 from .shape import Shape, require, names
 
 
@@ -21,9 +22,9 @@ def connection(cur, db, actor, body):
     networks = admin_networks.normalize(body["allowed_ips"]) if "allowed_ips" in body else None
     destination, callback = body.get("destination") or None, body.get("callback") or None
     transport = Delivery(db)
-    for endpoint in (destination, callback):
-        if endpoint:
-            transport.validate(endpoint)
+    port = transport.validate(destination, allow_sap=channel == "https") if destination else None
+    if callback:
+        transport.validate(callback)
     identifier = body.get("connection_id") or random_id()
     if body.get("connection_id"):
         cur.execute("""SELECT connection_id FROM ixl_connections WHERE scope_id=%s AND connection_id=%s FOR UPDATE""",
@@ -42,12 +43,7 @@ def connection(cur, db, actor, body):
         if cur.fetchone():
             raise Fault(409, "queue-owner")
     if body.get("connection_id"):
-        cur.execute("""SELECT 1 FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s
-                       AND direction='outbound' LIMIT 1""", (actor.scope, identifier))
-        if cur.fetchone():
-            from .rest_mapping import validate_base
-            require(channel == "https" or queues[1], "invalid-endpoint")
-            validate_base(destination)
+        validate_destination(cur, actor.scope, identifier, destination, port, channel == "https" or queues[1])
     values = (key, channel, destination, callback, *queues, bool(body.get("relay")), actor.scope, identifier)
     if body.get("connection_id"):
         cur.execute("""UPDATE ixl_connections SET connection_key=%s,channel=%s,destination=%s,callback=%s,

@@ -16,6 +16,7 @@ from .db import Fault
 from . import connectors, native_transport
 from .rest_connector import Contact
 from .rest_delivery import request as mapped_request
+from .rest_mapping import allowed_port
 
 COVER = ("@method", "@target-uri", "content-digest", "idempotency-key")
 
@@ -41,14 +42,15 @@ class Secrets:
         return base64.b64decode(self.db.open(row["material"]), validate=True)
 
 
-def resolve(url):
+def resolve(url, *, allow_sap=False):
     try:
         parsed = urlsplit(url)
-        if (parsed.scheme != "https" or parsed.port not in (443, None) or parsed.username is not None
+        if (parsed.scheme != "https" or not allowed_port(parsed.port, allow_sap) or parsed.username is not None
                 or parsed.fragment or not parsed.hostname or parsed.hostname.endswith(".") or "\\" in url
                 or not url.isascii() or any(ord(c) < 33 or ord(c) == 127 for c in url)):
             raise Fault(422, "invalid-endpoint")
-        addresses = [ipaddress.ip_address(a[4][0]) for a in socket.getaddrinfo(parsed.hostname, 443, type=socket.SOCK_STREAM)]
+        addresses = [ipaddress.ip_address(a[4][0]) for a in socket.getaddrinfo(
+            parsed.hostname, parsed.port or 443, type=socket.SOCK_STREAM)]
     except ValueError:
         raise Fault(422, "invalid-endpoint") from None
     for ip in addresses:
@@ -101,7 +103,7 @@ def send(db, job, settings, mapping=None):
             return "blocked", None, "signature-credential", 0
         method, raw, content_type = "POST", job["body"].encode("utf-8"), "application/json"
     try:
-        target, ip = resolve(url)
+        target, ip = resolve(url, allow_sap=connector == "sap")
         path = (target.path or "/") + ("?" + target.query if target.query else "")
         headers = {"Host": target.netloc, "IXL-Correlation-Id": job["correlation"]}
         if connector != "salesforce":

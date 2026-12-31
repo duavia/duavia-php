@@ -14,6 +14,7 @@ COLUMNS = "object_key,direction,operation,method,path,fields,format,root"
 WHERE = "scope_id=%s AND connection_id=%s AND object_key=%s AND direction=%s AND operation=%s"
 SEGMENT = re.compile(r"[A-Za-z0-9._~!$&'()*+,=:@-]+")
 EXTERNAL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
+SAP_PORT = 44300
 
 
 @lru_cache(maxsize=32)
@@ -69,18 +70,36 @@ def validate_path(path, placeholder):
                 and not any(c in text for c in "/\\{}?#%"), "invalid-path")
 
 
+def allowed_port(port, allow_sap):
+    return port in (None, 443) or allow_sap and port == SAP_PORT
+
+
 @lru_cache(maxsize=128)
-def validate_base(url):
+def validate_base(url, *, allow_sap=False):
     require(isinstance(url, str) and re.fullmatch(r"https://[!-~]+", url)
             and not any(c in url for c in ("?", "#", "\\")), "invalid-endpoint")
     try:
         parsed = urlsplit(url)
-        require(parsed.hostname and parsed.username is None and parsed.port in (None, 443), "invalid-endpoint")
+        require(parsed.hostname and parsed.username is None and allowed_port(parsed.port, allow_sap), "invalid-endpoint")
     except ValueError:
         raise Fault(422, "invalid-endpoint") from None
     if parsed.path:
         validate_path(parsed.path, False)
     return url.rstrip("/")
+
+
+def validate_destination(cur, scope, connection, destination, port, enabled):
+    sap = port == SAP_PORT
+    fields = "fields,format,path" if sap else "1"
+    limit = "" if sap else " LIMIT 1"
+    cur.execute(f"""SELECT {fields} FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s
+                    AND direction='outbound'{limit}""", (scope, connection))
+    mappings = cur.fetchall()
+    if mappings:
+        require(enabled, "invalid-endpoint")
+        if sap:
+            require(all(_unpack(row).get("connector") == "sap" for row in mappings), "invalid-endpoint")
+        validate_base(destination, allow_sap=sap)
 
 
 def field_tree(fields, segments=None):

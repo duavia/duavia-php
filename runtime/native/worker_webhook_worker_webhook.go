@@ -112,10 +112,14 @@ func (s *Server) workerWebhook(ctx context.Context, p *workerPipe, route, job, s
 		}
 	}
 	connect, timeout := num(settings["connect_seconds"]), num(settings["timeout_seconds"])
+	endpoint := workerExternal
 	if kind == "sap" {
+		if route["channel"] == "https" && job["request_id"] == nil {
+			endpoint = workerSAP
+		}
 		service, _, _ := strings.Cut(address, "/A_BusinessPartner")
 		preflight := M{"Authorization": headers["Authorization"], "X-CSRF-Token": "Fetch", "Host": u.Host}
-		r, err := s.workerFetch(ctx, p, "GET", service+"/", preflight, nil, 0, connect, timeout, false)
+		r, err := s.workerFetch(ctx, p, "GET", service+"/", preflight, nil, 0, connect, timeout, endpoint)
 		if err != nil {
 			return workerFailure(err)
 		}
@@ -138,7 +142,7 @@ func (s *Server) workerWebhook(ctx context.Context, p *workerPipe, route, job, s
 		}
 		headers["X-CSRF-Token"], headers["Accept"] = csrf, "application/json"
 	}
-	r, err := s.workerFetch(ctx, p, method, address, headers, body, limit, connect, timeout, false)
+	r, err := s.workerFetch(ctx, p, method, address, headers, body, limit, connect, timeout, endpoint)
 	status := num(r["status"])
 	if status > 0 && (status < 200 || status >= 300) {
 		return workerRejected(r)
