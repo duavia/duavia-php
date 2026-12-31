@@ -4,7 +4,7 @@ import re
 import secrets
 
 from .access import Access, owner_restricted
-from . import admin_aws, admin_networks, cloudflare_queues, connectors, masking
+from . import admin_aws, admin_networks, cloudflare_queues, connectors, masking, network
 from .admin_roles import affected, settings
 from .admin_session import random_id
 from .db import Fault
@@ -18,19 +18,14 @@ from .shape import Shape, require, names
 def connection(cur, db, actor, body):
     actor.require("Admin")
     channel, key = body.get("channel"), body.get("connection_key")
-    require(channel in ("https", "aws", "cloudflare") and isinstance(key, str) and key.strip() and len(key) <= 96, "connection-key")
+    require(channel in ("https", "aws", "cloudflare", "network") and isinstance(key, str) and key.strip() and len(key) <= 96, "connection-key")
     networks = admin_networks.normalize(body["allowed_ips"]) if "allowed_ips" in body else None
-    destination, callback = body.get("destination") or None, body.get("callback") or None
+    identifier = body.get("connection_id") or random_id()
+    destination, callback = network.configure(cur, actor.scope, identifier, body), body.get("callback") or None
     transport = Delivery(db)
-    port = transport.validate(destination, allow_sap=channel == "https") if destination else None
+    port = transport.validate(destination, allow_sap=channel == "https") if destination and channel != "network" else None
     if callback:
         transport.validate(callback)
-    identifier = body.get("connection_id") or random_id()
-    if body.get("connection_id"):
-        cur.execute("""SELECT connection_id FROM ixl_connections WHERE scope_id=%s AND connection_id=%s FOR UPDATE""",
-                    (actor.scope, identifier))
-        if not cur.fetchone():
-            raise Fault(404, "connection")
     if channel == "cloudflare":
         queues, credentials = cloudflare_queues.configure(cur, db, actor.scope, identifier, body)
     else:

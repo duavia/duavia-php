@@ -13,7 +13,7 @@ func workerTargets(db DB, event, data M) ([]M, map[string]M, error) {
 		AND ((p.direction='inbound' AND p.operation IN ('read','export'))
 		OR (p.direction='outbound' AND p.operation=?))
 		AND (c.destination IS NOT NULL OR (c.channel='aws' AND c.topic_arn IS NOT NULL)
-		OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL)) ORDER BY c.connection_id`,
+		OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL)) ORDER BY c.connection_id FOR SHARE`,
 		event["scope_id"], event["object_key"], event["operation"])
 	if err != nil {
 		return nil, nil, err

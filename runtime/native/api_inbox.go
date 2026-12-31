@@ -27,7 +27,7 @@ func apiReceipt(row M, id string) M {
 	return M{"request_id": id, "status": row["status"]}
 }
 
-func (s *Server) apiEvent(scope, conn, idem string, event M) (any, error) {
+func (s *Server) apiEvent(scope, conn, idem string, event M, network ...bool) (any, error) {
 	allowed := []string{"event_id", "root_event_id", "correlation_id", "delivery_id", "object_key", "operation", "expected", "data"}
 	if !apiSubset(slices.Collect(maps.Keys(event)), allowed) {
 		return nil, fault(422, "invalid-document")
@@ -75,10 +75,10 @@ func (s *Server) apiEvent(scope, conn, idem string, event M) (any, error) {
 	if v, ok := event["expected"]; ok {
 		expected = obj(v)
 	}
-	return s.apiReceive(scope, conn, idem, key, op, data["id"], changes, expected, root, event["correlation_id"], event)
+	return s.apiReceive(scope, conn, idem, key, op, data["id"], changes, expected, root, event["correlation_id"], event, network...)
 }
 
-func (s *Server) apiReceive(scope, conn, idem, key, op string, external any, data, expected M, root, correlation any, event M) (any, error) {
+func (s *Server) apiReceive(scope, conn, idem, key, op string, external any, data, expected M, root, correlation any, event M, network ...bool) (any, error) {
 	if !apiID(idem, 192) || strings.Contains(idem, ",") || !apiID(key, 48) || external != nil && !apiID(external, 160) {
 		return nil, fault(422, "invalid-id")
 	}
@@ -92,6 +92,9 @@ func (s *Server) apiReceive(scope, conn, idem, key, op string, external any, dat
 	}
 	var result M
 	err := transaction(s.SQL, func(tx *sql.Tx) error {
+		if len(network) != 0 && network[0] {
+			if _, err := networkConnection(tx, scope, conn); err != nil {return err}
+		}
 		if err := apiCheck(tx, scope, conn, key, op, data, expected); err != nil {
 			return err
 		}

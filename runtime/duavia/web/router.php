@@ -19,8 +19,9 @@ function work(string $command, array $params)
     if ($message === false) fail(400,'invalid-json');
     $message .= "\n";
     if (strlen($message)>16777216) fail(413,'limit');
-    $socket = stream_socket_client('unix://'.getenv('DUAVIA_HOME').'/jobs.sock',$code,$error,5);
-    if (!$socket) fail(503);
+    $file = $command==='network' ? '/network.sock' : '/jobs.sock';
+    $socket = @stream_socket_client('unix://'.getenv('DUAVIA_HOME').$file,$code,$error,5);
+    if (!$socket) fail(503,$command==='network' ? 'network-offline' : 'unavailable');
     stream_set_timeout($socket,285);
     $offset = 0;
     while ($offset < strlen($message)) {
@@ -94,6 +95,19 @@ $request = $action==='events' ? new stdClass() : requestObject($raw);
 $body = json_decode($raw,true,128) ?: [];
 $db = database($settings);
 $actor = adminAccess($db,$settings,$action,$body);
+if ($action==='network') {
+    if ($actor['scope']!=='default' || !in_array('Admin',$actor['roles'],true)) fail(403,'permission');
+    $op = $body['op'] ?? '';
+    $params = [$actor,$request];
+    if ($op==='suggest') {
+        $key = getenv('DUAVIA_HOME').'/openai';
+        if (!is_file($key)) fail(422,'network-ai');
+        $params[] = decrypt(trim(file_get_contents($key)));
+    }
+    $result = work('network',$params);
+    if (!in_array($op,['status','directory','preview','contract'],true)) adminAudit($db,$actor,'network.'.$op,'Network','ok');
+    sendJson($result);
+}
 if ($action==='aiSettings' || $action==='aiSuggest') sendJson(openai($db,$actor,$action,$request));
 if ($action==='integrationPlan' || $action==='integrationApply') {
     $lock = editorLock();

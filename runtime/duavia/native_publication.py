@@ -18,7 +18,7 @@ def recipients(db, event, data):
         AND ((p.direction='inbound' AND p.operation IN ('read','export'))
         OR (p.direction='outbound' AND p.operation=%s))
         AND (c.destination IS NOT NULL OR (c.channel='aws' AND c.topic_arn IS NOT NULL)
-        OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL)) ORDER BY c.connection_id""",
+        OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL)) ORDER BY c.connection_id FOR SHARE""",
         event['scope_id'], event['object_key'], event['operation'])
     targets, routes = {}, {}
     for row in options:

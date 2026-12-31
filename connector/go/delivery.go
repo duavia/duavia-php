@@ -14,6 +14,9 @@ type dispatchRequest struct {
 }
 
 func dispatch(wire *protocol, route dispatchRequest) error {
+	if route.Channel == "network" {
+		return errProtocol
+	}
 	transport := "https"
 	if !route.FromQueue && route.Event {
 		if route.Channel == "cloudflare" || route.Channel == "aws" && (route.Topic || route.Queue) {

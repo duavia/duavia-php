@@ -3,7 +3,7 @@ from contextlib import nullcontext
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from . import aws_channels as aws, cloudflare_queues as cloudflare, delivery_store as store, webhooks, native_transport
+from . import aws_channels as aws, cloudflare_queues as cloudflare, delivery_store as store, webhooks, native_transport, network
 from .aws_identity import credentials
 from .db import Db, Fault
 from .delivery_schedule import LOCK, METRICS, complete, schedule
@@ -58,6 +58,8 @@ class Delivery(Publication):
     def transport(self, target, job, from_queue):
         if not target:
             return nullcontext(None)
+        if target["channel"] == "network":
+            return nullcontext(None if from_queue or target["callback"] or target.get("rest") else "network")
         if native_transport.enabled():
             from .native_worker import dispatch
             return dispatch(self.db, target, job, from_queue)
@@ -72,6 +74,8 @@ class Delivery(Publication):
         try:
             if not target:
                 outcome = "blocked", None, "unauthorized", 0
+            elif target["channel"] == "network":
+                outcome = network.deliver(job, transport)
             elif transport == "cloudflare":
                 outcome = cloudflare.publish(self.db, target, job["body"])
             elif transport == "aws":

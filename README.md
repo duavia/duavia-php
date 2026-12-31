@@ -14,6 +14,8 @@
 
 **Duavia PHP lets you build a REST API for an existing database.** This open-source Information eXchange Layer (IXL) maps columns from multiple tables to one API object. Choose which fields each partner can read or update. Each connection gets its own OpenAPI contract and external identifiers.
 
+**[Duavia Network](https://github.com/duavia/duavia-network)** connects two installations over WebRTC. Invite a partner from Admin Center, review the field mappings and choose Direct Only, Automatic or Relay Only. The optional [peer installer](https://github.com/duavia/duavia-network/blob/main/installation.md) supports native Linux and Docker.
+
 **Make any legacy application API-ready and AI-ready. Without rewriting it.**
 
 **Admin Center can stay entirely on your intranet.** Partners only need access to the integration endpoints you choose to expose. See the [integration guide](docs/integrations.md) for the partner portal, MCP, business logic, native capture, simulation and data reconciliation.

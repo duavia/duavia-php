@@ -87,7 +87,7 @@ func (a admRequest) catalogOptions() (M, error) {
 	if err != nil {
 		return nil, err
 	}
-	connections, err := rows(a.db, `SELECT connection_id,connection_key,channel FROM ixl_connections
+	connections, err := rows(a.db, `SELECT connection_id,connection_key,channel,status FROM ixl_connections
         WHERE scope_id=? ORDER BY connection_key`, a.scope)
 	if err != nil {
 		return nil, err

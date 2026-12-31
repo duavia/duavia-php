@@ -2,7 +2,7 @@ import hashlib
 import json
 from urllib.parse import quote
 
-from . import connectors, rest_transform
+from . import connectors, rest_transform, network
 from .db import Fault
 from .formats import encode
 from .profiles import ixl_event
@@ -12,6 +12,11 @@ from .shape import require
 
 def route(db, target, scope, connection, key, operation):
     from .aws_channels import route_key
+    if target["channel"] == "network":
+        enabled = target["destination"] == network.MARKER and operation in network.EVENTS
+        return (network.MARKER if enabled else None), None
+    if target["destination"] == network.MARKER:
+        return None, None
     if target["channel"] == "cloudflare":
         config = json.dumps([target["queue_url"], target["destination"]], separators=(",", ":"))
         endpoint = "cloudflare:" + hashlib.md5(config.encode()).hexdigest()

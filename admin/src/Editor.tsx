@@ -10,7 +10,7 @@ import {Connection} from "./Connection"
 import {RestMappings} from "./RestMappings"
 import {Masks} from "./RestTransforms"
 
-interface Item {view:string,row:Row,close:()=>void,saved:()=>void}
+interface Item {view:string,row:Row,close:()=>void,saved:(id?:string)=>void}
 const operations:Record<string,string>={access:'grant',scopes:'scope',
   permissions:'permission',credentials:'credential',identities:'identity'}
 
@@ -29,7 +29,7 @@ export function Detail({view,row,close,saved,edit,open}:Item&{edit:boolean,open:
   const {execute,busy,alert,clear}=useAction()
   const active=row.status==='active'
   const state=view==='objects'?'objectState':'connectionState'
-  const canMap=view==='connections'&&has('Admin')
+  const canMap=view==='connections'&&row.channel!=='network'&&has('Admin')
   if(canMap&&action==='rest')return <RestMappings connection={row} close={()=>choose('')}/>
   if(secret)return <Dialog title={t('access')} close={saved}><Secret title="invite" value={secret} onClose={saved}/></Dialog>
   if(action)return <Dialog key={action} title={t(action===state?active?'pause':'resume':action)} close={()=>{if(!busy){clear();choose('')}}}>
@@ -133,7 +133,7 @@ export function Editor({view,row,close,saved,connection}:Item&{connection?:strin
           label={v=>v==='@user'?values.login||t('login'):t(v)} selected={values.role?[values.role]:[]}
           remove={()=>assign('role','')} send={role=>assign('role',role)}/></>}
       {['credentials','identities','permissions'].includes(view)&&select('connection_id',
-        data?.connections.map((c:Row)=>[c.connection_id,c.connection_key]),true)}
+        data?.connections.filter((c:Row)=>view!=='credentials'||c.channel!=='network').map((c:Row)=>[c.connection_id,c.connection_key]),true)}
       {view==='credentials'&&<>
         {select('kind',[['bearer','Bearer · '+t('inbound')],['signature',t('signature')],['outbound','Bearer · '+t('outbound')],
           ...Object.entries<string>(data?.connectors||{})])}

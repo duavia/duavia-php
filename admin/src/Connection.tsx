@@ -1,13 +1,13 @@
 import {useEffect,useRef,useState} from "react"
-import {ArrowLeft,ArrowRight,Check,Cloud,Network,Globe2,Layers3,RadioTower,ShieldCheck} from "lucide-react"
+import {ArrowLeft,ArrowRight,Check,Cloud,Network,Globe2,Layers3,RadioTower,ShieldCheck,Orbit} from "lucide-react"
 import {Row} from "./api"
 import {CheckBox,Dialog,Select,useAction,useWorkspace} from "./controls"
 import {useLocale} from "./language"
 import "./connection.css"
 
-type Props={row:Row,options:{regions:string[],configured:string[]},saved:()=>void,close:()=>void}
+type Props={row:Row,options:{regions:string[],configured:string[]},saved:(id?:string)=>void,close:()=>void}
 const modes=[['https','HTTPS',Globe2],['sns','Amazon SNS',RadioTower],['sqs','Amazon SQS',Layers3],
-  ['combined','SNS → SQS',Network],['cloudflare','Cloudflare Queues',Cloud]] as const
+  ['combined','SNS → SQS',Network],['cloudflare','Cloudflare Queues',Cloud],['network','Duavia Network',Orbit]] as const
 
 function defaults(row:Row,options:Props['options']){
   const topic=row.topic_arn?.split(':')
@@ -23,15 +23,16 @@ function defaults(row:Row,options:Props['options']){
 
 export function Connection({row,options,close,saved}:Props){
   const {t}=useLocale()
-  const {api}=useWorkspace()
+  const {api,has}=useWorkspace()
   const {alert,busy,execute,clear}=useAction()
-  const [values,set]=useState<Row>({...row,relay:!!row.relay})
+  const [values,set]=useState<Row>({...row,destination:row.channel==='network'?'':row.destination,relay:!!row.relay})
   const [restricted,restrict]=useState(!!row.allowed_ips?.length)
   const [addresses,setAddresses]=useState<string>(()=>row.allowed_ips?.join('\n')??'')
   const [aws,update]=useState<Row>(()=>defaults(row,options))
   const existing=row.channel==='cloudflare'
   const [mode,choose]=useState<string>(row.channel==='aws'?row.topic_arn?row.queue_url?'combined':'sns':'sqs':row.channel||'https')
-  const cf=mode==='cloudflare'
+  const cf=mode==='cloudflare',network=mode==='network'
+  const blocked=network&&!!row.allowed_ips?.length
   const [queues,configure]=useState<Row>(()=>{
     const input=existing&&row.inbound_queue_url?.split('/').at(-1)
     const output=existing&&row.queue_url?.split('/').at(-1)
@@ -41,7 +42,7 @@ export function Connection({row,options,close,saved}:Props){
   const [step,go]=useState(0)
   const form=useRef<HTMLFormElement>(null)
   const assign=(key:string,value:string)=>update(prev=>({...prev,[key]:value}))
-  const cloud=mode!=='https',sns=mode==='sns'||mode==='combined',sqs=mode==='sqs'||mode==='combined'
+  const cloud=mode!=='https'&&!network,sns=mode==='sns'||mode==='combined',sqs=mode==='sqs'||mode==='combined'
   const [inbound,receive]=useState(!!aws.input),[outbound,send]=useState(!!aws.output)
   const output=mode==='combined'||mode==='sqs'&&outbound
   const allowed=cf?queues.inbound||queues.outbound:mode!=='sqs'||inbound||outbound
@@ -65,10 +66,15 @@ export function Connection({row,options,close,saved}:Props){
   return <Dialog wide title={t('connections')+' · '+t(row.connection_id?'edit':'new')} close={()=>{if(!busy)close()}}>
     <form className="form" ref={form} inert={busy} onSubmit={e=>{
       e.preventDefault()
-      if(busy||step===1&&!allowed)return
+      if(busy||blocked||step===1&&!allowed)return
       if(!last){go(step+1);return}
       const token=cf?new FormData(e.currentTarget).get('cfToken'):null
       execute(async()=>{
+        if(network){
+          const result=await api('connection',{connection_id:row.connection_id,connection_key:values.connection_key,channel:mode})
+          saved(result.connection_id)
+          return
+        }
         const allowed_ips=restricted?[...new Set(addresses.split(/[\s,]+/).filter(Boolean))]:[]
         if(restricted&&!allowed_ips.length)throw Error('invalid-allowed-ips')
         const shared={connection_id:row.connection_id,connection_key:values.connection_key,callback:values.callback,relay:values.relay,allowed_ips}
@@ -93,14 +99,16 @@ export function Connection({row,options,close,saved}:Props){
         <b>{i<step?<Check size={14}/>:i+1}</b>{t(s)}</span>)}</div>}
       {step===0&&<>
         {text('connection_key')}
-        <div className="transports">{modes.map(([key,label,Icon])=>
+        {row.networkOnly?<strong className="pair"><Orbit/>Duavia Network</strong>:
+        <div className="transports">{modes.filter(([k])=>k!=='network'||has('Admin',true)).map(([key,label,Icon])=>
           <button type="button" aria-pressed={mode===key} key={key} onClick={()=>{clear();choose(key)}}>
-            <Icon/>{label}</button>)}</div>
-        {!cloud&&text('destination',false)}
-        <details><summary>{t('advanced')}</summary><div className="form">
+            <Icon/>{label}</button>)}</div>}
+        {blocked&&<p role="alert">{t('network-ip')}</p>}
+        {mode==='https'&&text('destination',false)}
+        {!network&&<details><summary>{t('advanced')}</summary><div className="form">
           {text('callback',false)}
           <CheckBox name={t('relay')} value={values.relay} onChange={relay=>set({...values,relay})}/>
-        </div></details>
+        </div></details>}
       </>}
       {step===1&&cf&&<>
         <section className="awsBox form">
@@ -139,7 +147,7 @@ export function Connection({row,options,close,saved}:Props){
           change={v=>assign('auth',v)}/>
         {aws.auth==='keys'&&<>{field('accessKeyId',true,true)}{field('secretAccessKey',true,true)}{field('sessionToken',false,true)}</>}
       </>}
-      {last&&<div>
+      {last&&!network&&<div>
         <CheckBox name={t('restrictApiIp')} value={restricted} onChange={value=>{clear();restrict(value)}}/>
         {restricted&&<label>{t('allowed_ips')}
           <textarea required rows={3} name="allowed_ips" autoComplete="off" autoCapitalize="off" spellCheck={false}
@@ -149,7 +157,7 @@ export function Connection({row,options,close,saved}:Props){
       {alert}
       <div className="actions">
         {step>0&&<button type="button" disabled={busy} onClick={()=>{clear();go(step-1)}}><ArrowLeft/>{t('back')}</button>}
-        <button className="primary" disabled={busy||step===1&&!allowed}>
+        <button className="primary" disabled={busy||blocked||step===1&&!allowed}>
           {t(busy?'waiting':last?cloud?'connectAws':'save':'next')}{last?<Check/>:<ArrowRight/>}</button>
       </div>
     </form>

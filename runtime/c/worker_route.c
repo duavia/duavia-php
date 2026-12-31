@@ -26,7 +26,11 @@ J w_route(J route,const char *scope,const char *cid,const char *key,const char *
     const char *url=V(route,"destination");
     J mapping=NULL,snapshot=NULL;
     bool allow=true;
-    if(S(route,"channel","cloudflare")){
+    if(S(route,"channel","network")){
+        if(!eq(url,NETWORK_MARKER)||!apiIn(op,"create update delete"))return NULL;
+        allow=false;
+    }else if(eq(url,NETWORK_MARKER))return NULL;
+    else if(S(route,"channel","cloudflare")){
         J info=A(get(route,"queue_url"));
         push(info,get(route,"destination"));
         url=fmt("cloudflare:%s",w_digest(info));
@@ -62,7 +66,7 @@ J w_permit(J job){
         "WHERE c.scope_id=? AND c.connection_id=? AND c.status='active' AND s.status='active'",txt(scope),txt(cid));
     if(!target||!running())return NULL;
     if(get(job,"request_id")){
-        if(!S(target,"callback",V(job,"routed_to")))return NULL;
+        if(S(target,"channel","network")||!S(target,"callback",V(job,"routed_to")))return NULL;
         J request=one(sql,"SELECT operation FROM ixl_inbox WHERE request_id=? AND scope_id=? "
             "AND connection_id=? AND status IN ('applied','conflict','rejected')",get(job,"request_id"),txt(scope),txt(cid));
         if(!request||!apiGrantRule(sql,scope,cid,key,"inbound",V(request,"operation")))return NULL;

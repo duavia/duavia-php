@@ -64,17 +64,28 @@ func (a admRequest) networks(id string, raw any) error {
 
 func (a admRequest) connection() (M, error) {
 	channel, key := admText(a.body["channel"]), admText(a.body["connection_key"])
-	admCheck((channel == "https" || channel == "aws" || channel == "cloudflare") &&
+	admCheck((channel == "https" || channel == "aws" || channel == "cloudflare" || channel == "network") &&
 		strings.TrimSpace(key) != "" && utf8.RuneCountInString(key) <= 96, "connection-key")
 	id := admText(a.body["connection_id"])
 	update := id != ""
 	if update {
-		found, err := one(a.db, "SELECT connection_id FROM ixl_connections WHERE scope_id=? AND connection_id=? FOR UPDATE", a.scope, id)
+		found, err := one(a.db, "SELECT channel FROM ixl_connections WHERE scope_id=? AND connection_id=? FOR UPDATE", a.scope, id)
 		if err != nil {
 			return nil, err
 		}
 		if found == nil {
 			return nil, fault(404, "connection")
+		}
+		if found["channel"] != channel {
+			for _, query := range []string{
+				"SELECT 1 FROM ixl_deliveries WHERE scope_id=? AND destination_id=? AND status NOT IN ('accepted','published','abandoned')",
+				"SELECT 1 FROM ixl_inbox WHERE scope_id=? AND connection_id=? AND status IN ('pending','processing')",
+				"SELECT 1 FROM ixl_outbox WHERE scope_id=? AND destination_id=? AND planned_at IS NULL",
+			} {
+				pending, err := one(a.db, query+" LIMIT 1 FOR UPDATE", a.scope, id)
+				if err != nil {return nil, err}
+				if pending != nil {return nil, fault(409, "pending-deliveries")}
+			}
 		}
 	} else {
 		id = token()
@@ -82,7 +93,12 @@ func (a admRequest) connection() (M, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	route := M{"scope_id": a.scope, "connection_id": id, "channel": channel}
+	if channel == "network" {
+		if err := a.networkRoute(id, update); err != nil {return nil, err}
+		route["destination"] = networkMarker
+	}
 	for _, name := range []string{"destination", "callback"} {
+		if channel == "network" {break}
 		if raw := a.body[name]; raw != nil && raw != "" {
 			endpoint := admText(raw)
 			admCheck(len(endpoint) <= 2048, "invalid-endpoint")
@@ -98,7 +114,7 @@ func (a admRequest) connection() (M, error) {
 	}
 	var auth M
 	var err error
-	if channel != "https" {
+	if channel == "aws" || channel == "cloudflare" {
 		if channel == "cloudflare" {
 			auth, err = a.cloudflare(route)
 		} else {

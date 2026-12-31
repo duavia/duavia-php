@@ -66,6 +66,7 @@ const char *w_digest(J data);
 J w_lease(J route,J settings,J message);
 J w_result(const char *state,int status,const char *code,int after);
 void w_delivery(J job,J settings,bool queued);
+J w_network(J job,bool invalid);
 J w_webhook(Channel *channel,J route,J job,J settings,J mapping);
 J w_cloud_publish(Channel *channel,J route,J job);
 J w_aws_publish(Channel *channel,J route,J job);

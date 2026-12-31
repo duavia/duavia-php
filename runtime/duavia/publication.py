@@ -96,7 +96,7 @@ class Publication:
                 WHERE c.scope_id=%s AND c.status='active' AND s.status='active'
                 AND (c.destination IS NOT NULL OR (c.channel='aws' AND c.topic_arn IS NOT NULL)
                      OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL))
-                ORDER BY c.connection_id""", (scope,))
+                ORDER BY c.connection_id FOR SHARE""", (scope,))
             for destination in cur.fetchall():
                 connection = destination["connection_id"]
                 if connection == event["origin_connection_id"] or event["destination_id"] not in (None, connection):
@@ -139,16 +139,21 @@ class Publication:
             if not target or not self.db.running():
                 return None
             if job["request_id"]:
-                if target["callback"] != job["routed_to"]:
+                if target["channel"] == "network" or target["callback"] != job["routed_to"]:
                     return None
                 cur.execute("""SELECT operation FROM ixl_inbox WHERE request_id=%s AND scope_id=%s AND connection_id=%s
                     AND status IN ('applied','conflict','rejected')""", (job["request_id"], scope, connection))
                 request = cur.fetchone()
                 return target if request and self.access.allowed(scope, connection, key, "inbound", request["operation"]) else None
             body = json.loads(job["body"])
-            cur.execute("SELECT data FROM ixl_outbox WHERE scope_id=%s AND object_key=%s AND event_id=%s",
+            cur.execute("""SELECT data,origin_connection_id,destination_id,operation FROM ixl_outbox
+                        WHERE scope_id=%s AND object_key=%s AND event_id=%s""",
                         (scope, key, job["event_id"]))
-            data = json.loads(cur.fetchone()["data"])
+            event = cur.fetchone()
+            if (not event or event["origin_connection_id"] == connection or event["destination_id"] not in (None, connection)
+                    or event["operation"] != body["operation"] or job["object_key"] != body["object_key"]):
+                return None
+            data = json.loads(event["data"])
             model = self.access.definition(key)
             fields = self.fields(scope, connection, key, body["operation"], data, model)
             sent = set(body["data"]) | set(body.get("expected", {}))

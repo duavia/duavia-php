@@ -37,7 +37,7 @@ J apiReceive(const char *scope,const char *conn,const char *idem,const char *key
     if(!running())fail(503,"unavailable");
     J request=txt(token()),s=txt(scope),c=txt(conn),k=txt(key),i=txt(idem),origin=NULL;
     J correlation=event?get(event,"correlation_id"):txt(token());
-    begin(sql);
+    if(!sql->active)begin(sql);
     apiCheck(sql,scope,conn,key,op,data,expected);
     if(event){
         J route=one(sql,"SELECT relay FROM ixl_connections WHERE scope_id=? AND connection_id=?",s,c);

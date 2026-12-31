@@ -77,7 +77,8 @@ func (s *Server) api(command string, args []any) (any, error) {
 		return nil, fault(503, "unavailable")
 	}
 	count, known := map[string]int{"one": 4, "scan": 7, "project": 4, "receive": 8, "event": 4, "map": 7,
-		"requestStatus": 3, "contract": 2, "mcp": 3, "portal": 3}[command]
+		"requestStatus": 3, "contract": 2, "mcp": 3, "portal": 3,
+		"networkContract": 2, "networkEvent": 4, "networkWake": 2}[command]
 	if !known {
 		return nil, fault(404, "unknown-job")
 	}
@@ -96,6 +97,8 @@ func (s *Server) api(command string, args []any) (any, error) {
 		return nil, fault(403, "denied")
 	}
 	switch command {
+	case "networkContract", "networkEvent", "networkWake":
+		return s.networkJob(command, scope, conn, args)
 	case "contract":
 		return s.apiContract(scope, conn)
 	case "requestStatus":

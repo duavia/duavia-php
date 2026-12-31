@@ -5,6 +5,7 @@
 /website/
 /duavia-js/
 /duavia-java/
+/duavia-network/
 /connector/go/duavia-cdc-go
 /connector/c/duavia-cdc-c
 node_modules/

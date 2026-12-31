@@ -49,6 +49,7 @@ void delivery(Json *request) {
 
 void dispatch(Json *request) {
     const char *channel = string_value(member(request, "channel", json_type_string));
+    if (!strcmp(channel, "network")) fail("network requires local socket");
     bool queued = flag(request, "from_queue"), event = flag(request, "event");
     bool topic = flag(request, "topic"), queue = flag(request, "queue");
     const char *route = "https";

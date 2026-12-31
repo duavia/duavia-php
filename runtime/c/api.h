@@ -29,6 +29,8 @@ J apiNormalized(J field,J value);
 void apiWriteCheck(J def,const char *op,J data,J expected,J fields,J read);
 void apiCheck(DB *db,const char *scope,const char *conn,const char *key,const char *op,J data,J expected);
 J apiEvent(const char *scope,const char *conn,const char *idem,J event);
+#define NETWORK_MARKER "duavia://network"
+J networkJob(const char *command,J args);
 J apiRequestStatus(const char *scope,const char *conn,const char *id);
 J apiReceive(const char *scope,const char *conn,const char *idem,const char *key,const char *op,J external,J data,J expected,J event);
 J apiMapping(DB *db,const char *scope,const char *conn,const char *key,const char *direction,const char *op);

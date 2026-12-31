@@ -11,10 +11,11 @@ import {ai} from "../../locales/admin/ai"
 import {partner} from "../../locales/admin/partner"
 import {exchange} from "../../locales/admin/exchange"
 import {businessLabels} from "./businessLabels"
+import {networkLabels} from "../../locales/admin/network"
 export const languages = {en:'English',ro:'Română',de:'Deutsch',fr:'Français',es:'Español',it:'Italiano'}
 export type Lang = keyof typeof languages
 const labels: Record<string,string[]>={...auth,...consoleLabels,...terms,...designer,...rules,...aws,...cloudflare,...rest,...ai,...partner,...exchange,
-  ...businessLabels,
+  ...businessLabels,...networkLabels,
   simulation:['Integration simulator','Simulator de integrare','Integrationssimulator','Simulateur d’intégration','Simulador de integración','Simulatore di integrazione'],
   impact:['Schema impact','Impactul schemei','Schemafolgen','Impact du schéma','Impacto del esquema','Impatto dello schema'],
   reconciliation:['Data reconciliation','Reconciliere date','Datenabgleich','Rapprochement des données','Conciliación de datos','Riconciliazione dati'],

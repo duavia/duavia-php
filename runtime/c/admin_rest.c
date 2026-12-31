@@ -39,7 +39,7 @@ void adm_check_connector(J mapping){
 static J catalog_options(J actor){
     J scope=get(actor,"scope");
     J objects=rows(sql,"SELECT object_key,definition FROM ixl_objects WHERE status='active' AND definition IS NOT NULL ORDER BY object_key");
-    J conns=rows(sql,"SELECT connection_id,connection_key,channel FROM ixl_connections WHERE scope_id=? ORDER BY connection_key",scope);
+    J conns=rows(sql,"SELECT connection_id,connection_key,channel,status FROM ixl_connections WHERE scope_id=? ORDER BY connection_key",scope);
     J result=O("objects",objects,"connections",conns);
     if(contains(get(actor,"roles"),"Admin")){
         J connectors=obj(),options=adm_connectors();

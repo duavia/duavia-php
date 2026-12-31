@@ -6,7 +6,7 @@ J w_grants(J event,J data){
         "JOIN ixl_scopes s ON c.scope_id=s.scope_id WHERE p.scope_id=? AND p.object_key=? AND c.status='active' AND s.status='active' "
         "AND ((p.direction='inbound' AND p.operation IN ('read','export')) OR (p.direction='outbound' AND p.operation=?)) "
         "AND (c.destination IS NOT NULL OR (c.channel='aws' AND c.topic_arn IS NOT NULL) "
-        "OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL)) ORDER BY c.connection_id",
+        "OR (c.channel='cloudflare' AND c.queue_url IS NOT NULL)) ORDER BY c.connection_id FOR SHARE",
         get(event,"scope_id"),get(event,"object_key"),get(event,"operation"));
     J targets=obj();
     each(list,i){

@@ -6,6 +6,7 @@ from .events import publish
 from .identities import parse_field
 from .shape import Shape, require
 from .mysql_catalog import rows
+from .network import active as network_active
 
 
 def identifier():
@@ -41,7 +42,7 @@ class Inbox:
         self.db = db
         self.acl = Access(db)
 
-    def receive_event(self, scope, connection, idem, event):
+    def receive_event(self, scope, connection, idem, event, *, network=False):
         document(event, {'event_id','root_event_id','correlation_id','delivery_id','object_key','operation','expected','data'})
         require(event.get('event_id') == idem, 'event-id')
         for field in ('event_id','correlation_id','delivery_id','root_event_id'):
@@ -56,7 +57,7 @@ class Inbox:
         changes = {k:v for k,v in data.items() if k in fields and k!='id' and op!='delete'}
         root = event['root_event_id'] if relay else None
         return self.receive(scope,connection,idem,key,op,remote,changes,event.get('expected',{}),
-                            root,event['correlation_id'],event)
+                            root,event['correlation_id'],event,network=network)
 
     def check(self, scope, connection, key, op, data, expected):
         require(op in ('create','update','delete'), 'event-operation')
@@ -79,7 +80,7 @@ class Inbox:
                     raise Fault(403,'read-only')
                 parse_field(shape.fields[field],value)
 
-    def receive(self,scope,connection,idem,key,op,remote,data,expected,root=None,correlation=None,event=None):
+    def receive(self,scope,connection,idem,key,op,remote,data,expected,root=None,correlation=None,event=None,*,network=False):
         valid_id(idem,192)
         valid_id(key,48)
         if remote is not None:
@@ -89,6 +90,8 @@ class Inbox:
         self.check(scope, connection, key, op, document(data), document(expected))
         request_id=identifier()
         with self.db.tx() as conn, conn.cursor() as cur:
+            if network:
+                network_active(cur, scope, connection)
             fingerprint=_insert(cur,request_id,scope,connection,idem,key,op,remote,data,expected,root,correlation,event)
             record=rows(conn,"""SELECT request_id,fingerprint,status,result FROM ixl_inbox
                 WHERE scope_id=%s AND connection_id=%s AND idempotency_key=%s FOR UPDATE""",scope,connection,idem)[0]

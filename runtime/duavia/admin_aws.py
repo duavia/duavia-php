@@ -54,7 +54,7 @@ def identity(cur, db, scope, connection, aws):
 
 
 def route(cur, db, actor, connection, body, transport):
-    if body["channel"] == "https":
+    if body["channel"] in ("https", "network"):
         return (None,) * 5, None
     aws = body.get("aws")
     require(isinstance(aws, dict), "aws-route")

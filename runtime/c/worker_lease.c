@@ -51,6 +51,7 @@ static void finish(Channel *channel,J job,J settings,J result){
         failures=integer(num(get(row,"n")));
     }
     J cmd=apiSelect(settings,"max_attempts retry_seconds retry_cap_seconds lease_seconds");
+    if(S(result,"code","network-offline"))put(cmd,"max_attempts",integer(num(failures)+2));
     put(cmd,"action",txt("finish"));put(cmd,"failures",failures);
     put(cmd,"state",get(result,"state"));put(cmd,"after",get(result,"after"));
     J reply=w_command(channel,cmd);
@@ -80,6 +81,12 @@ void w_delivery(J job,J settings,bool queued){
     }
     J route=w_permit(job);
     if(!route)fail(403,"unauthorized");
+    if(S(route,"channel","network")){
+        J result=w_network(job,queued||get(route,"mapping")||get(route,"callback"));
+        handler=old;
+        finish(NULL,job,settings,result);
+        return;
+    }
     Channel *pipe=w_open(O("mode",txt("dispatch"),"channel",get(route,"channel"),"from_queue",boolean(queued),
         "event",boolean(get(job,"event_id")!=NULL),"topic",boolean(*V(route,"topic_arn")!=0),
         "queue",boolean(*V(route,"queue_url")!=0)));

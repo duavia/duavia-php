@@ -110,7 +110,7 @@ def attempts(cur, actor, body):
 def catalog(cur, actor):
     cur.execute("SELECT object_key,definition FROM ixl_objects WHERE status='active' AND definition IS NOT NULL ORDER BY object_key")
     objects = list(cur.fetchall())
-    cur.execute("""SELECT connection_id,connection_key,channel FROM ixl_connections
+    cur.execute("""SELECT connection_id,connection_key,channel,status FROM ixl_connections
                    WHERE scope_id=%s ORDER BY connection_key""", (actor.scope,))
     result = dict(objects=objects, connections=list(cur.fetchall()))
     if "Admin" in actor.roles:

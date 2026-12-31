@@ -4,6 +4,14 @@
 
 Install the matching edition and shared core together. Pause processing and review the migration plan before applying it with the installer credentials. Existing installations need ALTER on ixl_permissions for the nullable masks column. The plan also creates the business routes, approval queue, connector identifiers, reconciliation state and native capture checkpoint tables. Use an installer with CREATE and REFERENCES on the database. The runtime account needs read and write access to the new tables, and the DML account needs SELECT on ixl_business_routes and SELECT and INSERT on ixl_business_reviews. Apply the migration and resume processing. Keep the installation key unchanged during the upgrade.
 
+## Connect two Duavia instances
+
+**[Duavia Network](https://github.com/duavia/duavia-network)** connects two installations over WebRTC. Invite a partner from Admin Center, review the field mappings and choose Direct Only, Automatic or Relay Only. The optional [peer installer](https://github.com/duavia/duavia-network/blob/main/installation.md) supports native Linux and Docker.
+
+Use the default scope and a separate Network connection for each partner. Grant read and outbound access including the public identifier on the sender. Grant the corresponding create, update or delete operation on the receiver. Apply record filters as usual. Each administrator reviews the inbound mapping for their own installation. The Network simulator previews field selection before approval. The engines perform record checks and process the resulting Inbox entries.
+
+Both peers need the same [WSS coordinator](https://github.com/duavia/duavia-network/blob/main/servers.md) for signaling. Established direct channels continue during a coordinator outage. The connection status updates through SSE. Inspect the existing Inbox, Outbox and Deliveries screens for processing outcomes.
+
 ## Configure an exchange
 
 1. Open Objects and map a public object. Use Schema impact to check dependencies before changing a column or table.

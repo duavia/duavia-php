@@ -48,14 +48,36 @@ static void networks(J scope,J id,J values){
 
 J adm_connection(J actor,J body){
     J scope=get(actor,"scope"),key=get(body,"connection_key"),channel=get(body,"channel");
-    require(adm_in(adm_string(body,"channel"),"https aws cloudflare")&&adm_id(key,96)&&
+    require(adm_in(adm_string(body,"channel"),"https aws cloudflare network")&&adm_id(key,96)&&
             strspn(str(key)," ")<strlen(str(key)),"connection-key");
     bool edit=*adm_string(body,"connection_id");
     J id=edit?get(body,"connection_id"):txt(token());
-    if(edit&&!one(sql,"SELECT connection_id FROM ixl_connections WHERE scope_id=? AND connection_id=? FOR UPDATE",scope,id))fail(404,"connection");
+    if(edit){
+        J current=one(sql,"SELECT channel FROM ixl_connections WHERE scope_id=? AND connection_id=? FOR UPDATE",scope,id);
+        if(!current)fail(404,"connection");
+        if(!S(current,"channel",str(channel))){
+            if(one(sql,"SELECT 1 FROM ixl_deliveries WHERE scope_id=? AND destination_id=? "
+                "AND status NOT IN ('accepted','published','abandoned') LIMIT 1 FOR UPDATE",scope,id)||
+                one(sql,"SELECT 1 FROM ixl_inbox WHERE scope_id=? AND connection_id=? "
+                "AND status IN ('pending','processing') LIMIT 1 FOR UPDATE",scope,id)||
+                one(sql,"SELECT 1 FROM ixl_outbox WHERE scope_id=? AND destination_id=? AND planned_at IS NULL "
+                "LIMIT 1 FOR UPDATE",scope,id))fail(409,"pending-deliveries");
+        }
+    }
     J route=O("scope_id",scope,"connection_id",id,"channel",channel);
+    bool network=eq(str(channel),"network");
+    if(network){
+        require(!len(get(body,"allowed_ips"))&&(!edit||!one(sql,"SELECT 1 FROM ixl_connection_networks WHERE scope_id=? "
+            "AND connection_id=? LIMIT 1 FOR UPDATE",scope,id)),"invalid-allowed-ips");
+        J keys=apiWords("destination callback aws cloudflare topic_arn queue_url inbound_queue_url sns_dlq sqs_dlq");
+        each(keys,i){
+            J value=get(body,str(at(keys,i)));
+            require(!value||(apiString(value)&&(!len(value)||(!i&&eq(str(value),NETWORK_MARKER)))),"invalid-endpoint");
+        }
+        put(route,"destination",txt(NETWORK_MARKER));
+    }
     bool sap_only=false;
-    for(int i=0;i<2;i++){
+    for(int i=0;!network&&i<2;i++){
         const char *name=i?"callback":"destination",*endpoint=adm_string(body,name);
         if(!*endpoint)continue;
         require(strlen(endpoint)<=2048,"invalid-endpoint");
@@ -63,7 +85,7 @@ J adm_connection(J actor,J body){
         if(!i)sap_only=address.sap_only;
         put(route,name,txt(endpoint));
     }
-    J auth=adm_queue(body,route);
+    J auth=network?NULL:adm_queue(body,route);
     J args=A(key,channel),columns=adm_split("destination callback topic_arn queue_url inbound_queue_url sns_dlq sqs_dlq"," ");
     each(columns,i)push(args,get(route,str(at(columns,i))));
     push(args,boolean(yes(get(body,"relay"))));

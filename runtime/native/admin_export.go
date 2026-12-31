@@ -7,6 +7,9 @@ import (
 )
 
 func (a admRequest) allowExport(id, key string) error {
+	connection, err := one(a.db,"SELECT channel FROM ixl_connections WHERE scope_id=? AND connection_id=? FOR SHARE",a.scope,id)
+	if err != nil {return err}
+	if connection["channel"] == "network" {return fault(403,"denied")}
 	_, fields, err := apiGrant(a.db, a.scope, id, key, "export")
 	if err != nil {
 		return err

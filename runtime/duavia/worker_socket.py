@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from threading import BoundedSemaphore
 import pymysql
-from . import admin, mcp, portal, setup, rest_mapping
+from . import admin, mcp, portal, setup, rest_mapping, network
 from .access import Access
 from .db import Db, Fault, HOME
 from .engine import Engine
@@ -44,6 +44,8 @@ def run_job(db, command, args):
         return Inbox(db).receive(*args)
     if command == "event":
         return Inbox(db).receive_event(*args)
+    if command in ("networkContract", "networkEvent", "networkWake"):
+        return network.job(db, command, args)
     if command == "map":
         return receive_mapped(db, *args)
     acl = Access(db)

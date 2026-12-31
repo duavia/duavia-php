@@ -107,7 +107,8 @@ export function display(key:string,value:unknown,lang:string,t:(key:string)=>str
   if(key.endsWith('_id'))return String(value)
   if(key==='identity_key'&&typeof value==='string')return JSON.parse(value).join(' · ')
   if(key==='allowed_ips'&&Array.isArray(value))return value.length?value.map(ip=><div key={ip}><code>{ip}</code></div>):t('disabled')
-  if(key==='channel')return value==='https'?'HTTPS':value==='cloudflare'?t(value):row?.topic_arn?row.queue_url?'SNS → SQS':'Amazon SNS':'Amazon SQS'
+  if(key==='destination'&&row?.channel==='network')return 'Duavia Network'
+  if(key==='channel')return value==='https'?'HTTPS':value==='network'?'Duavia Network':value==='cloudflare'?t(value):row?.topic_arn?row.queue_url?'SNS → SQS':'Amazon SNS':'Amazon SQS'
   if(key==='status')return <Badge status={String(value)}/>
   if(['changes','relay'].includes(key)||typeof value==='boolean')return t(value?'yes':'no')
   if(typeof value==='number')return value.toLocaleString(lang)

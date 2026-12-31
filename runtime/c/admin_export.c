@@ -2,6 +2,8 @@
 #include "api.h"
 
 static void allow_export(J scope,J id,J key){
+    if(one(sql,"SELECT 1 FROM ixl_connections WHERE scope_id=? AND connection_id=? AND channel='network' FOR SHARE",scope,id))
+        fail(403,"denied");
     J access=apiGrant(sql,str(scope),str(id),str(key),"export");
     if(!one(sql,"SELECT 1 FROM ixl_rest_mappings WHERE scope_id=? AND connection_id=? AND object_key=? "
         "AND direction='outbound' LIMIT 1",scope,id,key))return;

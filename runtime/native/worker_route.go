@@ -24,7 +24,12 @@ func workerRoute(db DB, target M, scope, cid, key, op string) (string, M, M, err
 	url := str(target["destination"])
 	var mapping, snapshot M
 	allow := true
-	if target["channel"] == "cloudflare" {
+	if target["channel"] == "network" {
+		if url != networkMarker || !networkOp(op) {return "",nil,nil,nil}
+		allow = false
+	} else if url == networkMarker {
+		return "",nil,nil,nil
+	} else if target["channel"] == "cloudflare" {
 		url = "cloudflare:" + workerDigest([]any{target["queue_url"], target["destination"]})
 		allow = target["destination"] != nil
 	} else if target["channel"] == "aws" && (target["topic_arn"] != nil || target["queue_url"] != nil) {
@@ -68,7 +73,7 @@ func (s *Server) workerPermit(job M) (M, M, error) {
 		return nil, nil, err
 	}
 	if job["request_id"] != nil {
-		if target["callback"] != job["routed_to"] {
+		if target["channel"] == "network" || target["callback"] != job["routed_to"] {
 			return nil, nil, nil
 		}
 		request, err := one(s.SQL, `SELECT operation FROM ixl_inbox WHERE request_id=? AND scope_id=?

@@ -118,7 +118,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
         filter(criteria);pageTo(0);close()
       }}>
         <div className="grid2">{keys.map(k=>{
-          const choices=k==='channel'?['https','aws','cloudflare']:k==='status'&&view==='deliveries'?
+          const choices=k==='channel'?['https','aws','cloudflare','network']:k==='status'&&view==='deliveries'?
             ['pending','queued','processing','retry','failed','blocked','abandoned','accepted','published']:null
           return <label key={k}>{t(k)}{choices?<select name={k} defaultValue={filters[k]}>
             <option value="">·</option>{choices.map(v=><option key={v} value={v}>{v==='https'?'HTTPS':t(v)}</option>)}
@@ -143,7 +143,7 @@ export function Records({view,initial}:{view:string,initial:Row}){
         </>}/></Dialog>}
     {popup==='detail'&&<Detail view={view} row={selection} edit={edit} close={close} saved={saved} open={()=>open('editor',selection)}/>}
     {popup==='editor'&&<Editor view={view} row={selection} close={close} saved={saved}
-      connection={view==='credentials'?filters.connection_id:undefined}/>}
+      connection={['credentials','permissions'].includes(view)?filters.connection_id:undefined}/>}
     {canStart&&popup==='initial'&&<InitialExport close={close} started={id=>{
       scroll.current=[0,0,0];go(0);filter({});order({});highlight(id);saved()
     }}/>}

@@ -80,8 +80,10 @@ func (s *Server) workerFinish(ctx context.Context, p *workerPipe, job, settings 
 			return err
 		}
 	}
+	limit := num(settings["max_attempts"])
+	if result.code == "network-offline" {limit = max(limit, failures+2)}
 	reply, err := s.workerCommand(ctx, p, M{"action": "finish", "state": result.state, "after": result.after,
-		"failures": failures, "max_attempts": settings["max_attempts"], "retry_seconds": settings["retry_seconds"],
+		"failures": failures, "max_attempts": limit, "retry_seconds": settings["retry_seconds"],
 		"retry_cap_seconds": settings["retry_cap_seconds"], "lease_seconds": settings["lease_seconds"]})
 	if err != nil {
 		return err
@@ -126,6 +128,10 @@ func (s *Server) workerSend(ctx context.Context, job, settings M, queued bool) e
 	}
 	if target == nil {
 		return s.workerFinish(ctx, nil, job, settings, workerOutcome{"blocked", 0, "unauthorized", 0})
+	}
+	if target["channel"] == "network" {
+		result := s.networkSend(ctx, job, queued || mapping != nil || target["callback"] != nil)
+		return s.workerFinish(ctx, nil, job, settings, result)
 	}
 	pipe, err := s.workerStart(ctx, M{"mode": "dispatch", "channel": target["channel"], "from_queue": queued,
 		"event": job["event_id"] != nil, "topic": str(target["topic_arn"]) != "", "queue": str(target["queue_url"]) != ""})
