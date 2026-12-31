@@ -11,8 +11,6 @@ from pathlib import Path
 
 
 SQL = ("schema.sql", "admin.sql", "cdc.sql", "business_logic.sql", "reconciliation.sql", "source_cdc.sql", "legacy.sql")
-ADMIN = ("index.html", "package.json", "tsconfig.json", "vite.config.ts",
-         "src/*.css", "src/*.ts", "src/*.tsx")
 WEB = ("package.json", "package-lock.json", "*.mjs", "*.cjs", "*.js", "*.conf")
 STANDARDS = ("epcis-2.0.json", "oneroster-*.json", "epcis/*.xsd", "fhir/*.xsd",
              "fhir/*.json", "iso/schemas.zip", "peppol/*.xsl", "peppol/*.sch",
@@ -46,13 +44,8 @@ def installer(core, cli, mode):
         collect(core / "runtime/sql", cli / "duavia/sql", SQL)
 
 
-def assets(core, workspace, package, run):
-    admin = workspace / "admin"
-    collect(core / "admin", admin, ADMIN)
-    collect(core / "locales/admin", workspace / "locales/admin", ("*.ts",))
-    run(admin, "npm", "install", "--prefer-offline", "--no-audit", "--no-fund", "--include=dev")
-    run(admin, "npm", "run", "build")
-    (admin / "dist").rename(package / "static")
+def assets(core, package, run):
+    run(core, "sh", "deploy/native/admin.sh", package / "static")
     web = package / "web"
     run(core, os.environ.get("CC", "cc"), "-O2", "deploy/native/web-odbc.c", "-o", package / "web-odbc", "-lodbc")
     if EDITION == "java":
@@ -84,7 +77,7 @@ def wheel(core, workspace, cli, standards):
     collect(core / "runtime/sql", package / "sql", SQL)
     collect(core / "contracts", package / "contracts", ("*.json",))
     collect(core / "runtime/duavia/portal", package / "portal", ("*.html", "*.mjs", "*.css"))
-    assets(core, workspace, package, run)
+    assets(core, package, run)
     if standards is None:
         collect(core / "deploy", workspace / "deploy", ("standards*.py",))
         run(workspace, sys.executable, "deploy/standards.py", package / "standards")

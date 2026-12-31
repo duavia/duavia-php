@@ -33,11 +33,6 @@ jobs:
           python-version: '3.13'
           cache: pip
           cache-dependency-path: runtime/pyproject.toml
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: admin/package.json
       - name: Assemble multi-platform image
         run: |
           New-Item -ItemType Directory -Path output/distribution -Force
@@ -48,10 +43,8 @@ jobs:
       - name: Build the native runtime and embed it in the installer
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          npm --prefix admin install --prefer-offline --no-audit --no-fund
-          npm --prefix admin run build
+          sh deploy/native/admin.sh (Join-Path $PWD 'runtime/duavia/static')
           composer install --working-dir=runtime/duavia/web --no-dev --no-interaction --prefer-dist --no-progress --ignore-platform-req=ext-pdo_mysql
-          Copy-Item -Recurse -LiteralPath admin/dist -Destination runtime/duavia/static
           Copy-Item -Recurse -LiteralPath contracts -Destination runtime/duavia/contracts
           Copy-Item -Recurse -LiteralPath runtime/sql -Destination runtime/duavia/sql
           python -m pip install build saxonche==13.1.1

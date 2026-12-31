@@ -4,8 +4,8 @@ worker=$1
 out=$2
 mkdir -p "$out/bin" "$out/duavia"
 "${CC:-cc}" -O2 deploy/native/web-odbc.c -o "$out/duavia/web-odbc" -lodbc
-npm install --prefix "$out/tools" --prefer-offline --no-audit --no-fund --ignore-scripts xslt3@2.7.0
-export PATH="$out/tools/node_modules/.bin:$PATH"
+sh deploy/native/saxon.sh "$out"
+export PATH="$out/bin:$PATH"
 case "$worker" in
     c)
         make -C runtime/c

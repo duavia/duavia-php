@@ -12,7 +12,7 @@ const peppolURL = "https://raw.githubusercontent.com/OpenPEPPOL/peppol-bis-invoi
 const schxsltURL = "https://repo.maven.apache.org/maven2/name/dmaus/schxslt/schxslt2/1.10.3/schxslt2-1.10.3.jar"
 
 func transform(args ...string) {
-	cmd := exec.Command("xslt3", args...)
+	cmd := exec.Command("duavia-xslt", args...)
 	cmd.Dir = filepath.Join(target, "peppol")
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
@@ -28,7 +28,6 @@ func peppol() {
 	} {
 		save("peppol/"+name+".sch", fetch(peppolURL+name+".sch", digest, 64<<20))
 		transform("-xsl:transpile.xsl", "-s:"+name+".sch", "-o:"+name+".xsl")
-		transform("-xsl:"+name+".xsl", "-export:"+name+".sef.json", "-nogo")
 	}
 	ubl := archive(ublURL, "d6122e53220eb8e2732ef0d0c7474b21")
 	common := regexp.MustCompile(`^xsd/common/[a-zA-Z0-9._-]+[.]xsd$`)

@@ -93,11 +93,11 @@ static void extract_files(const char *url,const char *digest,J files,bool common
 static void xslt(char *a,char *b,char *c){
     pid_t pid=fork();
     if(!pid){
-        if(!chdir("peppol"))execlp("xslt3","xslt3",a,b,c,NULL);
+        if(!chdir("peppol"))execlp("duavia-xslt","duavia-xslt",a,b,c,NULL);
         _exit(1);
     }
     int status;
-    require(pid>0&&waitpid(pid,&status,0)==pid&&!status,"xslt3");
+    require(pid>0&&waitpid(pid,&status,0)==pid&&!status,"duavia-xslt");
 }
 static void peppol(void){
     extract_files("https://repo.maven.apache.org/maven2/name/dmaus/schxslt/schxslt2/1.10.3/schxslt2-1.10.3.jar",
@@ -108,7 +108,6 @@ static void peppol(void){
         char *url=fmt("https://raw.githubusercontent.com/OpenPEPPOL/peppol-bis-invoice-3/3.0.22/rules/sch/%s.sch",name);
         store(fmt("peppol/%s.sch",name),download(url,str(digest),64<<20,NULL));
         xslt("-xsl:transpile.xsl",fmt("-s:%s.sch",name),fmt("-o:%s.xsl",name));
-        xslt(fmt("-xsl:%s.xsl",name),fmt("-export:%s.sef.json",name),"-nogo");
         release(m);
     }
     extract_files("https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.zip","d6122e53220eb8e2732ef0d0c7474b21",

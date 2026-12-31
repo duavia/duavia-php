@@ -106,8 +106,8 @@ func apiPeppolRules(raw []byte, folder string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	for _, prefix := range []string{"CEN", "PEPPOL"} {
-		stylesheet := filepath.Join(folder, "peppol", prefix+"-EN16931-UBL.sef.json")
-		cmd := osExec.CommandContext(ctx, "xslt3", "-xsl:"+stylesheet, "-s:-")
+		stylesheet := filepath.Join(folder, "peppol", prefix+"-EN16931-UBL.xsl")
+		cmd := osExec.CommandContext(ctx, "duavia-xslt", "-xsl:"+stylesheet, "-s:-")
 		cmd.Stdin = bytes.NewReader(raw)
 		output, err := cmd.Output()
 		if err != nil {

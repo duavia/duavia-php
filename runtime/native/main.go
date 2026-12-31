@@ -144,11 +144,9 @@ func (s *Server) web() ([]string, error) {
 		proxies += "real_ip_header X-Forwarded-For;\nreal_ip_recursive on;"
 	}
 	templates := []string{"nginx.conf"}
-	cmd := []string{"node", filepath.Join(dir, "server.mjs")}
+	var cmd []string
 	jar := filepath.Join(dir, "duavia.jar")
-	if _, err := os.Stat(jar); err == nil {
-		cmd = []string{"java", "-Dduavia.root=" + filepath.Dir(dir), "-jar", jar}
-	}
+	js := filepath.Join(dir, "server.mjs")
 	if _, err := os.Stat(filepath.Join(dir, "pool.conf")); err == nil {
 		templates = append(templates, "pool.conf")
 		php := env("DUAVIA_FPM", "")
@@ -168,6 +166,12 @@ func (s *Server) web() ([]string, error) {
 			return nil, fault(503, "php-fpm")
 		}
 		cmd = []string{php, "-F", "-y", filepath.Join(s.Home, "pool.conf")}
+	} else if _, err := os.Stat(jar); err == nil {
+		cmd = []string{"java", "-Dduavia.root=" + filepath.Dir(dir), "-jar", jar}
+	} else if _, err := os.Stat(js); err == nil {
+		cmd = []string{"node", js}
+	} else {
+		return nil, fault(503, "web-runtime")
 	}
 	format := strings.NewReplacer("@home", s.Home, "@master", s.Master, "@web", dir, "@static", filepath.Join(s.Root, "static"), "@bind", bind, "@proxies", proxies)
 	for _, name := range templates {

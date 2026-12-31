@@ -2,11 +2,11 @@
 
 ## Select a host
 
-The [PHP](https://github.com/duavia/duavia-php), [Node.js](https://github.com/duavia/duavia-js) and [Java with Spring Boot](https://github.com/duavia/duavia-java) editions share the React Admin Center, connector selection and event processor. The web server requirements below apply to PHP. Each edition has its own build instructions.
+Choose one independent API edition. [Duavia PHP](https://github.com/duavia/duavia-php) uses PHP-FPM, [Duavia Java](https://github.com/duavia/duavia-java) uses Spring Boot and [Duavia JS](https://github.com/duavia/duavia-js) uses Node.js. Only Duavia JS requires Node.js and npm. All three editions build the React Admin Center with the native esbuild executable.
 
 Choose `--connector c`, `--connector go` or `--connector python` at installation. The worker follows the Outbox in Duavia’s own MySQL database even when the source database is separate. It processes committed transactions, selects destinations and fields, drives Inbox operations, handles retries and sends HTTPS requests, including SNS, SQS and Cloudflare Queues. The coordinator handles database access, permissions, projections, credentials and signing.
 
-The C option compiles its own coordinator, worker, setup, standards and recovery tools. It requires neither Go nor Python for native or Docker builds, setup, operation or recovery. The Go option compiles the corresponding Go programs without Python. Both are available from the source checkout on Linux distributions that provide the required toolchain and libraries.
+The C option compiles its own coordinator, worker, setup, standards and recovery tools. It requires neither Go nor Python for native or Docker builds, setup, operation or recovery. The Go option compiles the corresponding Go programs without Python. Both engines use native SaxonC-HE for Peppol validation. Both are available from the source checkout on Linux distributions that provide the required toolchain and libraries.
 
 For a native C installation, run these commands from the edition checkout.
 
@@ -19,7 +19,10 @@ Use `--docker` for Docker or `--connector go` for Go. Before the first installat
 
 | Native build | Required tools and libraries |
 | --- | --- |
-| Common | Nginx, Node.js 22.13 or newer, npm, xmllint, trusted CA certificates and a C compiler. PHP needs Composer, PHP CLI and PHP-FPM. JavaScript needs a C++20 compiler and Node headers matching the runtime. Java needs JDK 17+ and Maven 3.6.3+. |
+| Common | Linux x86_64 or ARM64 with glibc, libstdc++ and zlib. Install Nginx, xmllint, curl, trusted CA certificates, tar, gzip, unzip, coreutils and a C compiler. The installer caches the browser packages, native esbuild and SaxonC-HE under the user’s cache directory. |
+| PHP API | PHP-FPM 7.x or 8.x, PHP CLI and Composer. |
+| Java API | JDK 17+ and Maven 3.6.3+ for Spring Boot. |
+| JavaScript API | Node.js 22.13+, npm, a C++20 compiler and Node headers matching the runtime. |
 | C | A compiler supporting GNU C11, Make, pkg-config and development packages for MariaDB Connector/C 3.3+, json-c 0.15+, zlib, Zstandard, libcurl, OpenSSL libcrypto, libarchive, libxml2, PCRE2 (8-bit), libpq, unixODBC, SQLite and GMP. Keep the matching shared libraries installed. |
 | Go | Go 1.26 or newer and unixODBC development headers for the database drivers. |
 
@@ -31,7 +34,8 @@ On an existing installation, `sh duavia doctor` requests diagnostics from the lo
 | --- | --- |
 | Both | Linux, a POSIX shell, curl, flock, OpenSSL with certificate SAN support, an interactive terminal, a private installation directory, port 8080 free on loopback and at least 1 GiB free before installation. Plan separate capacity for queues, backups and binlogs. |
 | Docker | A reachable Docker engine with Compose v2 and Buildx, access to the build inputs and a private route to MySQL. The image build supplies its own compilers and development libraries. The service runs with an unprivileged UID. |
-| Native | Nginx, PHP-FPM 7.x or 8.x with JSON, OpenSSL and PDO MySQL. Use libmysqlclient 8.x from 8.0.4, or mysqlnd with PHP 7.4.4 and newer. Enable PDO ODBC for internal MySQL connections through a DSN. Only the Python option needs Python 3.11+, `venv` and `ensurepip`. |
+| Native | Install the common tools and the dependencies for your API and processing engine listed above. Only the Python option needs Python 3.11+, `venv` and `ensurepip`. |
+| Native PHP | Enable JSON, OpenSSL and PDO MySQL. Use libmysqlclient 8.x from 8.0.4, or mysqlnd with PHP 7.4.4 and newer. Enable PDO ODBC for internal MySQL connections through a DSN. |
 | Backup | For internal MySQL 8.x and 9.x, Docker uses an ephemeral MySQL 8.4 client. Native hosts need compatible `mysqldump` and `mysql` executables. For 4.x and 5.x the recovery program uses the configured database driver directly. Supply dedicated backup or restoration credentials. |
 
 `duavia install` prefers a usable Docker deployment and otherwise selects native mode. Use `duavia install --native` on hosts with rootless Docker. An explicit `--docker` or `--native` selection fixes the mode for the installation. Use `sh duavia upgrade --connector go` or `sh duavia upgrade --connector c` to switch an existing installation to the compiled service. Keep the same installation directory, service identity and mode. Back up the database, state and master key before switching.

@@ -14,6 +14,9 @@
 !deploy/standards*.py
 !deploy/native/
 !deploy/native/build.sh
+!deploy/native/admin.sh
+!deploy/native/download.sh
+!deploy/native/saxon.sh
 !deploy/native/web-odbc.c
 runtime/duavia/standards
 **/node_modules

@@ -69,8 +69,7 @@ build_native(){
     build=$(mktemp -d "$base/.build.XXXXXXXX")
     trap 'rm -rf "$build"' EXIT
     (cd "$core"; sh deploy/native/build.sh "$worker" "$build")
-    (cd "$core/admin"; npm install --prefer-offline --no-fund --no-audit --include=dev; npm run build)
-    cp -R "$core/admin/dist" "$build/duavia/static"
+    (cd "$core"; sh deploy/native/admin.sh "$build/duavia/static")
     if [ "$edition" = php ]; then
         cp -R runtime/duavia/web "$build/duavia/web"
         (cd "$build/duavia/web"; composer install --no-dev --no-interaction --prefer-dist --no-progress)
@@ -93,7 +92,7 @@ build_native(){
     cat >"$base/run" <<EOF
 #!/bin/sh
 export DUAVIA_HOME="$state" DUAVIA_MASTER="$base/master" DUAVIA_ROOT="$base/native/duavia"
-export PATH="$base/native/bin:$base/native/tools/node_modules/.bin:$PATH"
+export PATH="$base/native/bin:$PATH"
 export DUAVIA_MYSQL_BINLOG_DIR="$binlog_dir"
 export DUAVIA_FPM="${DUAVIA_FPM:-}"
 export DUAVIA_BIND=127.0.0.1 DUAVIA_TRUSTED_PROXIES="${DUAVIA_TRUSTED_PROXIES:-}"

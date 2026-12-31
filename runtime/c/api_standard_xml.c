@@ -66,7 +66,7 @@ static void svrl(xmlNodePtr parent,bool *fired){
 }
 
 static void peppol(J raw,const char *name){
-    const char *style=fmt("-xsl:%s/standards/peppol/%s-EN16931-UBL.sef.json",root,name);
+    const char *style=fmt("-xsl:%s/standards/peppol/%s-EN16931-UBL.xsl",root,name);
     int input=(int)syscall(SYS_memfd_create,"duavia-document",1u);
     int output=(int)syscall(SYS_memfd_create,"duavia-report",1u);
     if(input<0||output<0||write(input,str(raw),len(raw))!=(ssize_t)len(raw)||lseek(input,0,SEEK_SET)!=0){
@@ -78,7 +78,7 @@ static void peppol(J raw,const char *name){
     if(pid==0){
         if(dup2(input,STDIN_FILENO)<0||dup2(output,STDOUT_FILENO)<0)_exit(127);
         alarm(30);
-        execlp("xslt3","xslt3",style,"-s:-",(char *)NULL);
+        execlp("duavia-xslt","duavia-xslt",style,"-s:-",(char *)NULL);
         _exit(127);
     }
     close(input);

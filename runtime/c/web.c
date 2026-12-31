@@ -75,7 +75,9 @@ pid_t web_backend(void){
     }
     if(!access(fmt("%s/duavia.jar",web),F_OK))
         return launch((char *[]){"java",fmt("-Dduavia.root=%s",root),"-jar",fmt("%s/duavia.jar",web),NULL});
-    return launch((char *[]){"node",fmt("%s/server.mjs",web),NULL});
+    char *js=fmt("%s/server.mjs",web);
+    if(access(js,R_OK))fail(503,"web-runtime");
+    return launch((char *[]){"node",js,NULL});
 }
 pid_t nginx(void){
     return launch((char *[]){"nginx","-e","stderr","-p",fmt("%s/",home),"-c",fmt("%s/nginx.conf",home),NULL});

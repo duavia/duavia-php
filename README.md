@@ -78,7 +78,7 @@ Independent sources include MySQL 5.5.3 through 9.x, MariaDB, PostgreSQL 12+, SQ
 
 ## Installation
 
-This is the PHP edition. [PHP](https://github.com/duavia/duavia-php), [JavaScript](https://github.com/duavia/duavia-js) and [Java with Spring Boot](https://github.com/duavia/duavia-java) share the React Admin Center in English, Romanian, German, French, Spanish and Italian.
+[Duavia PHP](https://github.com/duavia/duavia-php) serves the API with PHP-FPM and requires no Java, Node.js or npm. The [JavaScript](https://github.com/duavia/duavia-js) and [Java with Spring Boot](https://github.com/duavia/duavia-java) editions run independently. All three use native esbuild to compile the React Admin Center in English, Romanian, German, French, Spanish and Italian.
 
 Choose **C** to compile the coordinator, worker, setup and recovery tools in C. This path requires neither Go nor Python at build time or during operation. **Go** builds the corresponding Go programs without Python. Both choices work on Linux with [native dependencies](docs/operations.md#select-a-host) or Docker Compose v2 and Buildx.
 

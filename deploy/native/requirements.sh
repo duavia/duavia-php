@@ -45,10 +45,8 @@ check_host() (
     else
         available nginx || need nginx nginx nginx nginx nginx nginx
         available xmllint || need xmllint libxml2-utils libxml2 libxml2-utils libxml2 libxml2-tools
-        available npm || need npm npm npm npm npm npm
-        if ! available node || ! node -p 'process.versions.node' | awk -F. '($1>22 || ($1==22 && $2>=13)){ok=1} END{exit !ok}'; then
-            need 'Node.js >= 22.13 · https://nodejs.org/en/download' nodejs nodejs nodejs nodejs nodejs22
-        fi
+        for tool in tar gzip unzip; do available "$tool" || need "$tool" "$tool" "$tool" "$tool" "$tool" "$tool"; done
+        available md5sum || need md5sum coreutils coreutils coreutils coreutils coreutils
         available "${CC:-cc}" || need 'C compiler' gcc gcc 'gcc musl-dev' gcc gcc
         if [ "$worker" = c ]; then
             available make || need make make make make make make
@@ -101,6 +99,10 @@ check_host() (
                 need 'Maven >= 3.6.3' maven maven maven maven maven
             fi
         else
+            available npm || need npm npm npm npm npm npm
+            if ! available node || ! node -p 'process.versions.node' | awk -F. '($1>22 || ($1==22 && $2>=13)){ok=1} END{exit !ok}'; then
+                need 'Node.js >= 22.13 · https://nodejs.org/en/download' nodejs nodejs nodejs nodejs nodejs22
+            fi
             available c++ || need 'C++20' g++ gcc-c++ g++ gcc gcc-c++
             include=${NODE_INCLUDE_DIR:-}
             if [ -z "$include" ] && available node; then include=$(node -p "require('node:path').resolve(process.execPath, '../../include/node')"); fi
