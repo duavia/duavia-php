@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bufio"
-	"encoding/json"
 	"errors"
-	"io"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-mysql-org/go-mysql/replication"
@@ -17,24 +15,17 @@ type output struct {
 	database string
 	file     string
 	pos      uint32
-	writer   *bufio.Writer
-	encoder  *json.Encoder
+	wire     *protocol
+	pending  []string
+	last     time.Time
 }
 
-func newOutput(c config, w io.Writer) *output {
-	writer := bufio.NewWriter(w)
-	return &output{c.Database, c.File, c.Pos, writer, json.NewEncoder(writer)}
+func newOutput(c config, wire *protocol) *output {
+	return &output{database: c.Database, file: c.File, pos: c.Pos, wire: wire, last: time.Now()}
 }
 
 func validFilename(name string) bool {
 	return name != "" && len(name) <= 255 && utf8.ValidString(name) && !strings.ContainsAny(name, "\x00\r\n")
-}
-
-func (o *output) send(message any) error {
-	if o.encoder.Encode(message) != nil || o.writer.Flush() != nil {
-		return errors.New("output stream interrupted")
-	}
-	return nil
 }
 
 func (o *output) outboxInsert(row *replication.RowsEvent) bool {
@@ -79,9 +70,7 @@ func (o *output) rows(event *replication.RowsEvent) error {
 		if id == "" || !utf8.ValidString(id) {
 			return errInvalidEvent
 		}
-		if err := o.send(map[string]string{"type": "row", "id": id}); err != nil {
-			return err
-		}
+		o.pending = append(o.pending, id)
 	}
 	return nil
 }
@@ -91,9 +80,22 @@ func (o *output) commit(header *replication.EventHeader, ddl *string) error {
 		return errInvalidEvent
 	}
 	o.pos = header.LogPos
-	return o.send(map[string]any{
-		"type": "commit", "file": o.file, "pos": o.pos, "timestamp": header.Timestamp, "ddl": ddl,
-	})
+	if len(o.pending) == 0 && ddl == nil && time.Since(o.last) < 30*time.Second {
+		return nil
+	}
+	for row, id := range o.pending {
+		if err := o.plan(id, row); err != nil {
+			return err
+		}
+	}
+	if err := o.wire.confirm(map[string]any{
+		"type": "checkpoint", "file": o.file, "pos": o.pos, "timestamp": header.Timestamp, "ddl": ddl,
+	}); err != nil {
+		return err
+	}
+	o.pending = nil
+	o.last = time.Now()
+	return nil
 }
 
 func (o *output) query(header *replication.EventHeader, event *replication.QueryEvent) error {
@@ -107,7 +109,8 @@ func (o *output) query(header *replication.EventHeader, event *replication.Query
 		if len(words) > 1 && strings.EqualFold(words[1], "TO") {
 			return nil
 		}
-		return o.send(map[string]string{"type": "rollback"})
+		o.pending = nil
+		return nil
 	case "COMMIT":
 		return o.commit(header, nil)
 	case "ALTER", "CREATE", "DROP", "RENAME":
@@ -139,7 +142,13 @@ func (o *output) handle(event *replication.BinlogEvent) error {
 		}
 	case *replication.TransactionPayloadEvent:
 		for _, nested := range value.Events {
-			if err := o.handle(nested); err != nil {
+			switch nested.Event.(type) {
+			case *replication.TransactionPayloadEvent, *replication.RotateEvent:
+				return errInvalidEvent
+			}
+			inner := *nested
+			inner.Header = event.Header
+			if err := o.handle(&inner); err != nil {
 				return err
 			}
 		}

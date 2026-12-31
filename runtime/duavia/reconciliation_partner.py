@@ -1,12 +1,10 @@
 import hashlib
 import json
-import ssl
-from contextlib import contextmanager
 from urllib.parse import urlencode
 
-from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import HTTPError
 
+from . import native_transport
 from .access import Access
 from .admin_roles import settings
 from .db import Fault
@@ -36,14 +34,6 @@ def contract(cur, db, scope, connection, key):
     return hashlib.md5(signature.encode()).hexdigest(), base, definition, fields, filters
 
 
-@contextmanager
-def connection(target, ip, config):
-    connect, timeout = config["connect_seconds"], config["timeout_seconds"]
-    with HTTPSConnectionPool(ip, port=443, assert_hostname=target.hostname, server_hostname=target.hostname,
-                             cert_reqs=ssl.CERT_REQUIRED, timeout=Timeout(connect=connect, total=timeout)) as pool:
-        yield pool
-
-
 def page(cur, db, run, base, cursor):
     config = settings(cur)
     token = Secrets(db, run["scope_id"], run["connection_id"]).get("outbound")
@@ -56,7 +46,7 @@ def page(cur, db, run, base, cursor):
         target, ip = resolve(base + run["path"])
         headers = {"Host": target.netloc, "Accept": "application/json", "Accept-Encoding": "identity",
                    "Authorization": "Bearer " + db.open(token["material"]), "IXL-Correlation-Id": run["run_id"]}
-        with connection(target, ip, config) as pool:
+        with native_transport.connection(target, ip, config["connect_seconds"], config["timeout_seconds"], MAX_BYTES) as pool:
             with pool.urlopen("GET", target.path + "?" + urlencode(query), headers=headers, preload_content=False,
                               retries=False, redirect=False) as response:
                 if response.status != 200:
@@ -74,5 +64,7 @@ def page(cur, db, run, base, cursor):
         return items, after
     except (OSError, HTTPError):
         raise Fault(502, "network") from None
+    except native_transport.ResponseLimit:
+        raise Fault(422, "partner-size") from None
     except (ValueError, RecursionError):
         raise Fault(422, "partner-response") from None

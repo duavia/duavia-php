@@ -1,11 +1,12 @@
 import json
+from contextlib import nullcontext
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from time import monotonic
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from . import aws_channels as aws, cloudflare_queues as cloudflare, delivery_store as store, webhooks
+from . import aws_channels as aws, cloudflare_queues as cloudflare, delivery_store as store, webhooks, native_transport
 from .aws_identity import credentials
 from .db import Db, Fault
 from .events import publish
@@ -79,15 +80,26 @@ class Delivery(Publication):
                     ACTIVE[pair] = ACTIVE.get(pair, 0) + 1
                 POOL.submit(_work, pair, route, kind, settings)
 
-    def send(self, job, settings, from_queue):
+    def transport(self, target, job, from_queue):
+        if not target:
+            return nullcontext(None)
+        if native_transport.enabled():
+            from .native_worker import dispatch
+            return dispatch(self.db, target, job, from_queue)
+        if not from_queue and job["event_id"]:
+            if target["channel"] == "cloudflare":
+                return nullcontext("cloudflare")
+            if target["channel"] == "aws" and (target["topic_arn"] or target["queue_url"]):
+                return nullcontext("aws")
+        return nullcontext("https")
+
+    def deliver(self, job, settings, target, transport):
         try:
-            target = self.permitted(job)
             if not target:
                 outcome = "blocked", None, "unauthorized", 0
-            elif not from_queue and job["event_id"] and target["channel"] == "cloudflare":
+            elif transport == "cloudflare":
                 outcome = cloudflare.publish(self.db, target, job["body"])
-            elif (not from_queue and job["event_id"] and target["channel"] == "aws"
-                  and (target["topic_arn"] or target["queue_url"])):
+            elif transport == "aws":
                 outcome = aws.publish(credentials(self.db, target), target, aws_body(job["body"]))
             else:
                 endpoint = target["callback"] if job["request_id"] else target["destination"]
@@ -100,7 +112,17 @@ class Delivery(Publication):
             outcome = "retry" if temporary else "failed", None, "aws-service", 0
         except BotoCoreError:
             outcome = "retry", None, "aws-network", 0
-        done = store.finish(self.db, job, settings, outcome)
+        return store.finish(self.db, job, settings, outcome)
+
+    def send(self, job, settings, from_queue):
+        try:
+            target = self.permitted(job)
+        except Fault as fault:
+            done = store.finish(self.db, job, settings, ("blocked", None, fault.code, 0))
+        else:
+            done = False
+            with self.transport(target, job, from_queue) as transport:
+                done = self.deliver(job, settings, target, transport)
         if done:
             publish(job["scope_id"])
         return done

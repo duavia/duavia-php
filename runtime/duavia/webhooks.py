@@ -3,7 +3,6 @@ import ipaddress
 import json
 import re
 import socket
-import ssl
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -11,11 +10,10 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from http_message_signatures import HTTPMessageSigner, HTTPMessageSignaturesException, algorithms
-from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import HTTPError, SSLError
 
 from .db import Fault
-from . import connectors
+from . import connectors, native_transport
 from .rest_connector import Contact
 from .rest_delivery import request as mapped_request
 
@@ -71,6 +69,17 @@ def retry_delay(value):
         return 0
 
 
+def delay(response):
+    if hasattr(response, "native_after"):
+        return response.native_after
+    return retry_delay(response.headers.get("Retry-After"))
+
+
+def rejected(status, after):
+    temporary = status in (408, 429) or status >= 500
+    return "retry" if temporary else "failed", status, f"http-{status}", after
+
+
 def send(db, job, settings, mapping=None):
     url = job["routed_to"]
     keys = Secrets(db, job["scope_id"], job["destination_id"])
@@ -105,9 +114,8 @@ def send(db, job, settings, mapping=None):
             signer = HTTPMessageSigner(signature_algorithm=algorithms.HMAC_SHA256, key_resolver=keys)
             signer.sign(req, key_id=secret["credential_id"], expires=datetime.now(timezone.utc) + timedelta(seconds=120),
                         nonce=str(uuid.uuid4()), covered_component_ids=COVER, body=raw)
-        timeout = Timeout(connect=settings.get("connect_seconds", 5), total=settings.get("timeout_seconds", 30))
-        with HTTPSConnectionPool(ip, port=443, assert_hostname=target.hostname, server_hostname=target.hostname,
-                                 cert_reqs=ssl.CERT_REQUIRED, timeout=timeout) as pool:
+        with native_transport.connection(target, ip, settings.get("connect_seconds", 5),
+                                         settings.get("timeout_seconds", 30), 1048576 if contact else 0) as pool:
             if connector == "sap":
                 status = connectors.csrf(pool, path, headers)
                 if status is not None:
@@ -119,9 +127,11 @@ def send(db, job, settings, mapping=None):
                     if contact:
                         return contact.complete(response)
                     return "accepted", status, None, 0
-                temporary = status in (408, 429) or status >= 500
-                delay = retry_delay(response.headers.get("Retry-After"))
-                return "retry" if temporary else "failed", status, f"http-{status}", delay
+                return rejected(status, delay(response))
+    except native_transport.ResponseLimit as error:
+        if not 200 <= error.status < 300:
+            return rejected(error.status, error.after)
+        return "failed", error.status, "connector-response", 0
     except (SSLError, HTTPMessageSignaturesException, ValueError):
         return "failed", None, "tls-or-signature", 0
     except (OSError, HTTPError):

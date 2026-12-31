@@ -79,6 +79,10 @@ class Workers:
             self.end.wait(delay)
 
     def receive(self):
+        from .binlog import connector
+        if connector() != "python":
+            from .native_worker import inbox
+            return self.cycle(inbox,.25)
         def drain(db):
             for _ in range(50):
                 if not db.running() or not process(db):

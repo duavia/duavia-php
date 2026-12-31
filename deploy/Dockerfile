@@ -16,12 +16,12 @@ WORKDIR /src
 COPY connector/go/ ./
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOARCH=$TARGETARCH go build -mod=readonly -trimpath -o /duavia-cdc-go .
 FROM debian:bookworm-slim AS c-binlog
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libmariadb-dev libjson-c-dev zlib1g-dev libzstd-dev
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libmariadb-dev libjson-c-dev zlib1g-dev libzstd-dev libcurl4-openssl-dev libssl-dev
 WORKDIR /src
 COPY connector/c/ ./
 RUN make duavia-cdc-c
 FROM python:3.13-slim-bookworm AS engine
-RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certificates unixodbc libmariadb3 libjson-c5 libzstd1 zlib1g && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certificates unixodbc libmariadb3 libjson-c5 libzstd1 zlib1g libcurl4 libssl3 && rm -rf /var/lib/apt/lists/*
 COPY --from=go-binlog /duavia-cdc-go /usr/local/bin/
 COPY --from=c-binlog /src/duavia-cdc-c /usr/local/bin/
 WORKDIR /app

@@ -7,11 +7,12 @@ from pymysql import MySQLError
 from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import HTTPError
 
+from . import native_transport
 from .db import Fault
 from .formats import unique
 from .rest_delivery import public_event
 from .shape import require
-from .webhooks import Secrets, retry_delay
+from .webhooks import Secrets, delay
 
 API = "https://api.cloudflare.com"
 ROOT = "/client/v4/accounts/"
@@ -34,10 +35,15 @@ def request(queue, token, suffix="", payload=None):
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
     body = None if payload is None else json.dumps(payload, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
     try:
-        response = HTTP.request("GET" if body is None else "POST", queue[len(API):] + suffix, headers=headers,
-                                body=body, redirect=False, retries=False)
+        method = "GET" if body is None else "POST"
+        if native_transport.enabled():
+            response = native_transport.request(method, queue + suffix, headers, body,
+                                                connect=4, timeout=14, maximum=4 * 1024 * 1024)
+        else:
+            response = HTTP.request(method, queue[len(API):] + suffix, headers=headers,
+                                    body=body, redirect=False, retries=False)
         if not 200 <= response.status < 300:
-            raise ServiceError(response.status, retry_delay(response.headers.get("Retry-After")))
+            raise ServiceError(response.status, delay(response))
         data = json.loads(response.data)
     except (HTTPError, OSError, ValueError):
         raise ServiceError() from None
@@ -128,8 +134,14 @@ def consume(db, route, kind, settings, process):
         if done:
             acks.append(lease)
             continue
-        attempts = min(30, max(0, message.get("attempts", 1) - 1))
-        delay = min(86400, settings.get("retry_cap_seconds", 900), settings.get("retry_seconds", 5) * 2**attempts)
+        attempts = max(0, message.get("attempts", 1) - 1)
+        initial, cap = settings.get("retry_seconds", 5), settings.get("retry_cap_seconds", 900)
+        if native_transport.enabled():
+            from .native_worker import exchange
+            delay = exchange(dict(action="queueRetry", failures=attempts, retry_seconds=initial,
+                                  retry_cap_seconds=cap))["delay"]
+        else:
+            delay = min(86400, cap, initial * 2**min(30, attempts))
         retries.append(dict(lease, delay_seconds=delay))
     saved = request(queue, token, "/messages/ack", {"acks": acks, "retries": retries})
     if (saved.get("ackCount", len(acks)) != len(acks) or saved.get("retryCount", len(retries)) != len(retries)

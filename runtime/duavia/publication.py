@@ -36,25 +36,59 @@ class Publication:
                 return set()
         return allowed
 
+    @staticmethod
+    def load_event(cur, identifier):
+        cur.execute("SELECT object_key,planned_at FROM ixl_outbox WHERE event_id=%s FOR UPDATE", (identifier,))
+        row = cur.fetchone()
+        if not row:
+            raise Fault(503, "missing-outbox-event")
+        if row["planned_at"]:
+            return
+        key = name(row["object_key"])
+        cur.execute(f"SELECT * FROM ixl_evt_{key} WHERE event_id=%s", (identifier,))
+        event = cur.fetchone()
+        if not event:
+            raise Fault(503, "missing-event-view")
+        data = json.loads(event["data"])
+        cur.execute("SELECT definition FROM ixl_objects WHERE object_key=%s", (key,))
+        definition = json.loads(cur.fetchone()["definition"])
+        return event, definition, data
+
+    def enqueue(self, cur, event, definition, data, route, fields):
+        scope, key, op = event['scope_id'], event['object_key'], event['operation']
+        cid, local = route['connection_id'], event['local_key'].decode()
+        endpoint, snapshot = self.destination(route, scope, cid, key, op)
+        if endpoint is None:
+            return
+        body = {k: event[k] for k in ('event_id', 'root_event_id', 'correlation_id', 'object_key', 'operation', 'batch_id')
+                if event[k] is not None}
+        body['data'] = self.engine.project(definition, scope, cid, local, data, fields)
+        previous = expected_fields(definition['operations'].get(op, {})) & fields
+        if previous and event['expected']:
+            old = json.loads(event['expected'])
+            expected = self.engine.project(definition, scope, cid, local, old, previous)
+            if expected:
+                body['expected'] = expected
+        if snapshot:
+            body['_rest'] = stored_route(snapshot)
+            rules = rest_transform.masks(snapshot['mapping'])
+            for part in ('data', 'expected'):
+                if part in body:
+                    body[part] = masking.apply(rules, body[part])
+        self.insert(cur, scope, cid, key, local, event['event_id'], None, endpoint, body)
+
+    @staticmethod
+    def planned(cur, identifier, position):
+        cur.execute("UPDATE ixl_outbox SET planned_at=UTC_TIMESTAMP(6),cdc_position=%s WHERE event_id=%s",
+                    (json.dumps(position), identifier))
+
     def plan(self, identifier, position):
         with self.db.sql().cursor() as cur:
-            cur.execute("SELECT object_key,planned_at FROM ixl_outbox WHERE event_id=%s FOR UPDATE", (identifier,))
-            row = cur.fetchone()
-            if not row:
-                raise Fault(503, "missing-outbox-event")
-            if row["planned_at"]:
+            loaded = self.load_event(cur, identifier)
+            if not loaded:
                 return
-            key = name(row["object_key"])
-            cur.execute(f"SELECT * FROM ixl_evt_{key} WHERE event_id=%s", (identifier,))
-            event = cur.fetchone()
-            if not event:
-                raise Fault(503, "missing-event-view")
-            scope, op = event["scope_id"], event["operation"]
-            local, data = event["local_key"].decode(), json.loads(event["data"])
-            cur.execute("SELECT definition FROM ixl_objects WHERE object_key=%s", (key,))
-            definition = json.loads(cur.fetchone()["definition"])
-            previous = expected_fields(definition["operations"].get(op, {}))
-            old = json.loads(event["expected"]) if previous and event["expected"] else None
+            event, definition, data = loaded
+            scope, key, op = event["scope_id"], event["object_key"], event["operation"]
             cur.execute("""SELECT c.connection_id,c.destination,c.channel,c.topic_arn,c.queue_url FROM ixl_connections c
                 JOIN ixl_scopes s ON c.scope_id=s.scope_id
                 WHERE c.scope_id=%s AND c.status='active' AND s.status='active'
@@ -68,26 +102,8 @@ class Publication:
                 fields = self.fields(scope, connection, key, op, data, definition)
                 if "id" not in fields:
                     continue
-                endpoint, snapshot = self.destination(destination, scope, connection, key, op)
-                if endpoint is None:
-                    continue
-                attrs = ("event_id", "root_event_id", "correlation_id", "object_key", "operation", "batch_id")
-                body = {key: event[key] for key in attrs if event[key] is not None}
-                if snapshot is not None:
-                    body["_rest"] = stored_route(snapshot)
-                body["data"] = self.engine.project(definition, scope, connection, local, data, fields)
-                if old:
-                    expected = self.engine.project(definition, scope, connection, local, old, fields & previous)
-                    if expected:
-                        body["expected"] = expected
-                if snapshot:
-                    masks = rest_transform.masks(snapshot["mapping"])
-                    for part in ("data", "expected"):
-                        if part in body:
-                            body[part] = masking.apply(masks, body[part])
-                self.insert(cur, scope, connection, key, local, identifier, None, endpoint, body)
-            cur.execute("UPDATE ixl_outbox SET planned_at=UTC_TIMESTAMP(6),cdc_position=%s WHERE event_id=%s",
-                        (json.dumps(position), identifier))
+                self.enqueue(cur, event, definition, data, destination, fields)
+            self.planned(cur, identifier, position)
             return scope
 
     @staticmethod

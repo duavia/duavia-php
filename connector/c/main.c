@@ -1,5 +1,4 @@
-#include "cdc.h"
-#include <json-c/json.h>
+#include "worker.h"
 #include <signal.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -7,40 +6,6 @@
 _Noreturn void fail(const char *error) {
     fprintf(stderr, "duavia-cdc-c: %s\n", error);
     exit(EXIT_FAILURE);
-}
-
-static struct json_object *configuration(void) {
-    size_t size = 1024 * 1024;
-    char *line = malloc(size);
-    if (!line || !fgets(line, (int)size, stdin) || !strchr(line, '\n'))
-        fail("configuration missing or too large");
-    struct json_tokener *parser = json_tokener_new_ex(4);
-    if (!parser) fail("allocation failed");
-    json_tokener_set_flags(parser, JSON_TOKENER_STRICT | JSON_TOKENER_VALIDATE_UTF8);
-    struct json_object *cfg = json_tokener_parse_ex(parser, line, (int)strlen(line));
-    if (json_tokener_get_error(parser) != json_tokener_success ||
-        !json_object_is_type(cfg, json_type_object))
-        fail("invalid configuration");
-    json_tokener_free(parser);
-    free(line);
-    return cfg;
-}
-
-static const char *setting(struct json_object *cfg, const char *key) {
-    struct json_object *obj = json_object_object_get(cfg, key);
-    if (!json_object_is_type(obj, json_type_string)) fail("missing string setting");
-    const char *value = json_object_get_string(obj);
-    if (strlen(value) != (size_t)json_object_get_string_len(obj) ||
-        (!*value && strcmp(key, "ca"))) fail("invalid string setting");
-    return value;
-}
-
-static unsigned integer(struct json_object *cfg, const char *key, unsigned min, unsigned max) {
-    struct json_object *obj = json_object_object_get(cfg, key);
-    if (!json_object_is_type(obj, json_type_int)) fail("missing integer setting");
-    int64_t n = json_object_get_int64(obj);
-    if (n < min || n > max) fail("invalid integer setting");
-    return (unsigned)n;
 }
 
 static void option(MYSQL *db, enum mysql_option key, const void *value) {
@@ -115,11 +80,21 @@ int main(int argc, char **argv) {
     (void)argv;
     if (argc != 1) fail("expected configuration on stdin");
     signal(SIGTERM, SIG_DFL);
-    struct json_object *cfg = configuration();
+    Json *cfg = receive();
+    const char *mode = setting(cfg, "mode");
+    if (strcmp(mode, "capture")) {
+        if (!strcmp(mode, "delivery")) delivery(cfg);
+        else if (!strcmp(mode, "dispatch")) dispatch(cfg);
+        else if (!strcmp(mode, "inbox")) inbox(cfg);
+        else fail("invalid mode");
+        json_object_put(cfg);
+        return EXIT_SUCCESS;
+    }
     MYSQL *db = connect_source(cfg);
     Stream stream = {0};
     subscribe(db, cfg, &stream);
     json_object_put(cfg);
+    transaction_start();
     for (;;) {
         unsigned long len = mysql_net_read_packet(db);
         if (len == packet_error || len > UINT32_MAX || len < 20 || db->net.read_pos[0])

@@ -73,11 +73,14 @@ class Capture:
                 scope = publication.plan(event, {"file": file, "pos": pos, "row": index})
             if scope:
                 publish(scope)
+        self.checkpoint(file, pos, ddl)
+        return True
+
+    def checkpoint(self, file, pos, ddl):
         with self.db.tx(), self.db.sql().cursor() as cur:
             if ddl:
                 cur.execute("INSERT INTO ixl_cdc_history(binlog_file,binlog_pos,ddl) VALUES(%s,%s,%s)", (file, pos, ddl))
             cur.execute("UPDATE ixl_cdc_offsets SET binlog_file=%s,binlog_pos=%s WHERE slot=1 AND blocked=FALSE", (file, pos))
-        return True
 
     def python_events(self, stream):
         for event in stream:
@@ -131,8 +134,8 @@ class Capture:
     def read(self, file, pos):
         name = binlog.connector()
         if name != "python":
-            with binlog.stream(self.db, name, file, pos) as events:
-                self.consume(events)
+            from .native_publication import capture
+            capture(self, name, file, pos)
             return
         stream = BinLogStreamReader(connection_settings=self.connection(), server_id=int(self.db.config["serverId"]),
             resume_stream=True, log_file=file, log_pos=pos, only_tables=["ixl_outbox"],

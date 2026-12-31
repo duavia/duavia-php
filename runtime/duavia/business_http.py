@@ -3,9 +3,9 @@ import socket
 from ipaddress import ip_address, ip_network
 from urllib.parse import urlsplit
 
-from urllib3 import HTTPSConnectionPool, Timeout
 from urllib3.exceptions import HTTPError
 
+from . import native_transport
 from .db import Fault
 from .shape import require
 
@@ -30,12 +30,6 @@ def endpoint(value):
     return url, str(ips[0])
 
 
-def connection(url, address, maximum):
-    return HTTPSConnectionPool(address, port=url.port or 443, server_hostname=url.hostname,
-                               assert_hostname=url.hostname, cert_reqs="CERT_REQUIRED",
-                               timeout=Timeout(connect=5, total=30))
-
-
 def send(db, route, payload):
     url, address = endpoint(route["target"])
     headers = {"Host": url.netloc, "Authorization": "Bearer " + db.open(route["token"]),
@@ -43,7 +37,7 @@ def send(db, route, payload):
                "IXL-Correlation-Id": payload["correlation_id"]}
     try:
         maximum = 4096 if payload["operation"] == "create" else 0
-        with connection(url, address, maximum) as pool:
+        with native_transport.connection(url, address, 5, 30, maximum) as pool:
             with pool.urlopen("POST", url.path or "/", headers=headers, body=json.dumps(payload).encode(),
                               retries=False, redirect=False, preload_content=False) as response:
                 status = response.status

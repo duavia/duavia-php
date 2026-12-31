@@ -1,11 +1,9 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,6 +18,9 @@ import (
 )
 
 type config struct {
+	deliveryRequest
+	dispatchRequest
+	Mode     string `json:"mode"`
 	Host     string `json:"host"`
 	Port     uint16 `json:"port"`
 	User     string `json:"user"`
@@ -31,23 +32,31 @@ type config struct {
 	CA       string `json:"ca"`
 }
 
-func readConfig() (config, error) {
+func run() error {
+	wire := newProtocol(os.Stdin, os.Stdout)
 	var c config
-	input := bufio.NewScanner(os.Stdin)
-	input.Buffer(make([]byte, 4096), 1<<20)
-	if !input.Scan() || json.Unmarshal(input.Bytes(), &c) != nil ||
-		c.Host == "" || c.Port == 0 || c.User == "" || c.Database == "" ||
-		c.ServerID == 0 || c.Pos < 4 || !validFilename(c.File) {
-		return config{}, errors.New("invalid connector configuration")
-	}
-	return c, nil
-}
-
-func subscribe() error {
-	c, err := readConfig()
-	if err != nil {
+	if err := wire.receive(&c); err != nil {
 		return err
 	}
+	switch c.Mode {
+	case "capture":
+		if c.Host == "" || c.Port == 0 || c.User == "" || c.Database == "" ||
+			c.ServerID == 0 || c.Pos < 4 || !validFilename(c.File) {
+			return errors.New("invalid connector configuration")
+		}
+		return subscribe(c, wire)
+	case "delivery":
+		return deliver(wire, c.deliveryRequest)
+	case "dispatch":
+		return dispatch(wire, c.dispatchRequest)
+	case "inbox":
+		return processInbox(wire)
+	default:
+		return errors.New("invalid connector mode")
+	}
+}
+
+func subscribe(c config, wire *protocol) error {
 	security := &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}
 	if c.CA != "" {
 		security.RootCAs = x509.NewCertPool()
@@ -56,7 +65,7 @@ func subscribe() error {
 		}
 	}
 	dialer := net.Dialer{Timeout: 5 * time.Second}
-	output := newOutput(c, os.Stdout)
+	output := newOutput(c, wire)
 	syncer := replication.NewBinlogSyncer(replication.BinlogSyncerConfig{
 		Flavor:              "mysql",
 		ServerID:            c.ServerID,
@@ -102,11 +111,11 @@ func main() {
 	}()
 	defer func() {
 		if recover() != nil {
-			fmt.Fprintln(os.Stderr, "duavia-cdc-go: replication failure")
+			fmt.Fprintln(os.Stderr, "duavia-cdc-go: connector failure")
 			os.Exit(1)
 		}
 	}()
-	if err := subscribe(); err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "duavia-cdc-go:", err)
 		os.Exit(1)
 	}

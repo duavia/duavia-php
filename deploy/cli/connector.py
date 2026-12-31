@@ -37,6 +37,10 @@ def compile_connector():
     for tool in tools:
         if not available(tool):
             fail("missing", tool)
+    if choice == "c":
+        for package in ("libmariadb", "json-c", "zlib", "libzstd", "libcurl", "libcrypto"):
+            if subprocess.run(["pkg-config", "--exists", package]).returncode:
+                fail("missing", package)
     with tempfile.TemporaryDirectory(dir=BASE) as folder, zipfile.ZipFile(CLI) as archive:
         prefix = "connector/" + choice + "/"
         root = Path(folder)

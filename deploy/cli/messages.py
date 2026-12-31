@@ -17,8 +17,9 @@ def msg(key):
 
 
 MESSAGES = {
-    "connector": ("MySQL binlog reader", "Cititor binlog MySQL", "MySQL-Binlog-Leser",
-                  "Lecteur du binlog MySQL", "Lector del binlog de MySQL", "Lettore del binlog MySQL"),
+    "connector": ("Event processing, retries and delivery", "Procesare, reluări și livrare",
+                  "Ereignisverarbeitung, Wiederholungen und Zustellung", "Traitement, reprises et livraison",
+                  "Procesamiento, reintentos y entrega", "Elaborazione, nuovi tentativi e consegna"),
     "protect": ("Keep the original master key and matching backup offline. Stop writes and automatic restarts.",
                 "Păstrează offline cheia principală și copia aferentă. Oprește scrierile și repornirile automate.",
                 "Bisherigen Hauptschlüssel und Sicherung offline aufbewahren. Schreibzugriffe und automatische Neustarts stoppen.",

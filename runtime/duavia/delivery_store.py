@@ -3,6 +3,7 @@ import random
 from uuid import uuid4
 
 from .db import Fault
+from .binlog import connector
 from .rest_delivery import public_event
 
 
@@ -68,10 +69,19 @@ def finish(db, row, settings, outcome):
     state, status, code, after = outcome
     delay = settings["lease_seconds"]
     with db.tx(), db.sql().cursor() as cur:
+        failures = 0
         if state == "retry":
             cur.execute("""SELECT COUNT(*) AS failures FROM ixl_delivery_attempts WHERE delivery_id=%s
                 AND status IN ('expired','retry')""", (row["delivery_id"],))
             failures = cur.fetchone()["failures"]
+        if connector() != "python":
+            from .native_worker import exchange
+            result = exchange(dict(action="finish", state=state, failures=failures, after=after,
+                                   max_attempts=settings.get("max_attempts", 8), lease_seconds=delay,
+                                   retry_seconds=settings.get("retry_seconds", 5),
+                                   retry_cap_seconds=settings.get("retry_cap_seconds", 900)))
+            state, delay = result["state"], result["delay"]
+        elif state == "retry":
             if failures + 1 >= settings.get("max_attempts", 8):
                 state = "failed"
             initial, cap = settings.get("retry_seconds", 5), settings.get("retry_cap_seconds", 900)

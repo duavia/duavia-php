@@ -4,6 +4,7 @@ import re
 import boto3
 from botocore.config import Config
 
+from . import native_transport
 from .db import Fault
 from .webhooks import Secrets
 
@@ -35,7 +36,10 @@ class Clients:
         if service not in self.clients:
             config = Config(connect_timeout=4, read_timeout=6, retries={"total_max_attempts": 1},
                             ignore_configured_endpoint_urls=True)
-            self.clients[service] = self.session.client(service, region_name=region, config=config)
+            client = self.session.client(service, region_name=region, config=config)
+            if native_transport.enabled():
+                client.meta.events.register_first("before-send." + service, native_transport.aws_send)
+            self.clients[service] = client
         return self.clients[service]
 
     def sqs(self, queue):

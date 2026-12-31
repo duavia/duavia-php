@@ -1,9 +1,7 @@
 import json
 import os
 import select
-import subprocess
 import sys
-from contextlib import contextmanager
 from pathlib import Path
 from .db import HOME
 
@@ -38,25 +36,12 @@ def events(db, stream):
             yield value
             offset = end + 1
         del buffer[:offset]
-        if len(buffer) > 16 * 1024 * 1024:
+        if len(buffer) > 64 * 1024 * 1024:
             raise ValueError("connector-limit")
 
 
-@contextmanager
-def stream(db, name, file, pos):
+def configuration(db, file, pos):
     cfg = db.config
-    request = dict(host=cfg["host"], port=int(cfg["port"]), database=cfg["database"],
-                   user=cfg["cdc"]["user"], password=cfg["cdc"]["password"],
-                   ca=cfg.get("mysqlCa") or "", serverId=int(cfg["serverId"]), file=file, pos=pos)
-    with subprocess.Popen([executable(name)], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
-        try:
-            process.stdin.write(json.dumps(request).encode() + b"\n")
-            process.stdin.close()
-            yield events(db, process.stdout)
-        finally:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
+    return dict(mode="capture", host=cfg["host"], port=int(cfg["port"]), database=cfg["database"],
+                user=cfg["cdc"]["user"], password=cfg["cdc"]["password"],
+                ca=cfg.get("mysqlCa") or "", serverId=int(cfg["serverId"]), file=file, pos=pos)

@@ -4,7 +4,9 @@
 
 The [PHP edition](https://github.com/duavia/duavia-php) and [Node.js edition](https://github.com/duavia/duavia-js) share the React Admin Center, connector selection and event processor. The native web server requirements below apply to PHP. Use the JavaScript repository for Node.js build instructions.
 
-At installation select the MySQL binlog reader with `--connector python`, `--connector go` or `--connector c`. The interactive prompt defaults to Python. Docker includes all three. For native Go builds install Go 1.25 or newer. For C install a C11 compiler, Make, pkg-config, MariaDB Connector/C 3.3+ development headers, json-c, zlib and Zstandard development packages. The selected reader follows the MySQL 8.4 outbox even when the source database is separate. The Python service applies the same transaction checkpoints, processing and delivery rules to all three readers. Upgrades preserve the installation choice.
+At installation select `--connector python`, `--connector go` or `--connector c`. The selected worker follows the MySQL 8.4 outbox even when the source database is separate. It processes transactions, selects destinations and fields, drives Inbox operations, handles retries and sends HTTPS requests, including SNS, SQS and Cloudflare Queues. The shared Python service coordinates the workers and provides database access, authorization, projections, credentials and signing. Upgrades preserve this choice.
+
+The interactive prompt defaults to Python. Docker includes all three workers. Native Go builds require Go 1.25 or newer. For C install a C11 compiler, Make, pkg-config and development packages for MariaDB Connector/C 3.3+, json-c, zlib, Zstandard, libcurl and OpenSSL. Install the matching runtime libraries and trusted CA certificates on the host.
 
 Start with the [signed distribution](distribution.md). Publication of a ready-to-install package is a separate maintainer operation. Use the same verified CLI file and installation identity throughout the life of an installation.
 

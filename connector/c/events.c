@@ -1,57 +1,7 @@
 #include "cdc.h"
-#include <json-c/json.h>
-#include <limits.h>
 #include <zlib.h>
 
 enum { MYSQL_TRANSACTION_PAYLOAD = 40 };
-
-static struct json_object *checked(struct json_object *obj) {
-    if (!obj) fail("allocation failed");
-    return obj;
-}
-
-static struct json_object *string(Slice data) {
-    if (data.left > INT_MAX) fail("string too large");
-    return checked(json_object_new_string_len((const char *)data.p, (int)data.left));
-}
-
-static void field(struct json_object *obj, const char *name, struct json_object *value) {
-    if (json_object_object_add(obj, name, value)) fail("cannot encode event");
-}
-
-static struct json_object *message(const char *type) {
-    struct json_object *obj = checked(json_object_new_object());
-    field(obj, "type", checked(json_object_new_string(type)));
-    return obj;
-}
-
-static void emit(struct json_object *obj) {
-    const char *line = json_object_to_json_string_ext(obj, JSON_C_TO_STRING_PLAIN);
-    if (!line || puts(line) == EOF || fflush(stdout)) fail("output interrupted");
-    json_object_put(obj);
-}
-
-void row_id(Slice id) {
-    struct json_object *obj = message("row");
-    field(obj, "id", string(id));
-    emit(obj);
-}
-
-void rollback(Stream *stream) {
-    stream->mapped = false;
-    emit(message("rollback"));
-}
-
-void commit(Stream *stream, Point point, Slice ddl) {
-    if (point.pos < 4) fail("invalid commit offset");
-    stream->mapped = false;
-    struct json_object *obj = message("commit");
-    field(obj, "file", checked(json_object_new_string(stream->file)));
-    field(obj, "pos", checked(json_object_new_int64(point.pos)));
-    field(obj, "timestamp", checked(json_object_new_int64(point.timestamp)));
-    field(obj, "ddl", ddl.left ? string(ddl) : NULL);
-    emit(obj);
-}
 
 static void verify(Slice raw, Slice *body) {
     if (body->left < 4) fail("missing checksum");
