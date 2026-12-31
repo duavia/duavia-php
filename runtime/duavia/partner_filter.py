@@ -3,10 +3,10 @@ from functools import partial
 from pymysql.err import MySQLError
 
 from .db import Fault
+from .field_types import INT, TEXT
 from .identities import as_str, parse_field
 from .mysql_catalog import rows
 from .shape import path, quote, require, source_name
-from .shape_checks import INT, TEXT
 from .source_db import source_connection
 
 

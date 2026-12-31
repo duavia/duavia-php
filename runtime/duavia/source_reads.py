@@ -3,7 +3,7 @@ from .access import evaluate
 from .db import Fault
 from .identities import parse_field
 from .mysql_reads import Reads
-from .source_projection import Projection, scalar
+from .source_projection import Projection, scalar, wire
 from .shape import require
 
 
@@ -19,8 +19,17 @@ class SourceReads(Reads):
         else:
             self.base += "1=1" if keys.scope == "default" else "1=0"
 
+    def date_expression(self, term):
+        if self.source.oracle:
+            return f"TRUNC({term})"
+        if self.source.sqlite:
+            return f"SUBSTR({term},1,10)"
+        if self.source.legacy:
+            return f"LEFT({term},10)"
+        return super().date_expression(term)
+
     def comparison(self, key):
-        expression = self.projection.columns[key][0]
+        expression = self.sort_expression(key, self.projection.columns[key][0])
         if self.shape.fields[key]["type"] == "string" and "mapping" not in self.shape.fields[key]:
             if self.source.mysql:
                 return "BINARY " + expression
@@ -75,12 +84,16 @@ class SourceReads(Reads):
 
     def page(self, op, fields, filters, sort, after, limit, export):
         query = self.base + " AND " + self.condition(filters)
-        for key, desc in self.sort_fields(op, fields, sort, limit, export):
-            self.order.extend((term, desc) for term in self.projection.columns[key])
-        self.order.extend((term, False) for term in self.projection.columns["id"])
+        columns = []
+        for key, desc in (*self.sort_fields(op, fields, sort, limit, export), ("id", False)):
+            for term in self.projection.columns[key]:
+                columns.append((self.shape.fields[key], self.projection.alias[term]))
+                self.order.append((self.sort_expression(key, term), desc))
         if after:
             require(type(after) is list and len(after) == len(self.order), "invalid-cursor")
-            query += " AND " + self.seek(after)
+            cursor = [parse_field(field, v) if v is not None and field["type"] == "date" else v
+                      for (field, _), v in zip(columns, after)]
+            query += " AND " + self.seek(cursor)
         order = []
         for term, desc in self.order:
             direction = " DESC" if desc else " ASC"
@@ -99,6 +112,6 @@ class SourceReads(Reads):
             items.append(dict(item, _key=key) if export else self.keys.project(self.shape, key, item, fields))
         if len(rows) > limit:
             last = rows[limit - 1]
-            values = [last[self.projection.alias[term]] for term, _ in self.order]
-            cursor = [scalar(v) if v is not None else None for v in values]
+            cursor = [wire(field, last[alias]) if field["type"] == "date" else
+                      scalar(last[alias]) if last[alias] is not None else None for field, alias in columns]
         return dict(items=items, next=cursor)

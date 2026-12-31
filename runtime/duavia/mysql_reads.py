@@ -23,8 +23,14 @@ class Reads:
             parsed = self.keys.local(field["mapping"], parsed)
         return self.bind(parsed)
 
+    def date_expression(self, term):
+        return f"CAST({term} AS DATE)"
+
+    def sort_expression(self, key, term):
+        return self.date_expression(term) if self.shape.fields[key]["type"] == "date" else term
+
     def comparison(self, key):
-        column = quote(key)
+        column = self.sort_expression(key, quote(key))
         return f"CAST({column} AS BINARY)" if self.shape.fields[key]["type"] == "string" else column
 
     def condition(self, expr, depth=0):
@@ -76,7 +82,8 @@ class Reads:
             yield key, rule.get("desc", False)
 
     def page(self, op, fields, filters, sort, after, limit, export):
-        self.order.extend((quote(k), desc) for k, desc in self.sort_fields(op, fields, sort, limit, export))
+        for key, desc in self.sort_fields(op, fields, sort, limit, export):
+            self.order.append((self.sort_expression(key, quote(key)), desc))
         self.order.append(("_key", False))
         columns = [f"{col} AS _s{i}" for i, (col, _) in enumerate(self.order)]
         order = [col + (" DESC" if desc else " ASC") for col, desc in self.order]

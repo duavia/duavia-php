@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import date, datetime
 from .db import Fault
 from .identities import parse_field
 from .mysql_catalog import rows, execute
@@ -83,6 +83,24 @@ class Dml:
         args = ",".join(["%s"] * len(values))
         return execute(self.db, f"INSERT INTO {quote(table)} ({fields}) VALUES ({args})", *values.values())[1]
 
+    def assignment(self, key, value):
+        column = self.quote(key)
+        if type(value) is not date:
+            return f"{column}=%s"
+        if not self.source or self.source.mysql:
+            expr = f"CONCAT(%s,COALESCE(SUBSTR({column},11),''))"
+        elif self.source.sqlite:
+            expr = f"%s || COALESCE(SUBSTR({column},11),'')"
+        elif self.source.pg:
+            expr = f"CAST(%s AS date) + COALESCE(CAST(CAST({column} AS timestamp) AS time),TIME '00:00:00')"
+        elif self.source.mssql:
+            current = f"ISNULL({column},'19000101')"
+            expr = f"DATEADD(day,DATEDIFF(day,CAST({current} AS date),CAST(%s AS date)),{current})"
+        else:
+            expr = (f"CAST(%s AS TIMESTAMP(9)) + COALESCE(CAST({column} AS TIMESTAMP(9))"
+                    f" - CAST(TRUNC({column}) AS TIMESTAMP(9)),INTERVAL '0' SECOND)")
+        return f"{column}={expr}"
+
     def apply(self, op, local):
         if op == "create":
             identity = str(self.insert(self.s.root))
@@ -106,7 +124,7 @@ class Dml:
                 if not changes:
                     continue
                 keys = self.key_for(table)
-                assignments = ",".join(self.quote(k) + "=%s" for k in changes)
+                assignments = ",".join(self.assignment(k, v) for k, v in changes.items())
                 where = " WHERE " + predicate(keys, self.quote)
                 count = self.change("UPDATE " + self.quote(table) + " SET " + assignments + where,
                                     *changes.values(), *keys.values())

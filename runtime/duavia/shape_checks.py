@@ -1,9 +1,7 @@
 import json
 from .shape import names, path, require, Shape
 from .mysql_catalog import rows
-
-TEXT = {"char", "varchar", "tinytext", "text", "mediumtext", "longtext"}
-INT = {"tinyint": 8, "smallint": 16, "mediumint": 24, "int": 32, "bigint": 64}
+from .field_types import INT, TEXT, compatible
 
 
 def validate_relation(s, c, r):
@@ -38,38 +36,13 @@ def source(s, c, value, raw):
     return c.col(table, col)
 
 
-def compatible(field, col):
-    kind, sql = field.get("type"), col["type"]
-    error = "incompatible-type-" + field["key"]
-    if kind == "string":
-        require(sql in TEXT and field.get("length", col["length"]) == col["length"], error)
-        field["length"] = col["length"]
-    elif kind == "integer":
-        require(sql in INT, error)
-        field.update(bits=INT[sql], unsigned=col["sqlType"].endswith(" unsigned"))
-    elif kind == "decimal":
-        require(sql == "decimal" and all(field.get(p, col[p]) == col[p] for p in ("precision", "scale")), error)
-        for attr in ("precision", "scale"):
-            if col[attr] is None:
-                field.pop(attr, None)
-            else:
-                field[attr] = col[attr]
-    elif kind == "boolean":
-        require(col["sqlType"] == "bit(1)" or col["sqlType"].startswith("tinyint(1)"), error)
-    elif kind == "datetime":
-        require(sql in ("datetime", "timestamp"), error)
-        field.update(fraction=col["fraction"], instant=sql == "timestamp")
-    else:
-        require(kind == "date" and sql == "date", error)
-
-
-def validate_field(s, c, f, targets):
+def validate_field(s, c, f, targets, previous):
     key, kind = f["key"], f.get("type")
     if f.get("internal") is True:
         require(key == "duaviaOwner" and kind in ("string", "integer") and f.get("readOnly") is True
                 and f.get("nullable") is True and not {"mapping", "calc", "target"} & f.keys()
                 and s.binding(f) == path(f.get("source")), "partner-owner")
-        compatible(f, source(s, c, f["source"], False))
+        compatible(f, source(s, c, f["source"], False), previous)
         return
     if "calc" in f:
         calc = f["calc"]
@@ -96,7 +69,7 @@ def validate_field(s, c, f, targets):
         require(ref.root == link.table and ref.tenant == s.tenants[link.table]
                 and ref.identity == [k for k in link.right if k != ref.tenant], "reference-mismatch-" + link.key)
     else:
-        compatible(f, col)
+        compatible(f, col, previous)
     require(f.get("nullable") or not col["nullable"] and not (relation and relation.optional), "nullability-" + key)
     if "target" in f:
         require(not f.get("readOnly") and f["target"] == f["source"] and f["target"] not in targets
@@ -114,8 +87,10 @@ def validate(s, c):
         tenant = c.col(s.root, s.tenant)
         require(not tenant["nullable"] and (tenant["type"] in INT or
                 (tenant["collationName"] or "").endswith("_bin") and tenant["length"] <= 96), "invalid-tenant")
+    previous = {}
     for row in rows(c.db, "SELECT definition FROM ixl_objects WHERE object_key=%s AND definition IS NOT NULL", s.key):
         old = Shape(json.loads(row["definition"]))
+        previous = old.fields
         require((old.root, old.identity, old.tenant) == (s.root, s.identity, s.tenant), "identity-change-" + s.key)
         owner = old.fields.get("duaviaOwner", {})
         if owner.get("internal") is True:
@@ -129,7 +104,7 @@ def validate(s, c):
         validate_relation(s, c, link)
     targets = set()
     for field in s.fields.values():
-        validate_field(s, c, field, targets)
+        validate_field(s, c, field, targets, previous.get(field["key"]))
     public = {key for key, field in s.fields.items() if field.get("internal") is not True}
     for op, rule in s.operations.items():
         fields = set(names(rule.get("fields", [])))
