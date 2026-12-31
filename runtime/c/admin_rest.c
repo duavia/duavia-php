@@ -15,7 +15,7 @@ J adm_connectors(void){
         "hubspot",contact("HubSpot · Contacts","/crm/objects/2026-09/contacts",
         "properties.firstname properties.lastname properties.email properties.company properties.phone "
         "properties.mobilephone properties.jobtitle properties.address properties.city properties.country "
-        "properties.zip properties.website","properties.email","PATCH","Bearer"),
+        "properties.zip properties.website properties.hs_legal_basis","properties.email","PATCH","Bearer"),
         "woocommerce",contact("WooCommerce · Customers","/wp-json/wc/v3/customers",
         "email first_name last_name billing.first_name billing.last_name billing.address_1 "
         "billing.address_2 billing.company billing.phone billing.city billing.state billing.postcode "
