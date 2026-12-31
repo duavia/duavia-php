@@ -30,11 +30,13 @@ const (
 	workerSAP
 )
 
-const sapHTTPSPort = "44300"
+func sapHTTPSPort(port string) bool {
+	return port == "44300" || port == "44309"
+}
 
 func usesSAPPort(address string) bool {
 	u, err := url.Parse(address)
-	return err == nil && u.Port() == sapHTTPSPort
+	return err == nil && sapHTTPSPort(u.Port())
 }
 
 func workerIP(ctx context.Context, address string, endpoint workerEndpoint) (string, error) {
@@ -43,7 +45,7 @@ func workerIP(ctx context.Context, address string, endpoint workerEndpoint) (str
 		strings.Contains(address, "\\") || strings.HasSuffix(u.Hostname(), ".") {
 		return "", fault(422, "invalid-endpoint")
 	}
-	if port := u.Port(); endpoint != workerInternal && port != "" && port != "443" && !(endpoint == workerSAP && port == sapHTTPSPort) {
+	if port := u.Port(); endpoint != workerInternal && port != "" && port != "443" && !(endpoint == workerSAP && sapHTTPSPort(port)) {
 		return "", fault(422, "invalid-endpoint")
 	}
 	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())

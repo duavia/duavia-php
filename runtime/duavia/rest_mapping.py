@@ -14,7 +14,7 @@ COLUMNS = "object_key,direction,operation,method,path,fields,format,root"
 WHERE = "scope_id=%s AND connection_id=%s AND object_key=%s AND direction=%s AND operation=%s"
 SEGMENT = re.compile(r"[A-Za-z0-9._~!$&'()*+,=:@-]+")
 EXTERNAL = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*")
-SAP_PORT = 44300
+SAP_PORTS = (44300, 44309)
 
 
 @lru_cache(maxsize=32)
@@ -71,7 +71,7 @@ def validate_path(path, placeholder):
 
 
 def allowed_port(port, allow_sap):
-    return port in (None, 443) or allow_sap and port == SAP_PORT
+    return port in (None, 443) or allow_sap and port in SAP_PORTS
 
 
 @lru_cache(maxsize=128)
@@ -89,7 +89,7 @@ def validate_base(url, *, allow_sap=False):
 
 
 def validate_destination(cur, scope, connection, destination, port, enabled):
-    sap = port == SAP_PORT
+    sap = port in SAP_PORTS
     fields = "fields,format,path" if sap else "1"
     limit = "" if sap else " LIMIT 1"
     cur.execute(f"""SELECT {fields} FROM ixl_rest_mappings WHERE scope_id=%s AND connection_id=%s

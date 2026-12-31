@@ -27,7 +27,7 @@ function restRoute(array $route, array $map)
     if (!is_string($base) || !preg_match('~\Ahttps://[!-\x7e]+\z~',$base)
         || strpbrk($base,'?#\\') !== false) fail(422,'invalid-endpoint');
     $url = parse_url($base);
-    $sapPort = ($url['port'] ?? null) === 44300 && $route['channel'] === 'https' && ($map['connector'] ?? null) === 'sap';
+    $sapPort = in_array($url['port'] ?? null,[44300,44309],true) && $route['channel'] === 'https' && ($map['connector'] ?? null) === 'sap';
     if (empty($url['host']) || isset($url['user']) || (($url['port'] ?? 443) !== 443 && !$sapPort)) fail(422,'invalid-endpoint');
     if (isset($url['path'])) restPath($url['path'],false);
     $path = $map['path'];

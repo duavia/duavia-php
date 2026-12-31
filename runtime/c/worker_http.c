@@ -41,7 +41,7 @@ WorkerAddress worker_ip(const char *url,HttpPolicy policy){
     require(*host&&host[strlen(host)-1]!='.'&&!strchr(host,'%'),"invalid-host");
     if(!curl_url_get(u,CURLUPART_PORT,&port,0)){
         defer(curl_free,port);
-        sap_only=policy==W_SAP&&eq(port,"44300");
+        sap_only=policy==W_SAP&&(eq(port,"44300")||eq(port,"44309"));
         require((internal||eq(port,"443")||sap_only)&&atoi(port)>0&&atoi(port)<=65535,"invalid-port");
     }
     if(host[0]=='['){host[strlen(host)-1]=0;host++;}
