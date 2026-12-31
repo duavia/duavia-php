@@ -1,6 +1,6 @@
 import type {Row} from './api'
 import {proposalDefinition,type Ownership} from './proposal'
-import {checkFields,validPath,type Mapping} from './rest'
+import {checkFields,validPath,type Mapping,type Transform} from './rest'
 
 export type IntegrationObject={definition:Row,ownership:Ownership,routes:Mapping[],masks:Row,scenarios:Row[]}
 export type Integration={partner:string,access:'own'|'all',objects:IntegrationObject[]}
@@ -38,8 +38,8 @@ export function integrationObjects(objects:Row[],partner:string,access:string,ta
       const pair=direction+'.'+operation
       check(!pairs.has(pair))
       pairs.add(pair)
-      const paths=Object.fromEntries(rule.fields.map((field:Row)=>[field.key,field.path]))
-      const transforms=Object.fromEntries(rule.fields.filter((field:Row)=>field.transform)
+      const paths=Object.fromEntries<string>(rule.fields.map((field:Row)=>[field.key,field.path]))
+      const transforms=Object.fromEntries<Transform>(rule.fields.filter((field:Row)=>field.transform)
         .map((field:Row)=>[field.key,transform(field.transform)]))
       const mapping:Mapping={object_key:key,direction,operation,method,path,format:'json',root:'',fields:paths,transforms}
       const mapped=Object.keys(paths)
