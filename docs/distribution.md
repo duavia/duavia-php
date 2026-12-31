@@ -4,9 +4,11 @@ Only an authorized maintainer can start the [distribution workflow](https://gith
 
 ## Packaging
 
-Both builds run `python deploy/standards.py runtime/duavia/standards` from the source tree or its equivalent in the image. Install `saxonche==13.1.1` in the build environment first. This step bundles the [document schemas](../contracts/README.md#industry-formats) and compiles the CEN and Peppol rules to XSLT. Build machines need HTTPS access to the publishers and source archives. Runtime validation is local.
+C and Go installations use a shell launcher, a compiled Go coordinator and the selected worker. The package carries their sources. The build downloads and prepares document schemas with `runtime/native/cmd/standards`, Node.js and xslt3. No Python interpreter is needed for either connector.
 
-The read-only job builds one OCI index for Linux on amd64 and arm64 from `deploy/Dockerfile`. The image carries the source revision. The same job builds Admin, embeds the SQL migrations, contracts and static files in a Python wheel, and puts that wheel and the digest-pinned Compose file inside the CLI zip application. This single installer works on both platforms with Python 3.11 or newer.
+The optional Python builds run `python deploy/standards.py runtime/duavia/standards` from the source tree or its equivalent in the image. Install `saxonche==13.1.1` in the build environment first. This step bundles the [document schemas](../contracts/README.md#industry-formats) and compiles the CEN and Peppol rules to XSLT. Build machines need HTTPS access to the publishers and source archives. Runtime validation is local.
+
+The read-only job builds one OCI index for Linux on amd64 and arm64 from `deploy/Dockerfile`. The image carries the source revision. The same job builds Admin, embeds the SQL migrations, contracts and static files in a Python wheel, and puts that wheel and the digest-pinned Compose file inside the CLI zip application. The shell launcher delegates to this embedded CLI only for the Python option.
 
 The job scans source dependencies and each platform image using [Syft](https://oss.anchore.com/docs/guides/sbom/scan-targets/). The distribution includes three SPDX inventories, `licenses.csv`, `LICENSE` and `NOTICE`. Rows reported as `NOASSERTION` or lacking a declared license need a separate license review.
 

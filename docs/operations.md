@@ -4,9 +4,9 @@
 
 The [PHP edition](https://github.com/duavia/duavia-php) and [Node.js edition](https://github.com/duavia/duavia-js) share the React Admin Center, connector selection and event processor. The native web server requirements below apply to PHP. Use the JavaScript repository for Node.js build instructions.
 
-At installation select `--connector python`, `--connector go` or `--connector c`. The selected worker follows the MySQL 8.4 outbox even when the source database is separate. It processes transactions, selects destinations and fields, drives Inbox operations, handles retries and sends HTTPS requests, including SNS, SQS and Cloudflare Queues. The shared Python service coordinates the workers and provides database access, authorization, projections, credentials and signing. Upgrades preserve this choice.
+At installation select `--connector python`, `--connector go` or `--connector c`. The selected worker follows the MySQL 8.4 outbox even when the source database is separate. It processes transactions, selects destinations and fields, drives Inbox operations, handles retries and sends HTTPS requests, including SNS, SQS and Cloudflare Queues. The Go coordinator for C and Go provides database access, authorization, projections, credentials and signing. These installations work without Python, including setup, maintenance and Docker builds. The Python service is selected separately.
 
-The interactive prompt defaults to Python. Docker includes all three workers. Native Go builds require Go 1.25 or newer. For C install a C11 compiler, Make, pkg-config and development packages for MariaDB Connector/C 3.3+, json-c, zlib, Zstandard, libcurl and OpenSSL. Install the matching runtime libraries and trusted CA certificates on the host.
+For C or Go, use `sh duavia install --connector c` or `sh duavia install --connector go` from the source checkout. Add `--native` or `--docker` to choose the mode explicitly. Source builds require Go 1.26+, a C compiler, unixODBC development headers, Node.js 22.13+, npm and xmllint. Install Composer for the PHP edition. The JS edition also needs a C++20 compiler and Node headers. Docker builds install their own toolchains. For C install a C11 compiler, Make, pkg-config and development packages for MariaDB Connector/C 3.3+, json-c, zlib, Zstandard, libcurl and OpenSSL. Install the matching runtime libraries and trusted CA certificates on the host.
 
 Start with the [signed distribution](distribution.md). Publication of a ready-to-install package is a separate maintainer operation. Use the same verified CLI file and installation identity throughout the life of an installation.
 
@@ -14,20 +14,20 @@ Start with the [signed distribution](distribution.md). Publication of a ready-to
 
 | Mode | Host requirements |
 | --- | --- |
-| Both | Linux, Python 3.8+ for the CLI, OpenSSL with certificate SAN support, an interactive terminal, a private installation directory, port 8080 free on loopback and at least 1 GiB free before installation. Plan separate capacity for queues, backups and binlogs. |
+| Both | Linux, a POSIX shell, curl, flock, OpenSSL with certificate SAN support, an interactive terminal, a private installation directory, port 8080 free on loopback and at least 1 GiB free before installation. Plan separate capacity for queues, backups and binlogs. |
 | Docker | A reachable Docker engine with Compose v2 on amd64 or arm64, access to the pinned image and a private route to MySQL. The container runs with an unprivileged UID. |
-| Native | Python 3.11+ with `venv` and `ensurepip`, Nginx, PHP-FPM 7.x or 8.x with JSON, OpenSSL and PDO MySQL. Use libmysqlclient 8.x from 8.0.4, or mysqlnd with PHP 7.4.4 and newer. Set `DUAVIA_PYTHON` to the Python executable if needed. |
+| Native | Nginx, PHP-FPM 7.x or 8.x with JSON, OpenSSL and PDO MySQL. Use libmysqlclient 8.x from 8.0.4, or mysqlnd with PHP 7.4.4 and newer. Only the Python option needs Python 3.11+, `venv` and `ensurepip`. |
 | Backup | The Docker path uses an ephemeral MySQL 8.4 client. Native hosts need compatible `mysqldump` and `mysql` executables. Both require the MySQL CA file and a dedicated backup or restoration account. |
 
-`duavia install` prefers a usable Docker deployment and otherwise selects native mode. Use `duavia install --native` on hosts with rootless Docker. An explicit `--docker` or `--native` selection fixes the mode for the installation. Use `--lang` with `en`, `ro`, `de`, `fr`, `es` or `it` to override host language detection.
+`duavia install` prefers a usable Docker deployment and otherwise selects native mode. Use `duavia install --native` on hosts with rootless Docker. An explicit `--docker` or `--native` selection fixes the mode for the installation. Use `sh duavia upgrade --connector go` or `sh duavia upgrade --connector c` to switch an existing installation to the compiled service. Keep the same installation directory, service identity and mode. Back up the database, state and master key before switching.
 
 Root installations default to `/opt/duavia`. User installations default to `$XDG_DATA_HOME/duavia` or `~/.local/share/duavia`. `DUAVIA_DIR` selects a dedicated absolute path. Keep it short enough for local Unix sockets. Use a dedicated non-root service UID and GID through `DUAVIA_UID` and `DUAVIA_GID` on root-managed installations. Keep these environment variables consistent on subsequent commands. Protect the file `master` separately from the `state` directory. Losing that 32-byte key makes the saved configuration unreadable.
 
-Native mode creates a private virtual environment and uses a system or user systemd unit when the appropriate service manager is available. Otherwise it launches a detached process. For that mode, arrange startup through the host's supervisor and use `duavia resume` only when processing should resume. A user systemd service needs an active user manager after logout.
+Native mode installs the selected binaries in the installation directory and uses a system or user systemd unit when the appropriate service manager is available. Otherwise it launches a detached process. For that mode, arrange startup through the host's supervisor and use `duavia resume` only when processing should resume. A user systemd service needs an active user manager after logout.
 
 ## Choose the application database
 
-The entire graphical Admin Center can stay on the intranet. Use an internal DNS name with HTTPS, route the Admin host only inside the private network and configure the Admin CIDR. Give partners access only to the API host where needed. Nginx sends dynamic requests to PHP-FPM. PHP authenticates users and integrations and compiles object and REST mappings into JSON. Internal Python workers receive execution commands over a private Unix socket.
+The entire graphical Admin Center can stay on the intranet. Use an internal DNS name with HTTPS, route the Admin host only inside the private network and configure the Admin CIDR. Give partners access only to the API host where needed. Nginx sends dynamic requests to PHP-FPM. PHP authenticates users and integrations and compiles object and REST mappings into JSON. Internal workers receive execution commands over a private Unix socket.
 
 Each installation serves one application database. The shared option uses the Duavia MySQL database directly. To connect an independent source, select the driver on the source step and provide a dedicated account. The application does not need a binary log in this mode.
 

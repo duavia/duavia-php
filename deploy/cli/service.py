@@ -7,7 +7,6 @@ import sys
 import tempfile
 import time
 import zipfile
-from connector import compile_connector
 from pathlib import Path
 from host import BASE, CLI, DEPLOY, MASTER, ROOT, STATE, VENV, available, fail, store, wheel
 
@@ -58,7 +57,6 @@ def prepare(mode, owner, upgrade=False):
                 store(package, content)
                 run(str(PYTHON), "-m", "pip", "install", "--prefer-binary", "--disable-pip-version-check",
                     "--force-reinstall", str(package))
-            compile_connector()
         finally:
             os.umask(previous)
     if mode == "native" and systemd():

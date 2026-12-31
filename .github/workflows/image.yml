@@ -68,8 +68,9 @@ jobs:
           $compose.Replace('ghcr.io/duavia/duavia:main', $image) | Set-Content -LiteralPath output/distribution/compose.yaml -NoNewline
           Copy-Item -LiteralPath output/distribution/compose.yaml -Destination deploy/cli/compose.yaml
           Copy-Item -LiteralPath runtime/duavia/web_runtime.py -Destination deploy/cli/web_runtime.py
-          Copy-Item -LiteralPath connector -Recurse -Destination deploy/cli/connector
-          python -m zipapp deploy/cli -p '/usr/bin/env python3' -o output/distribution/duavia
+          python -m zipapp deploy/cli -p '/usr/bin/env python3' -o output/duavia-python
+          sh deploy/native/package.sh php output/duavia-python output/distribution/duavia .
+          Remove-Item -LiteralPath output/duavia-python
           Copy-Item -LiteralPath LICENSE,NOTICE -Destination output/distribution
           @{ revision = $env:GITHUB_SHA; image = $image; digest = $digest } | ConvertTo-Json | Set-Content output/distribution/build.json
       - name: Collect component licenses and software bills of materials

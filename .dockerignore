@@ -12,6 +12,8 @@
 !connector/**
 !deploy/
 !deploy/standards*.py
+!deploy/native/
+!deploy/native/build.sh
 runtime/duavia/standards
 **/node_modules
 **/dist
