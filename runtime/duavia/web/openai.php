@@ -46,20 +46,34 @@ function aiSettings(string $file, stdClass $body): array
     return ['connected'=>true];
 }
 
-function aiSelection(stdClass $body): string
+function aiSelection(stdClass $body): array
 {
     $language = $body->language ?? null;
+    $description = property_exists($body,'description') ? $body->description : '';
+    $manual = property_exists($body,'tables');
     $names = $body->tables ?? null;
-    aiCheck(count((array)$body)===2 && in_array($language,['en','ro','de','fr','it','es'],true)
-        && aiStrings($names) && count($names)<=8 && count(array_unique($names))===count($names),'ai-selection');
+    aiCheck(!array_diff(array_keys((array)$body),['language','description','tables'])
+        && in_array($language,['en','ro','de','fr','it','es'],true)
+        && is_string($description) && preg_match('/\A.{0,3000}\z/us',$description)
+        && ($manual ? aiStrings($names) && count($names)<=8 && count(array_unique($names))===count($names)
+            : preg_match('/[^\s\x{FEFF}]/u',$description)),'ai-selection');
     $raw = @file_get_contents(getenv('DUAVIA_HOME').'/metadata');
     aiCheck($raw!==false,'ai-config',503);
     $catalog = json_decode(decrypt($raw),true);
     aiCheck(is_array($catalog['tables'] ?? null),'ai-config',503);
-    $tables = array_column($catalog['tables'],null,'name');
+    $tables = [];
+    foreach ($catalog['tables'] as $table) {
+        $name = $table['name'];
+        if (is_string($name) && preg_match('/\A[A-Za-z][A-Za-z0-9_]{0,63}\z/',$name)
+            && strncasecmp($name,'ixl_',4)!==0) $tables[$name] = $table;
+    }
+    if (!$manual) $names = array_keys($tables);
+    aiCheck($names,'ai-no-match');
+    $members = array_fill_keys($names,true);
+    $root = $manual ? $names[0] : null;
     $selected = [];
     foreach ($names as $name) {
-        aiCheck(isset($tables[$name]) && strncasecmp($name,'ixl_',4)!==0,'ai-selection');
+        aiCheck(isset($tables[$name]),'ai-selection');
         $table = $tables[$name];
         $columns = $indexes = $foreignKeys = [];
         foreach ($table['columns'] as $c) {
@@ -71,17 +85,20 @@ function aiSelection(stdClass $body): string
             $indexes[] = ['name'=>$i['name'],'unique'=>(bool)$i['unique'],'columns'=>$i['columns']];
         }
         foreach ($table['foreignKeys'] as $fk) {
-            if (empty($fk['local']) || !in_array($fk['target'],$names,true) || !aiStrings([$fk['name']])
+            if (empty($fk['local']) || !isset($members[$fk['target']]) || !aiStrings([$fk['name']])
                 || !aiStrings($fk['columns']) || !aiStrings($fk['references'])) continue;
             $foreignKeys[] = ['name'=>$fk['name'],'target'=>$fk['target'],
                 'columns'=>$fk['columns'],'references'=>$fk['references']];
         }
         $selected[] = compact('name','columns','indexes','foreignKeys');
     }
-    return json_encode(['language'=>$language,'tables'=>$selected],JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    $input = json_encode(['language'=>$language,'description'=>$description,'root'=>$root,'tables'=>$selected],
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    aiCheck($input!==false && strlen($input)<=600*1024,'ai-catalog');
+    return [$input,$members,$root];
 }
 
-function aiProposal(string $raw): stdClass
+function aiProposal(string $raw, array $members, $root): stdClass
 {
     $result = json_decode($raw);
     aiCheck(($result->status ?? '')==='completed' && !isset($result->error) && !isset($result->incomplete_details)
@@ -96,9 +113,13 @@ function aiProposal(string $raw): stdClass
     }
     aiCheck($content!==null);
     $proposal = json_decode($content->text);
-    aiCheck(is_object($proposal) && count((array)$proposal)===5 && aiStrings([$proposal->key ?? null,$proposal->label ?? null])
-        && preg_match('/\A[a-z][a-z0-9_]{0,37}\z/',$proposal->key) && aiStrings($proposal->identity ?? null)
-        && is_array($proposal->relations ?? null) && is_array($proposal->fields ?? null));
+    aiCheck(is_object($proposal) && count((array)$proposal)===6 && is_string($proposal->root ?? null)
+        && is_string($proposal->key ?? null) && is_string($proposal->label ?? null)
+        && is_array($proposal->relations ?? null) && count($proposal->relations)<=7
+        && is_array($proposal->identity ?? null) && is_array($proposal->fields ?? null));
+    aiCheck($proposal->identity || $proposal->fields,'ai-no-match');
+    aiCheck(isset($members[$proposal->root]) && ($root===null || $root===$proposal->root)
+        && preg_match('/\A[a-z][a-z0-9_]{0,37}\z/',$proposal->key) && $proposal->label!=='' && aiStrings($proposal->identity));
     foreach ($proposal->relations as $link) {
         aiCheck(is_object($link) && count((array)$link)===2 && aiStrings([$link->parent ?? null,$link->foreignKey ?? null]));
     }
@@ -119,7 +140,7 @@ function aiSuggest(PDO $db, string $file, stdClass $body): array
     $request = json_decode($contract);
     aiCheck(($request->store ?? null)===false && ($request->text->format->type ?? '')==='json_schema'
         && ($request->text->format->strict ?? null)===true,'ai-config',503);
-    $request->input = aiSelection($body);
+    list($request->input,$members,$root) = aiSelection($body);
     $options = stream_context_create([
         'http'=>['method'=>'POST','header'=>["Authorization: Bearer ".$key,'Content-Type: application/json','Connection: close'],
             'content'=>json_encode($request),'timeout'=>60,'follow_location'=>0,'max_redirects'=>0,'ignore_errors'=>true],
@@ -131,7 +152,7 @@ function aiSuggest(PDO $db, string $file, stdClass $body): array
     aiCheck(!in_array($status,[401,403],true),'ai-config');
     aiCheck($status===200 && $raw!==false,'ai-request',503);
     aiCheck(strlen($raw)<=1048576);
-    $proposal = aiProposal($raw);
+    $proposal = aiProposal($raw,$members,$root);
     $found = adminRun($db,'SELECT 1 FROM ixl_objects WHERE object_key=?',[$proposal->key])->fetchColumn();
     aiCheck($found===false,'ai-selection');
     return ['proposal'=>$proposal];

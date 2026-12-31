@@ -1,6 +1,22 @@
 export const ai={
   aiSuggest:['Suggest with AI','Propune cu AI','KI-Vorschlag','Suggestion par IA','Sugerir con IA','Suggerisci con IA'],
-  aiTitle:['OpenAI · Choose tables','OpenAI · Alege tabelele','OpenAI · Tabellen auswählen','OpenAI · Choisir les tables','OpenAI · Elige las tablas','OpenAI · Scegli le tabelle'],
+  aiTitle:['OpenAI · New object','OpenAI · Obiect nou','OpenAI · Neues Objekt','OpenAI · Nouvel objet','OpenAI · Nuevo objeto','OpenAI · Nuovo oggetto'],
+  aiDescription:[
+    'Describe the object you need','Descrie obiectul de care ai nevoie','Beschreiben Sie das gewünschte Objekt',
+    'Décrivez l’objet souhaité','Describe el objeto que necesitas','Descrivi l’oggetto che ti serve'
+  ],
+  aiExample:[
+    'A customer profile with name, email address and city.',
+    'Un profil de client cu nume, adresă de e-mail și oraș.',
+    'Ein Kundenprofil mit Name, E-Mail-Adresse und Stadt.',
+    'Un profil client avec le nom, l’adresse e-mail et la ville.',
+    'Un perfil de cliente con nombre, correo electrónico y ciudad.',
+    'Un profilo cliente con nome, indirizzo email e città.'
+  ],
+  aiManual:[
+    'Choose tables manually','Alege manual tabelele','Tabellen manuell auswählen',
+    'Choisir les tables manuellement','Elegir las tablas manualmente','Scegli le tabelle manualmente'
+  ],
   aiKey:['OpenAI connection','Conexiune OpenAI','OpenAI-Verbindung','Connexion OpenAI','Conexión con OpenAI','Connessione OpenAI'],
   aiKeyLabel:['OpenAI API key','Cheie API OpenAI','OpenAI-API-Schlüssel','Clé API OpenAI','Clave de API de OpenAI','Chiave API OpenAI'],
   aiReplace:['Replace key','Înlocuiește cheia','Schlüssel ersetzen','Remplacer la clé','Sustituir clave','Sostituisci chiave'],
@@ -9,13 +25,21 @@ export const ai={
   aiForget:['Remove the OpenAI API key from Duavia?','Elimini cheia API OpenAI din Duavia?',
     'OpenAI-API-Schlüssel aus Duavia entfernen?','Supprimer la clé API OpenAI de Duavia ?',
     '¿Quieres eliminar la clave de API de OpenAI de Duavia?','Vuoi rimuovere la chiave API OpenAI da Duavia?'],
+  aiCatalogPrivacy:[
+    'OpenAI receives your description and metadata for all eligible tables (table and column names, types, keys and relationships). No rows are sent.',
+    'OpenAI primește descrierea ta și metadatele tuturor tabelelor eligibile (nume de tabele și coloane, tipuri, chei și relații). Rândurile rămân la tine.',
+    'OpenAI erhält Ihre Beschreibung und die Metadaten aller geeigneten Tabellen (Tabellen- und Spaltennamen, Typen, Schlüssel und Beziehungen). Es werden keine Datenzeilen gesendet.',
+    'OpenAI reçoit votre description et les métadonnées de toutes les tables éligibles (noms des tables et colonnes, types, clés et relations). Aucune ligne de données n’est envoyée.',
+    'OpenAI recibe tu descripción y los metadatos de todas las tablas aptas (nombres de tablas y columnas, tipos, claves y relaciones). No se envían filas.',
+    'OpenAI riceve la descrizione e i metadati di tutte le tabelle idonee (nomi di tabelle e colonne, tipi, chiavi e relazioni). Le righe restano in locale.'
+  ],
   aiPrivacy:[
-    'OpenAI receives only table and column names, data types, keys and relationships for the tables you choose. No records are sent.',
-    'OpenAI primește doar numele tabelelor și coloanelor, tipurile de date, cheile și relațiile din tabelele alese. Datele din rânduri rămân la tine.',
-    'OpenAI erhält nur Tabellen- und Spaltennamen, Datentypen, Schlüssel und Beziehungen der gewählten Tabellen. Ihre Datensätze bleiben lokal.',
-    'OpenAI reçoit uniquement les noms des tables et colonnes, les types, les clés et les relations des tables choisies. Les données des lignes restent chez vous.',
-    'OpenAI solo recibe los nombres de las tablas y columnas, los tipos de datos, las claves y las relaciones de las tablas elegidas. No se envían registros.',
-    'OpenAI riceve solo i nomi delle tabelle e delle colonne, i tipi di dati, le chiavi e le relazioni delle tabelle scelte. I dati delle righe restano in locale.'
+    'OpenAI receives any description you enter and metadata only for the selected tables (names, types, keys and relationships). No rows are sent.',
+    'OpenAI primește descrierea, dacă o completezi, și doar metadatele tabelelor alese (nume, tipuri, chei și relații). Rândurile rămân la tine.',
+    'OpenAI erhält die optionale Beschreibung und nur die Metadaten der ausgewählten Tabellen (Namen, Typen, Schlüssel und Beziehungen). Es werden keine Datenzeilen gesendet.',
+    'OpenAI reçoit la description éventuelle et les métadonnées des seules tables choisies (noms, types, clés et relations). Aucune ligne de données n’est envoyée.',
+    'OpenAI recibe tu descripción, si la añades, y solo los metadatos de las tablas elegidas (nombres, tipos, claves y relaciones). No se envían filas.',
+    'OpenAI riceve la descrizione, se presente, e i metadati delle sole tabelle scelte (nomi, tipi, chiavi e relazioni). Le righe restano in locale.'
   ],
   aiRelated:['Related tables','Tabele asociate','Verknüpfte Tabellen','Tables liées','Tablas relacionadas','Tabelle collegate'],
   aiNoRoot:[
@@ -67,6 +91,22 @@ export const ai={
     'La proposition ne correspond pas au schéma de votre base. Demandez une nouvelle proposition.',
     'La propuesta no coincide con el esquema de la base de datos. Solicita otra propuesta.',
     'La proposta non corrisponde allo schema del database. Richiedi una nuova proposta.'
+  ],
+  'ai-no-match':[
+    'No tables matched your description. Add more detail or choose tables manually.',
+    'Nu am găsit tabele potrivite pentru descrierea ta. Adaugă detalii sau alege manual tabelele.',
+    'Keine Tabellen passen zur Beschreibung. Ergänzen Sie Details oder wählen Sie die Tabellen manuell aus.',
+    'Aucune table ne correspond à la description. Précisez votre demande ou choisissez les tables manuellement.',
+    'Ninguna tabla coincide con tu descripción. Añade detalles o elige las tablas manualmente.',
+    'Nessuna tabella corrisponde alla descrizione. Aggiungi dettagli o scegli le tabelle manualmente.'
+  ],
+  'ai-catalog':[
+    'The schema is too large. Choose a smaller set of tables manually.',
+    'Schema este prea mare. Alege manual mai puține tabele.',
+    'Das Schema ist zu groß. Wählen Sie manuell weniger Tabellen aus.',
+    'Le schéma est trop volumineux. Sélectionnez moins de tables manuellement.',
+    'El esquema es demasiado grande. Selecciona menos tablas manualmente.',
+    'Lo schema è troppo grande. Seleziona meno tabelle manualmente.'
   ],
   'ai-selection':[
     'Check your table selection. The proposed object key may already be in use.',

@@ -47,10 +47,10 @@ export function removeTable(tables:Row[],selected:string[],drop:string){
   }
 }
 
-function relationPlan(tables:Row[],selected:string[],links:Row[],hidden:Set<string>){
+function relationPlan(tables:Row[],root:string,links:Row[],hidden:Set<string>){
   const relations:Row[]=[]
   const pending=[...links]
-  const used=new Set([selected[0]])
+  const used=new Set([root])
   while(pending.length){
     const i=pending.findIndex(link=>used.has(link?.parent))
     ensure(i!==-1)
@@ -62,7 +62,7 @@ function relationPlan(tables:Row[],selected:string[],links:Row[],hidden:Set<stri
     const fk=matches[0]
     const table=fk.target
     const target=tables.find(t=>t.name===table)
-    ensure(target&&selected.includes(table)&&!used.has(table)&&joins(parent,target,fk))
+    ensure(target&&validTable(table)&&!used.has(table)&&joins(parent,target,fk))
     used.add(table)
     const on=fk.columns.map((name:string,j:number)=>{
       const source=parent.name+'.'+name,reference=table+'.'+fk.references[j]
@@ -75,25 +75,27 @@ function relationPlan(tables:Row[],selected:string[],links:Row[],hidden:Set<stri
 }
 
 export function proposalDefinition(proposal:Row,tables:Row[],selected:string[]):Row{
-  const root=tables.find(t=>t.name===selected[0])
-  ensure(root&&selected.length<=maxTables&&new Set(selected).size===selected.length&&
-    selected.every(name=>validTable(name)&&tables.some(t=>t.name===name)),'ai-selection')
-  ensure(proposal&&typeof proposal==='object')
+  ensure(proposal&&typeof proposal==='object'&&validTable(proposal.root))
+  const allowed=selected.length?tables.filter(t=>selected.includes(t.name)):tables
+  const root=allowed.find(t=>t.name===proposal.root)
+  ensure(root&&(!selected.length||selected[0]===root.name&&selected.length<=maxTables&&
+    selected.length===allowed.length&&selected.every(validTable)),'ai-selection')
   const {key,label,identity,fields:input}=proposal
   ensure(typeof key==='string'&&/^[a-z][a-z0-9_]{0,37}$/.test(key))
   ensure(typeof label==='string'&&label.trim()&&label.length<=160&&!/[\x00-\x1f\x7f]/.test(label))
   ensure(Array.isArray(identity)&&identity.every(identifier)&&new Set(identity).size===identity.length&&
     keyIndexes(root).some((i:Row)=>same(i.columns,identity)))
-  ensure(Array.isArray(proposal.relations)&&proposal.relations.length<selected.length&&Array.isArray(input)&&input.length>0)
+  ensure(Array.isArray(proposal.relations)&&proposal.relations.length<Math.min(allowed.length,maxTables)&&
+    Array.isArray(input)&&input.length>0)
   const hidden=new Set<string>(identity.map(name=>root.name+'.'+name))
-  const {used,relations}=relationPlan(tables,selected,proposal.relations,hidden)
+  const {used,relations}=relationPlan(allowed,root.name,proposal.relations,hidden)
   const names=new Set(['id'])
   const fields:Row[]=[identityField(key,root.name,identity)]
   for(const field of input){
     ensure(identifier(field?.key)&&!names.has(field.key.toLowerCase())&&typeof field.source==='string')
     const parts=field.source.split('.')
     ensure(parts.length===2&&parts.every(identifier)&&used.has(parts[0])&&!hidden.has(field.source))
-    const table=tables.find(t=>t.name===parts[0])!
+    const table=allowed.find(t=>t.name===parts[0])!
     const col=column(table,parts[1])
     ensure(col&&columnType(col))
     names.add(field.key.toLowerCase());hidden.add(field.source)
