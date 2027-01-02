@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from pathlib import Path
 
 from queue_store import checks, next_job, update
+import additional
 import instance
 
 
@@ -27,28 +28,41 @@ class Verification:
         self.job = job
         self.report = report
         self.results = report['checks']
+        self.extra = report.setdefault('additional', {k: {'status': 'pending'} for k in ('guides', 'openapi')})
         self.process = None
         self.listener = None
         self.visited = set()
 
     def check(self, name, fn, *args):
         import suite
-        if name in self.visited or name not in checks:
+        extra = name in self.extra
+        if name in self.visited or not (extra or name in checks):
             raise ValueError(name)
         self.visited.add(name)
+        if extra:
+            self.extra[name] = {'status': 'running'}
+            update(self.job, self.report)
         print('start', name, flush=True)
         signal.alarm(360)
+        outcome = {'status': 'failed'}
         try:
-            fn(*args)
-            self.results[name] = 'passed'
+            if extra:
+                outcome = additional.measure(fn)
+            else:
+                fn(*args)
+                outcome['status'] = 'passed'
         except suite.Unavailable:
-            self.results[name] = 'excluded'
+            if not extra:
+                outcome['status'] = 'excluded'
         except Exception as exc:
-            self.results[name] = 'failed'
             error(name, exc)
         finally:
             signal.alarm(0)
-        print('result', name, self.results[name], flush=True)
+        if extra:
+            self.extra[name] = outcome
+        else:
+            self.results[name] = outcome['status']
+        print('result', name, outcome['status'], flush=True)
         update(self.job, self.report)
 
     def group(self, module, names):
@@ -66,8 +80,10 @@ class Verification:
         import commerce
         commerce.recover()
         self.listener = receiver.start()
+        self.check('guides', additional.guides)
         self.check('auth', suite.signin)
         self.check('connection', suite.connect)
+        self.check('openapi', additional.openapi)
         import features
         for name, fn in features.cases.items():
             self.check(name, fn)
@@ -75,7 +91,7 @@ class Verification:
         self.group('clients', 'sdkPython sdkPhp sdkJs sdkJava sdkCsharp examples mcp assistant')
         self.group('commerce', 'salesforce hubspot shopify woocommerce sap')
         self.group('native', 'postgresql sqlserver oracle')
-        assert self.visited == set(checks)
+        assert self.visited == set(checks).union(self.extra)
 
     def cleanup(self):
         with ExitStack() as final:
@@ -116,7 +132,11 @@ def main():
         except Exception as exc:
             error('cleanup', exc)
             report['cleanup'] = 'failed'
-        success = report['cleanup'] == 'passed' and all(v in ('passed','excluded') for v in verify.results.values())
+        for result in verify.extra.values():
+            if result['status'] in ('pending', 'running'):
+                result['status'] = 'failed'
+        success = (report['cleanup'] == 'passed' and all(v in ('passed','excluded') for v in verify.results.values())
+                   and all(v['status'] == 'passed' for v in verify.extra.values()))
         report['status'] = 'complete' if success else 'failed'
         update(job, report)
 

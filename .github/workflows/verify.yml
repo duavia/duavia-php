@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - name: Run all 40 checks on dev.duavia.eu
+      - name: Run the 40 dev checks, installation guides and OpenAPI benchmark
         shell: pwsh
         env:
           VERIFY_KEY: ${{ secrets.DUAVIA_VERIFY }}
@@ -27,7 +27,12 @@ jobs:
           } while ($true)
           $results = $result.checks.PSObject.Properties
           foreach ($check in $results) { Write-Output "$($check.Name) $($check.Value)" }
+          $guides = $result.additional.guides
+          $api = $result.additional.openapi
+          Write-Output "Installation guides $($guides.status) | HTTP $($guides.passed)/$($guides.pages) | Mappings $($guides.matched)/$($guides.mappings)"
+          Write-Output "OpenAPI $($api.status) | HTTP $($api.passed)/$($api.requests) | $($api.rps) req/s | Median $($api.median) ms | p95 $($api.p95) ms"
           Write-Output "Cleanup $($result.cleanup)"
+          if ($guides.status -ne 'passed' -or $api.status -ne 'passed') { throw 'Additional verification failed' }
           if ($result.cleanup -ne 'passed' -or $result.status -ne 'complete' -or @($results).Count -ne 40) { throw 'Dev verification failed' }
           foreach ($missing in $results | Where-Object Value -EQ 'excluded') { Write-Output "::warning::$($missing.Name) unavailable" }
           if (@($results | Where-Object Value -NotIn @('passed','excluded')).Count) { throw 'Incomplete verification' }

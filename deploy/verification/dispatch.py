@@ -20,7 +20,7 @@ def checkout(revision):
     work.mkdir(mode=0o700)
     sync.run(work, 'git', 'init', '--quiet', '-b', 'main')
     sync.run(work, 'git', 'remote', 'add', 'origin', sync.REPO)
-    paths = '/deploy/verification/\n' + sync.CHECKOUT
+    paths = '/deploy/verification/\n/duavia\n/deploy/native/help.sh\n/deploy/cli/messages.py\n/deploy/cli/troubleshooting.py\n' + sync.CHECKOUT
     sync.run(work, 'git', 'sparse-checkout', 'set', '--no-cone', '--stdin', stdin=paths)
     sync.run(work, 'git', 'fetch', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', revision)
     sync.run(work, 'git', 'checkout', '-B', 'main', 'FETCH_HEAD')
