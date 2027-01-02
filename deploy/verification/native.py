@@ -4,7 +4,8 @@ from contextlib import ExitStack
 from urllib.parse import quote
 
 import suite
-from duavia.source_db import source_config, source_connection
+from duavia.install_checks import source_config
+from duavia.source_db import source_connection
 from suite import admin, command, db, define, execute, grant, outbound, partner, recv, rows, sql, until
 
 
