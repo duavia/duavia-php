@@ -11,6 +11,7 @@ from pathlib import Path
 from host import BASE, STATE, MASTER, available, fail, schemas, store
 from messages import msg
 from service import run, start, stop, PYTHON, compose_command, native_options
+from troubleshooting import guided
 
 FILES = ("config", "metadata", "admin.crt", "admin.key", "server.crt", "server.key", "install-source", "mysql-ca.pem", "openai")
 
@@ -46,8 +47,11 @@ def client(mode, restore=None, legacy=False):
     for field in ("host", "database"):
         target[field] = input(msg(field) + " > ")
         if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", target[field]):
-            fail("missing", field)
-    target["port"] = int(input("Port [3306] > ") or "3306")
+            fail("missing", field, issue="mysql-connection")
+    try:
+        target["port"] = int(input("Port [3306] > ") or "3306")
+    except ValueError as error:
+        raise SystemExit(guided(str(error), "mysql-connection")) from error
     if restore and target != restore["target"]:
         fail("invalid", target["database"])
     auth = credentials()
@@ -58,7 +62,7 @@ def client(mode, restore=None, legacy=False):
         return
     ca = Path(certificate).expanduser().resolve()
     if not ca.is_file():
-        fail("missing", ca)
+        fail("missing", ca, issue="setup-ca")
     program = "mysql" if restore else "mysqldump"
     with tempfile.TemporaryDirectory(dir=BASE) as folder:
         private = Path(folder)
@@ -75,7 +79,7 @@ def client(mode, restore=None, legacy=False):
             prefix = ["docker", "run", "--rm", "-i", "--network", network, "--add-host", "host.docker.internal:host-gateway",
                       "-v", str(private) + ":/run/client:ro,Z", "--entrypoint", program, "mysql:8.4"]
         elif not available(program):
-            fail("missing", program + " 8.4")
+            fail("missing", program + " 8.4", issue="host-tools")
         else:
             prefix = [program]
         values = {**auth, "host": target["host"], "port": str(target["port"]), "protocol": "TCP",
@@ -102,7 +106,7 @@ def archive_legacy(mode, owner, request, sql):
             if request["restore"]:
                 shutil.copyfileobj(sql, stream)
         if process.wait():
-            fail("invalid", "tables.sql")
+            fail("invalid", "tables.sql", issue="mysql-connection")
 
 
 def backup(mode, owner, legacy):

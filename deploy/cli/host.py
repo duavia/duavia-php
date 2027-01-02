@@ -73,8 +73,10 @@ def requirements(requested, create=False):
         fail("mode", previous)
     mode = previous or requested or ("docker" if not docker_issue and not rootless and arch in ("amd64", "arm64") else "native")
     print(msg("mode"), mode)
-    if mode not in ("docker", "native") or mode == "docker" and arch not in ("amd64", "arm64"):
-        fail("unsupported", arch, issue="native-architecture" if mode == "docker" else "installer-options")
+    if mode not in ("docker", "native"):
+        fail("unsupported", arch, issue="installer-state")
+    if mode == "docker" and arch not in ("amd64", "arm64"):
+        fail("unsupported", arch, issue="native-architecture")
     if mode == "docker" and docker_issue:
         fail("missing", "Docker + Docker Compose v2", issue=docker_issue)
     if mode == "docker" and rootless:
@@ -105,13 +107,23 @@ def requirements(requested, create=False):
     return mode, rootless
 
 
+def service_id(value, path=None):
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if not 0 < number < 2**32 - 1:
+        if path:
+            fail("private", path, issue="installer-state")
+        fail("private", "DUAVIA_UID / DUAVIA_GID")
+    return number
+
+
 def identity(mode):
     if not ROOT:
         return os.geteuid(), os.getegid()
-    uid = int(os.getenv("DUAVIA_UID", "10001"))
-    gid = int(os.getenv("DUAVIA_GID", str(uid)))
-    if uid <= 0 or gid <= 0:
-        fail("private", "DUAVIA_UID / DUAVIA_GID")
+    uid = service_id(os.getenv("DUAVIA_UID", "10001"))
+    gid = service_id(os.getenv("DUAVIA_GID", str(uid)))
     if mode == "native" and "DUAVIA_UID" not in os.environ:
         try:
             pwd.getpwuid(uid)
@@ -151,12 +163,20 @@ def store(path, content, owner=None, mode=0o600):
     os.replace(handle.name, path)
 
 
+def package_entry(bundle, name, text=False):
+    try:
+        content = bundle.read(name)
+        return content.decode() if text else content
+    except (KeyError, UnicodeDecodeError):
+        fail("missing", name, issue="python-package")
+
+
 def wheel():
     with zipfile.ZipFile(CLI) as bundle:
         matches = [f for f in bundle.namelist() if re.fullmatch(r"duavia-[\w.+-]+\.whl", f)]
         if len(matches) != 1:
             fail("missing", "duavia.whl", issue="python-package")
-        return matches[0], bundle.read(matches[0])
+        return matches[0], package_entry(bundle, matches[0])
 
 
 def schemas(legacy=False):
@@ -164,8 +184,8 @@ def schemas(legacy=False):
         source = CLI if "duavia/sql/schema.sql" in archive.namelist() else io.BytesIO(wheel()[1])
     with zipfile.ZipFile(source) as package:
         parts = ("legacy",) if legacy else ("schema", "admin", "cdc", "business_logic", "reconciliation", "source_cdc")
-        definitions = b"\n".join(package.read("duavia/sql/" + p + ".sql") for p in parts)
+        definitions = b"\n".join(package_entry(package, "duavia/sql/" + p + ".sql") for p in parts)
         tables = re.findall(r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?\x60?(ixl_[a-z0-9_]+)", definitions.decode(), re.I)
         if not {"ixl_inbox", "ixl_outbox", "ixl_cdc_offsets", "ixl_cdc_history"} <= set(tables):
-            fail("invalid")
+            fail("invalid", issue="python-package")
         return hashlib.md5(definitions).hexdigest(), tables if legacy else sorted(set(tables))

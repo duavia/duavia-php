@@ -67,9 +67,13 @@ func admOrigin(value any) (string, string) {
 }
 
 func admCredentials(v any) M {
+	return admLogin(v, "invalid-credentials")
+}
+
+func admLogin(v any, code string) M {
 	account := obj(v)
 	user, password := admText(account["user"]), admText(account["password"])
-	admCheck(user != "" && password != "", "invalid-credentials")
+	admCheck(user != "" && password != "", code)
 	return M{"user": user, "password": password}
 }
 
@@ -87,8 +91,8 @@ func admSource(value any) M {
 		admCheck(admMatches("[a-zA-Z0-9._-]{1,64}", source["dsn"]), "source-dsn")
 		output["dsn"] = source["dsn"]
 		if driver == "sqlserver" && (admText(source["user"]) != "" || admText(source["password"]) != "") {
-			for key, field := range admCredentials(source) {
-				admCheck(!strings.ContainsRune(str(field), 0), "invalid-credentials")
+			for key, field := range admLogin(source, "source-credentials") {
+				admCheck(!strings.ContainsRune(str(field), 0), "source-credentials")
 				output[key] = field
 			}
 		}
@@ -96,10 +100,10 @@ func admSource(value any) M {
 		admCheck(admMatches("[A-Za-z0-9._:-]{1,253}", source["host"]) &&
 			admMatches("[A-Za-z0-9._-]{1,64}", source["database"]), "source-host")
 		admCheck(admNumber(source["port"], 1, 65535), "source-port")
-		for _, name := range []string{"host", "database", "user", "password"} {
-			field := admText(source[name])
-			admCheck(field != "" && !strings.ContainsRune(field, 0), "source-config")
-			output[name] = field
+		output["host"], output["database"] = source["host"], source["database"]
+		for key, field := range admLogin(source, "source-credentials") {
+			admCheck(!strings.ContainsRune(str(field), 0), "source-credentials")
+			output[key] = field
 		}
 		ca := admText(source["ca"])
 		admCheck(ca == "" || x509.NewCertPool().AppendCertsFromPEM([]byte(ca)), "source-ca")

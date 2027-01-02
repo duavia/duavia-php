@@ -1,57 +1,69 @@
 language=${DUAVIA_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}
+lang_option=
+lang_value=
+for arg in "$@"; do
+    shift
+    if [ "$lang_option" = next ]; then
+        lang_value=$arg
+        lang_option=set
+    else
+        case "$arg" in
+            --lang) lang_option=next ;;
+            --lang=*) lang_option=set; lang_value=${arg#*=} ;;
+            *) set -- "$@" "$arg" ;;
+        esac
+    fi
+done
+if [ "$lang_option" = set ]; then
+    case "$lang_value" in
+        en|ro|de|fr|es|it) language=$lang_value; export DUAVIA_LANG="$language" ;;
+        *) lang_option=invalid ;;
+    esac
+fi
 case "$language" in
-    ro*) guide_path=ro/instalare/erori-frecvente ;;
-    de*) guide_path=de/installation/fehlerbehebung ;;
-    fr*) guide_path=fr/installation/depannage ;;
-    es*) guide_path=es/instalacion/errores-frecuentes ;;
-    it*) guide_path=it/installazione/errori-frequenti ;;
-    *) guide_path=en/getting-started/troubleshooting ;;
+    [Rr][Oo]*) language=ro; guide_path=ro/instalare/erori-frecvente ;;
+    [Dd][Ee]*) language=de; guide_path=de/installation/fehlerbehebung ;;
+    [Ff][Rr]*) language=fr; guide_path=fr/installation/depannage ;;
+    [Ee][Ss]*) language=es; guide_path=es/instalacion/errores-frecuentes ;;
+    [Ii][Tt]*) language=it; guide_path=it/installazione/errori-frequenti ;;
+    *) language=en; guide_path=en/getting-started/troubleshooting ;;
 esac
 
 guide(){
     printf 'https://duavia.eu/%s/%s/\n' "$guide_path" "$1" >&2
 }
 
-report_exit(){
-    if [ "$1" -ne 0 ] && [ -n "$issue" ]; then
-        case "$issue" in
-            native-build|docker-build)
-                case "$(uname -m)" in x86_64|aarch64) ;; *) issue=native-architecture ;; esac ;;
-        esac
-        guide "$issue"
-    fi
-    exit "$1"
-}
-
-response_guide(){
-    code=$(printf '%s' "$1" | awk -F'"' '{for(i=2;i<NF;i+=2)if($i=="code"){print $(i+2);exit}}')
-    if [ -z "$code" ]; then guide setup-offline; return; fi
-    solution=$(awk -v code="$code" -v RS='"' '
+catalog_issue(){
+    if ! command -v awk >/dev/null 2>&1; then issue=host-tools; return; fi
+    if ! mapped=$(awk -v code="$1" -v RS='"' '
         NR%2==0 {word=$0;next}
         /:/ {entry=word;next}
         word==code || (word ~ /-$/ && index(code,word)==1) {print entry;exit}
-    ' "$core/locales/admin/installationErrors.json")
-    guide "${solution:-setup-request}"
-}
-
-setup_request(){
-    if reply=$(request "$1" "$2"); then
-        printf '%s\n' "$reply"
-    else
-        result=$?
-        if [ -n "$reply" ]; then printf '%s\n' "$reply"; fi
-        response_guide "$reply"
-        return "$result"
+    ' "$core/locales/admin/installationErrors.json"); then
+        issue=installer-files
+        return
     fi
+    case "$mapped" in
+        '') ;;
+        *[!a-z0-9-]*) issue=installer-files ;;
+        *) issue=$mapped ;;
+    esac
 }
 
-start_compose(){
-    if message=$(compose up -d 2>&1 1>&3); then result=0; else result=$?; fi
-    if [ -n "$message" ]; then printf '%s\n' "$message" >&2; fi
-    case "$message" in
-        *'declared as external, but could not be found'*) issue=docker-network ;;
-        *'address already in use'*|*'port is already allocated'*) issue=setup-port ;;
-        *'Cannot connect to the Docker daemon'*|*'docker.sock'*) issue=docker-daemon ;;
-    esac
-    return "$result"
-} 3>&1
+require_tools(){
+    for tool in "$@"; do
+        if ! command -v "$tool" >/dev/null 2>&1; then printf '%s\n' "$tool" >&2; exit 127; fi
+    done
+}
+
+report_exit(){
+    if [ "$1" -ne 0 ] && [ -n "$issue" ]; then guide "$issue"; fi
+    exit "$1"
+}
+
+case "$lang_option" in
+    next|invalid)
+        printf '%s\n' '--lang en|ro|de|fr|es|it' >&2
+        guide installer-options
+        exit 2 ;;
+esac

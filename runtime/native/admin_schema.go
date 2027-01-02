@@ -35,7 +35,7 @@ func (m *admMigration) definitions() ([]admStep, error) {
 	for _, file := range files {
 		content, err := os.ReadFile(filepath.Join(m.server.Root, "sql", file+".sql"))
 		if err != nil {
-			return nil, err
+			return nil, fault(503, "migration-files")
 		}
 		for _, piece := range strings.Split(strings.ReplaceAll(string(content), "\r\n", "\n"), ";") {
 			ddl := mysqlDDL(strings.TrimSpace(piece),m.version)

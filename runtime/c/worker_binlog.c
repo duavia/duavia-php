@@ -84,7 +84,7 @@ void w_bind_log(J cfg){
     if(!local){
         J info=normalize_row(one(reader,"SELECT VERSION() AS release_name"));
         int major=0,minor=0;
-        require(sscanf(V(info,"release_name"),"%d.%d",&major,&minor)==2,"mysql-version");
+        require(sscanf(V(info,"release_name"),"%d.%d",&major,&minor)==2,"source-version");
         if(major==9||(major==8&&minor>=2))query="SHOW BINARY LOG STATUS";
     }
     J cursor=normalize_row(one(reader,query));

@@ -66,7 +66,7 @@ func normalizeColumn(r M) M {
 }
 func mysqlSourceTables(db DB,internal bool) ([]M, error) {
 	result := []M{}
-	version, e := mysqlSourceVersion(db)
+	version, e := mysqlSourceVersion(db, internal)
 	if e != nil {
 		return nil, e
 	}

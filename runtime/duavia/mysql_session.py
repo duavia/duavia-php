@@ -143,7 +143,7 @@ def odbc_login(cfg, login, select_schema=True):
     try:
         import pyodbc
     except ImportError as exc:
-        raise Fault(503, "source-driver-missing") from exc
+        raise Fault(503, "mysql-driver-missing") from exc
     entries = {"DSN": cfg["mysqlDsn"], "DATABASE": cfg["database"], "UID": login["user"], "PWD": login["password"]}
     if not select_schema:
         del entries["DATABASE"]

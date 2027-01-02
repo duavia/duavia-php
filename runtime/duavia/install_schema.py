@@ -14,7 +14,11 @@ def definitions(version=80400):
     objects = {}
     files = ("schema.sql", "admin.sql", "cdc.sql", "business_logic.sql", "reconciliation.sql", "source_cdc.sql")
     for file in (("legacy.sql",) if version < 80000 else files):
-        for sql in (ROOT / "sql" / file).read_text().split(";"):
+        try:
+            sql_text = (ROOT / "sql" / file).read_text()
+        except (OSError, UnicodeError) as exc:
+            raise Fault(503, "migration-files") from exc
+        for sql in sql_text.split(";"):
             text = sql.strip()
             if version < 80000:
                 text = legacy_schema(text, version)

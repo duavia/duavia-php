@@ -7,12 +7,13 @@
 DB *sql,*dml;
 J config;
 static void disconnect(void *conn){mysql_close(conn);}
-static void db_error(MYSQL *db){
+static void db_error(MYSQL *db,const char *reason){
     unsigned code=mysql_errno(db);
+    if(code==1045)fail(422,eq(reason,"database-unavailable")?"invalid-credentials":"source-credentials");
     if(code==1062||code==1451||code==1452)fail(409,"constraint");
     if(code==1205||code==1213)fail(409,"conflict");
     fprintf(stderr,"Duavia mysql %u\n",code);
-    fail(503,"database-unavailable");
+    fail(503,reason);
 }
 DB *connect_db(J cfg,J login){
     int version=(int)num(get(cfg,"mysqlVersion"));
@@ -28,6 +29,8 @@ DB *connect_db(J cfg,J login){
         return link;
     }
     DB *db=alloc(sizeof *db);
+    db->managed=!has(cfg,"driver")||yes(get(cfg,"internal"));
+    const char *reason=db->managed?"database-unavailable":"source-connect";
     MYSQL *conn=mysql_init(NULL);
     if(!conn)fail(503,"mysql");
     defer(disconnect,conn);
@@ -36,7 +39,7 @@ DB *connect_db(J cfg,J login){
     if(*ca){
         char *name=fmt("ca-%s.pem",md5hex(ca,strlen(ca)));
         if(!exists(name))save(name,ca);
-        if(mysql_options(conn,MYSQL_OPT_SSL_CA,fmt("%s/%s",home,name)))db_error(conn);
+        if(mysql_options(conn,MYSQL_OPT_SSL_CA,fmt("%s/%s",home,name)))db_error(conn,reason);
     }
     unsigned timeout=8,wait=270,protocol=MYSQL_PROTOCOL_TCP;
     my_bool enabled=1;
@@ -44,13 +47,12 @@ DB *connect_db(J cfg,J login){
        mysql_options(conn,MYSQL_OPT_READ_TIMEOUT,&wait)||
        mysql_options(conn,MYSQL_OPT_SSL_ENFORCE,&enabled)||
        mysql_options(conn,MYSQL_OPT_SSL_VERIFY_SERVER_CERT,&enabled)||
-       mysql_options(conn,MYSQL_SET_CHARSET_NAME,version>=50503?"utf8mb4":"utf8"))db_error(conn);
+       mysql_options(conn,MYSQL_SET_CHARSET_NAME,version>=50503?"utf8mb4":"utf8"))db_error(conn,reason);
     if(!mysql_real_connect(conn,val(cfg,"host"),val(login,"user"),val(login,"password"),
-        login==get(cfg,"cdc")?NULL:val(cfg,"database"),(unsigned)num(get(cfg,"port")),NULL,CLIENT_SSL))db_error(conn);
-    if(!mysql_get_ssl_cipher(conn))fail(503,"source-tls");
+        login==get(cfg,"cdc")?NULL:val(cfg,"database"),(unsigned)num(get(cfg,"port")),NULL,CLIENT_SSL))db_error(conn,reason);
+    if(!mysql_get_ssl_cipher(conn))fail(503,db->managed?"mysql-tls":"source-tls");
     db->driver=eq(val(cfg,"driver"),"mariadb")?"mariadb":"mysql";
     db->conn=conn;
-    db->managed=!has(cfg,"driver")||yes(get(cfg,"internal"));
     mysql_session(db,version?version:(int)mysql_get_server_version(conn));
     return db;
 }
@@ -87,7 +89,7 @@ const char *quote(DB *db,const char *name){
 static bool native(DB *db){return eq(db->driver,"mysql")||eq(db->driver,"mariadb");}
 static void tx(DB *db,const char *verb){
     if(!native(db))external_transaction(db,verb);
-    else if(mysql_query(db->conn,verb))db_error(db->conn);
+    else if(mysql_query(db->conn,verb))db_error(db->conn,db->managed?"database-unavailable":"source-transaction");
     db->active=eq(verb,"BEGIN");
 }
 void begin(DB *db){if(db->active)fail(409,"active-transaction");tx(db,"BEGIN");}
@@ -152,14 +154,14 @@ static J row_value(MYSQL_FIELD *field,const char *s,size_t n){
     default:return bytes(s,n);
     }
 }
-static void drain(MYSQL *db){
+static void drain(MYSQL *db,const char *reason){
     int status;
     while((status=mysql_next_result(db))==0){
         MYSQL_RES *res=mysql_store_result(db);
         if(res)mysql_free_result(res);
-        else if(mysql_field_count(db))db_error(db);
+        else if(mysql_field_count(db))db_error(db,reason);
     }
-    if(status>0)db_error(db);
+    if(status>0)db_error(db,reason);
 }
 static J run(DB *db,const char *q,J args,int64_t *affected){
     if(!db)fail(503,"setup-required");
@@ -167,12 +169,13 @@ static J run(DB *db,const char *q,J args,int64_t *affected){
     if(db->managed&&eq(db->driver,"mysql-odbc"))return external_query(db,bind_query(db,q,args),NULL,affected);
     if(!native(db))return external_query(db,q,args,affected);
     MYSQL *conn=db->conn;
-    if(mysql_query(conn,bind_query(db,q,args)))db_error(conn);
+    const char *reason=db->managed?"database-unavailable":"source-query";
+    if(mysql_query(conn,bind_query(db,q,args)))db_error(conn,reason);
     MYSQL_RES *res=mysql_store_result(conn);
     db->last=(int64_t)mysql_insert_id(conn);
     if(affected)*affected=(int64_t)mysql_affected_rows(conn);
     J out=arr();
-    if(!res){if(mysql_field_count(conn))db_error(conn);drain(conn);return out;}
+    if(!res){if(mysql_field_count(conn))db_error(conn,reason);drain(conn,reason);return out;}
     MYSQL_ROW row;
     MYSQL_FIELD *cols=mysql_fetch_fields(res);
     while((row=mysql_fetch_row(res))){
@@ -182,7 +185,7 @@ static J run(DB *db,const char *q,J args,int64_t *affected){
         push(out,item);
     }
     mysql_free_result(res);
-    drain(conn);
+    drain(conn,reason);
     return out;
 }
 J query_args(DB *db,const char *q,J args){int64_t n;return run(db,q,args,&n);}

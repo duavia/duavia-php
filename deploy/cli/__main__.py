@@ -9,21 +9,29 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from archive import backup, credentials, restore
-from connector import OPTIONS, choose
-from host import BASE, STATE, DEPLOY, fail, requirements, secure_base, store
 from messages import LANGUAGES, msg
-from rotation import PENDING, rotate
-from service import prepare, secrets_setup, start, stop
-from troubleshooting import CommandParser, configure, exception_issue, guided, response_error
+from troubleshooting import (PACKAGE_ERRORS, CommandParser, configure, configure_arguments, exception_issue,
+                             guide_url, guided, response_error)
+
+configure_arguments()
+try:
+    from archive import backup, credentials, restore
+    from connector import OPTIONS, choose
+    from host import BASE, STATE, DEPLOY, fail, requirements, secure_base, store
+    from rotation import PENDING, rotate
+    from service import prepare, secrets_setup, start, stop
+except PACKAGE_ERRORS as error:
+    raise SystemExit(guided(str(error), "python-package")) from error
 
 
-def cli(action, payload=None, wait=False):
+def cli(action, payload=None, wait=False, process=None):
     context = ssl.create_default_context(cafile=str(STATE / "server.crt"))
     headers = {"Content-Type": "application/json", "Host": "localhost:8080",
                "X-Duavia-CLI": (STATE / "cli").read_text().strip()}
     deadline = time.monotonic() + (90 if wait else 0)
     while True:
+        if process is not None and process.poll() is not None:
+            fail("offline", issue="service-start")
         conn = http.client.HTTPSConnection("127.0.0.1", 8080, context=context, timeout=180)
         try:
             conn.request("POST", "/setup/cli/" + action, json.dumps(payload or {}), headers)
@@ -38,7 +46,7 @@ def cli(action, payload=None, wait=False):
             return json.loads(body or b"{}")
         except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected):
             if time.monotonic() >= deadline:
-                fail("offline")
+                fail("offline", issue="service-start" if wait else "setup-offline")
             time.sleep(1)
         finally:
             conn.close()
@@ -68,8 +76,7 @@ def install(mode, owner, connector):
     if not (STATE / "config").exists():
         token = secrets.token_urlsafe(32)
         store(STATE / "token", token, owner)
-    start(mode, owner)
-    status = cli("status", wait=True)
+    status = cli("status", wait=True, process=start(mode, owner))
     der = ssl.PEM_cert_to_DER_cert((STATE / "server.crt").read_text())
     print(msg("fingerprint"), "MD5", hashlib.md5(der).digest().hex(":").upper())
     if token:
@@ -123,8 +130,7 @@ def operation(args, mode, owner):
         if action == "upgrade":
             stop(mode)
             prepare(mode, owner, upgrade=True)
-            start(mode, owner)
-            cli("status", wait=True)
+            cli("status", wait=True, process=start(mode, owner))
             auth = credentials()
             display(cli("plan", auth))
             confirm("apply")
@@ -136,7 +142,10 @@ def operation(args, mode, owner):
         cli("status", wait=True)
         display(cli(action))
     else:
-        display(cli(action))
+        result = cli(action)
+        display(result)
+        if action == "doctor" and result.get("mysql") is False:
+            print(guide_url("mysql-connection"), file=sys.stderr)
 
 
 def main():
@@ -166,11 +175,16 @@ def main():
     mode, rootless = requirements(args.mode, args.action == "install")
     owner = secure_base(mode, rootless)
     with (BASE / "lock").open("a") as lock:
-        fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise SystemExit(guided(str(error), "installer-lock")) from error
         operation(args, mode, owner)
 
 
 try:
     main()
-except (OSError, ValueError, subprocess.CalledProcessError, http.client.HTTPException) as error:
-    raise SystemExit(guided(str(error), exception_issue(error))) from error
+except EOFError:
+    fail("interactive")
+except (OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException, *PACKAGE_ERRORS) as error:
+    raise SystemExit(guided(str(error), exception_issue(error, BASE))) from error

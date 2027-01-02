@@ -43,7 +43,7 @@ func (s *Server) selectMysql(config,login M,ready bool) (M,error) {
 	db,err:=mysqlcompat.Open(mysqlClient(probe,login),str(cfg["mysqlDsn"]),0)
 	if err!=nil{return nil,err}
 	defer db.Close()
-	v,err:=mysqlSourceVersion(db)
+	v,err:=mysqlSourceVersion(db,true)
 	if err!=nil{return nil,err}
 	admCheck(v.schema==cfg["database"],"mysql-source")
 	admCheck(v.major==4 || v.major==5 || v.major==8 || v.major==9,"mysql-version")
@@ -100,7 +100,7 @@ func mysqlServer(db DB, cfg M) (M,error) {
 
 func mysqlLegacyAccounts(accounts map[string]*sql.DB,cfg M) error {
 	for _,db:=range accounts {
-		info,err:=mysqlSourceVersion(db)
+		info,err:=mysqlSourceVersion(db,true)
 		if err!=nil{return err}
 		admCheck(info.schema==cfg["database"] && info.major*10000+info.minor*100+info.revision==mysqlVersion(cfg),"mysql-source")
 	}

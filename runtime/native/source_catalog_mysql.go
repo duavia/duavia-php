@@ -10,7 +10,7 @@ type sourceVersion struct {
 	schema                 string
 }
 
-func mysqlSourceVersion(db DB) (sourceVersion, error) {
+func mysqlSourceVersion(db DB, internal bool) (sourceVersion, error) {
 	row, err := one(db, "SELECT VERSION() AS server_version,DATABASE() AS dbname")
 	if err != nil {
 		return sourceVersion{}, err
@@ -18,6 +18,9 @@ func mysqlSourceVersion(db DB) (sourceVersion, error) {
 	info := lowerKeys(row)
 	parts := dimensions.FindAllString(str(info["server_version"]), 3)
 	if len(parts) < 3 {
+		if internal {
+			return sourceVersion{}, fault(422, "mysql-version")
+		}
 		return sourceVersion{}, fault(422, "source-version")
 	}
 	return sourceVersion{num(parts[0]), num(parts[1]), num(parts[2]), str(info["dbname"])}, nil

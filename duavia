@@ -3,4 +3,22 @@ set -eu
 cd "$(dirname "$0")"
 edition=php
 core=$PWD
+if [ ! -r "$core/deploy/native/cli.sh" ] || [ ! -r "$core/deploy/native/help.sh" ]; then
+    lang=${DUAVIA_LANG:-${LC_ALL:-${LC_MESSAGES:-${LANG:-en}}}}
+    prev=
+    for item in "$@"; do
+        case "$item" in --lang=*) lang=${item#*=} ;; *) if [ "$prev" = --lang ]; then lang=$item; fi ;; esac
+        prev=$item
+    done
+    case "$lang" in
+        [Rr][Oo]*) path=ro/instalare/erori-frecvente ;;
+        [Dd][Ee]*) path=de/installation/fehlerbehebung ;;
+        [Ff][Rr]*) path=fr/installation/depannage ;;
+        [Ee][Ss]*) path=es/instalacion/errores-frecuentes ;;
+        [Ii][Tt]*) path=it/installazione/errori-frequenti ;;
+        *) path=en/getting-started/troubleshooting ;;
+    esac
+    printf 'Missing deploy/native/cli.sh or deploy/native/help.sh\nhttps://duavia.eu/%s/installer-archive/\n' "$path" >&2
+    exit 2
+fi
 . "$core/deploy/native/cli.sh"

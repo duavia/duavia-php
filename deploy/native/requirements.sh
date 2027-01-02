@@ -37,6 +37,7 @@ check_host() (
         done
     }
     available(){ command -v "$1" >/dev/null 2>&1; }
+    available awk || need host-tools awk mawk gawk gawk gawk gawk
     for tool in openssl curl; do available "$tool" || need host-tools "$tool" "$tool" "$tool" "$tool" "$tool" "$tool"; done
     available flock || need host-tools flock util-linux util-linux util-linux util-linux util-linux
     if [ "$mode" = docker ]; then
@@ -46,6 +47,7 @@ check_host() (
             need docker-daemon 'Docker daemon · docker info' '' '' '' '' ''
         fi
     else
+        case "$(uname -m)" in x86_64|aarch64) ;; *) need native-architecture 'Duavia Admin requires Linux amd64 or arm64' '' '' '' '' '' ;; esac
         available nginx || need host-tools nginx nginx nginx nginx nginx nginx
         available xmllint || need host-tools xmllint libxml2-utils libxml2 libxml2-utils libxml2 libxml2-tools
         for tool in tar gzip unzip; do available "$tool" || need host-tools "$tool" "$tool" "$tool" "$tool" "$tool" "$tool"; done
@@ -71,7 +73,7 @@ check_host() (
             library sqlite3 libsqlite3-dev sqlite-devel sqlite-dev sqlite sqlite3-devel
             library gmp libgmp-dev gmp-devel gmp-dev gmp gmp-devel
         else
-            if ! available go || ! go env GOVERSION | awk -F. '{sub(/^go/,"",$1); if ($1>1 || ($1==1 && $2>=26))ok=1} END{exit !ok}'; then
+            if ! available go || { available awk && ! go env GOVERSION | awk -F. '{sub(/^go/,"",$1); if ($1>1 || ($1==1 && $2>=26))ok=1} END{exit !ok}'; }; then
                 need go-version 'Go >= 1.26 · https://go.dev/dl/' golang-go golang go go go
             fi
             if [ ! -r /usr/include/sql.h ] && [ ! -r /usr/local/include/sql.h ] && ! (available pkg-config && pkg-config --exists odbc); then
@@ -94,22 +96,25 @@ check_host() (
             case "$fpm" in *[!A-Za-z0-9._/-]*) fpm= ;; esac
             [ -x "$fpm" ] || need php-fpm PHP-FPM php-fpm php-fpm php83-fpm php-fpm php8-fpm
         elif [ "$edition" = java ]; then
-            if ! available javac || ! javac -version 2>&1 | awk '$2+0>=17{ok=1} END{exit !ok}' ||
-               ! available java || ! java -version 2>&1 | awk -F'"' '$2+0>=17{ok=1} END{exit !ok}'; then
+            if ! available javac || ! available java ||
+               { available awk && ! javac -version 2>&1 | awk '$2+0>=17{ok=1} END{exit !ok}'; } ||
+               { available awk && ! java -version 2>&1 | awk -F'"' '$2+0>=17{ok=1} END{exit !ok}'; }; then
                 need java-jdk-maven 'JDK >= 17' openjdk-17-jdk-headless java-17-openjdk-devel openjdk17-jdk jdk17-openjdk java-17-openjdk-devel
             fi
-            if ! available mvn || ! mvn -v | awk -F'[ .]' '/Apache Maven/{if ($3>3 || ($3==3 && ($4>6 || ($4==6 && $5+0>=3))))ok=1} END{exit !ok}'; then
+            if ! available mvn || { available awk && ! mvn -v | awk -F'[ .]' '/Apache Maven/{if ($3>3 || ($3==3 && ($4>6 || ($4==6 && $5+0>=3))))ok=1} END{exit !ok}'; }; then
                 need java-jdk-maven 'Maven >= 3.6.3' maven maven maven maven maven
             fi
         else
             available npm || need js-node npm npm npm npm npm npm
-            if ! available node || ! node -p 'process.versions.node' | awk -F. '($1>22 || ($1==22 && $2>=13)){ok=1} END{exit !ok}'; then
+            include=${NODE_INCLUDE_DIR:-}
+            if ! available node || { available awk && ! node -p 'process.versions.node' | awk -F. '($1>22 || ($1==22 && $2>=13)){ok=1} END{exit !ok}'; } ||
+               { [ -z "$include" ] && ! include=$(node -p "require('node:path').resolve(process.execPath, '../../include/node')"); }; then
                 need js-node 'Node.js >= 22.13 · https://nodejs.org/en/download' nodejs nodejs nodejs nodejs nodejs22
             fi
             available c++ || need js-headers 'C++20' g++ gcc-c++ g++ gcc gcc-c++
-            include=${NODE_INCLUDE_DIR:-}
-            if [ -z "$include" ] && available node; then include=$(node -p "require('node:path').resolve(process.execPath, '../../include/node')"); fi
-            [ -r "$include/node.h" ] || need js-headers 'Node.js headers · NODE_INCLUDE_DIR' libnode-dev nodejs-devel nodejs-dev nodejs nodejs22-devel
+            if [ -n "$include" ] && [ ! -r "$include/node.h" ]; then
+                need js-headers 'Node.js headers · NODE_INCLUDE_DIR' libnode-dev nodejs-devel nodejs-dev nodejs nodejs22-devel
+            fi
         fi
     fi
     if [ "$absent" ]; then

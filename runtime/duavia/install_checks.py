@@ -1,6 +1,7 @@
 import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 import pymysql
 from cryptography import x509
@@ -9,7 +10,32 @@ from .capture import Capture
 from .db import Fault
 from .mysql_catalog import rows, Grants
 from .shape import require
-from .source_db import source_config
+from .source_sqlserver import sqlserver_credentials
+
+
+def source_config(data):
+    require(type(data) is dict, "source-config")
+    driver = data.get("driver")
+    require(driver in ("mysql", "mysql-odbc", "mariadb", "postgresql", "sqlite", "oracle", "sqlserver"), "source-driver")
+    cfg = {"driver": driver, "writes": data.get("writes") is True}
+    if driver == "sqlite":
+        path = Path(data["database"])
+        require(path.is_absolute() and path.is_file(), "source-file")
+        return dict(cfg, database=str(path.resolve()))
+    if driver in ("mysql-odbc", "sqlserver"):
+        require(type(data.get("dsn")) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", data["dsn"]), "source-dsn")
+        credentials = sqlserver_credentials(data) if driver == "sqlserver" else {}
+        return dict(cfg, dsn=data["dsn"], **credentials)
+    for k in ("host", "database", "user", "password"):
+        require(isinstance(data.get(k), str) and data[k] and "\0" not in data[k],
+                "source-credentials" if k in ("user", "password") else "source-config")
+        cfg[k] = data[k]
+    require(re.fullmatch(r"[a-zA-Z0-9._:-]{1,253}", cfg["host"])
+            and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", cfg["database"]), "source-host")
+    require(type(data["port"]) is int and 0 < data["port"] < 65536, "source-port")
+    ca = data.get("ca") or ""
+    require(type(ca) is str and (not ca or "BEGIN CERTIFICATE" in ca), "source-ca")
+    return dict(cfg, port=data["port"], ca=ca)
 
 
 def credentials(user):

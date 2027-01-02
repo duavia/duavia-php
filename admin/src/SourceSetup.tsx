@@ -18,7 +18,8 @@ export function SourceSetup({source,change}:{source?:Row,change:(source?:Row)=>v
   const set=(key:string,value:string|boolean)=>change({...source,[key]:value})
   const field=(key:string,label=key,type='text',required=true)=><label>{t(label)}
     <input required={required} autoComplete="off" spellCheck={false} type={type}
-      data-help={driver==='sqlite'?'source-sqlite':key==='dsn'?'source-odbc':'source-connection'}
+      data-help={driver==='sqlite'?'source-sqlite':key==='dsn'?'source-odbc':
+        key==='user'||key==='password'?'source-login':'source-connection'}
       min={key==='port'?1:undefined} max={key==='port'?65535:undefined}
       maxLength={key==='dsn'?64:undefined} pattern={key==='dsn'?'[a-zA-Z0-9._\\-]+':undefined}
       value={source?.[key]??''} onChange={e=>set(key,e.target.value)}/>

@@ -65,6 +65,17 @@ static J relational(DB *db,const char *d){
     source_links(db,d,lookup,true,true);
     return result;
 }
+static void create_receipts(DB *db,const char *ddl){
+    jmp_buf h,*old=handler;
+    handler=&h;
+    if(setjmp(h)){
+        handler=old;
+        if(apiIn(error_code,"source-query source-statement"))fail(error_status,"source-receipt");
+        fail(error_status,error_code);
+    }
+    execute(db,ddl);
+    handler=old;
+}
 J source_catalog(J cfg,bool install){
     DB *db=source_db(cfg);
     const char *d=val(cfg,"driver"),*kind="TEXT",*suffix="";
@@ -84,7 +95,7 @@ J source_catalog(J cfg,bool install){
     J result=O("tables",tables,"dialect",txt(d),"repeatableRead",boolean(true));
     if(yes(get(cfg,"writes"))&&!yes(get(cfg,"internal"))&&!exists("source-installed")&&!exists("config")){
         char *ddl=fmt("CREATE TABLE ixl_receipts (request_id VARCHAR(96) PRIMARY KEY, payload %s NOT NULL)%s",kind,suffix);
-        if(install)execute(db,ddl);else put(result,"ddl",txt(ddl));
+        if(install)create_receipts(db,ddl);else put(result,"ddl",txt(ddl));
     }
     return result;
 }

@@ -1,7 +1,7 @@
 set -eu
 umask 077
-action=${1:-install}
 . "$core/deploy/native/help.sh"
+action=${1:-install}
 issue=installer-options
 trap 'report_exit "$?"' EXIT
 if [ "$#" -gt 0 ]; then shift; fi
@@ -11,7 +11,7 @@ backup_path=
 if [ "$action" = restore ]; then backup_path=${1:?backup}; shift; fi
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --connector) worker=$2; shift ;;
+        --connector) [ "$#" -gt 1 ] || { printf '%s\n' 'duavia install --connector c|go' >&2; exit 2; }; worker=$2; shift ;;
         --native) mode=native ;;
         --docker) mode=docker ;;
         *) printf 'Unknown option %s\n' "$1" >&2; exit 2 ;;
@@ -42,9 +42,26 @@ if [ -z "$worker" ] && [ "$action" = install ]; then
 fi
 if [ "$worker" = python ]; then
     issue=python-installer
-    if [ ! -x "$legacy" ]; then printf 'Python installer: %s\n' "$legacy" >&2; exit 2; fi
-    if [ "$action" = install ]; then set -- --connector python; fi
+    if [ ! -f "$legacy" ] || [ ! -x "$legacy" ]; then printf 'Python installer: %s\n' "$legacy" >&2; exit 2; fi
+    IFS= read -r interpreter <"$legacy" || { issue=python-package; exit 2; }
     if [ "$action" = restore ]; then set -- "$backup_path"; fi
+    if [ "$interpreter" = '#!/bin/sh' ]; then
+        if [ -n "${DUAVIA_PYTHON_CLI:-}" ] || [ "$legacy" -ef "$PWD/duavia" ]; then
+            printf 'Python installer: %s\n' "$legacy" >&2
+            exit 2
+        fi
+        issue=installer-archive
+        exec "$legacy" "$action" "$@" --connector python ${mode:+--$mode}
+    fi
+    issue=python-host
+    if ! command -v python3 >/dev/null; then printf '%s\n' 'Linux · Python ≥ 3.8' >&2; exit 127; fi
+    issue=python-package
+    case "$interpreter" in '#!'*python3*) ;; *) printf 'Python installer: %s\n' "$legacy" >&2; exit 2 ;; esac
+    python3 -B -c 'import sys,zipfile
+with zipfile.ZipFile(sys.argv[1]) as package:
+    package.getinfo("__main__.py")
+    package.getinfo("installationErrors.json")' "$legacy"
+    if [ "$action" = install ]; then set -- --connector python; fi
     exec "$legacy" "$action" ${mode:+--$mode} "$@"
 fi
 issue=installer-options
@@ -57,13 +74,16 @@ if [ -z "$mode" ]; then
     if command -v docker >/dev/null && docker compose version >/dev/null 2>&1 && docker info >/dev/null 2>&1; then mode=docker; else mode=native; fi
 fi
 if [ "$action" = doctor ] && [ ! -f "$base/deployment" ] && [ -z "$worker" ]; then
+    issue=host-tools
     uname -sm
     if [ -r /etc/os-release ]; then grep '^PRETTY_NAME=' /etc/os-release; fi
     printf '%s %s\n' "$mode" "$base"
+    printf 'sh duavia doctor --%s --connector c\nsh duavia doctor --%s --connector go\n' "$mode" "$mode"
     exit 0
 fi
 case "$worker" in c|go) ;; *) printf 'duavia install --connector c|go\n' >&2; exit 2 ;; esac
 if [ "$action" = install ] || [ "$action" = upgrade ] || { [ "$action" = doctor ] && [ ! -f "$base/deployment" ]; }; then
+    issue=installer-files
     . "$core/deploy/native/requirements.sh"
     issue=
     check_host
@@ -75,24 +95,26 @@ mkdir -p "$base"
 [ "$(stat -c %u "$base")" = "$(id -u)" ]
 [ "$base" = "$(realpath "$base")" ]
 exec 9>"$base/lock"
+issue=host-tools
+require_tools flock
+issue=installer-lock
 flock -n 9
 if [ -e "$base/rotation" ] && [ "$action" != rotate-key ]; then issue=installer-key; printf 'duavia rotate-key\n' >&2; exit 2; fi
+issue=installer-files
+. "$core/deploy/native/requests.sh"
 . "$core/deploy/native/service.sh"
-request(){
-    printf '%s' "$2" | curl -sS --fail-with-body --cacert "$state/server.crt" \
-        --noproxy '*' -H @"$base/cli-header" -H 'Content-Type: application/json' --data-binary @- "https://127.0.0.1:8080/setup/cli/$1" || return 1
-    printf '\n'
-}
+case "$action" in install|upgrade|start|doctor) . "$core/deploy/native/startup.sh" ;; esac
 issue=installer-options
 case "$action" in
-    stop|backup|restore|rotate-key|status|pause|resume|enrollment|plan|apply|uninstall) trap - EXIT ;;
+    stop|backup|restore|rotate-key|status|pause|resume|uninstall) trap - EXIT ;;
 esac
 case "$action" in
     install|upgrade)
         if [ -f "$state/config" ] && [ "$action" = install ]; then printf 'duavia upgrade --connector %s\n' "$worker" >&2; exit 2; fi
-        if [ "$action" = upgrade ]; then [ -f "$state/config" ]; issue=setup-offline; stop_service; fi
+        if [ "$action" = upgrade ]; then [ -f "$state/config" ]; issue=service-start; stop_service; fi
         prepare_service
         start_service
+        issue=installer-files
         openssl x509 -in "$state/server.crt" -noout -fingerprint -md5
         if [ ! -f "$state/config" ]; then
             printf 'https://localhost:8080/setup\n%s\n' "$(cat "$state/token")"
@@ -100,17 +122,14 @@ case "$action" in
     start) start_service ;;
     stop) stop_service ;;
     backup|restore|rotate-key) . "$core/deploy/native/recovery.sh"; recovery "$action" "$backup_path" ;;
-    doctor) trap - EXIT; setup_request doctor '{}' ;;
-    status|pause|resume|enrollment) request "$action" '{}' ;;
+    doctor|enrollment) setup_request "$action" '{}' ;;
+    status|pause|resume) request "$action" '{}' ;;
     plan|apply|uninstall)
+        issue=installer-terminal
         if [ "$action" != plan ]; then
             printf '%s > ' "$action"; read -r confirmed; [ "$confirmed" = "$action" ]
         fi
-        if [ -f "$state/config" ]; then
-            printf 'MySQL migration credentials (JSON) > '
-            trap 'stty echo' EXIT
-            stty -echo; IFS= read -r data; stty echo; trap - EXIT; printf '\n'
-        else data='{}'; fi
+        if [ -f "$state/config" ]; then read_migration; else data='{}'; fi
         if [ "$action" = uninstall ]; then
             request "$action" "$data"
             stop_service

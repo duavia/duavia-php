@@ -50,10 +50,12 @@ static const char *origin(J cfg,const char *key){
     return host;
 }
 
-J adm_login(J login){
-    require(*adm_string(login,"user")&&*adm_string(login,"password"),"invalid-credentials");
+static J credentials(J login,const char *error){
+    require(*adm_string(login,"user")&&*adm_string(login,"password"),error);
     return adm_clean(login,"user password");
 }
+
+J adm_login(J login){return credentials(login,"invalid-credentials");}
 
 static J source_config(J source){
     const char *driver=adm_string(source,"driver");
@@ -67,7 +69,7 @@ static J source_config(J source){
         require(adm_match(adm_string(source,"dsn"),"[A-Za-z0-9._-]{1,64}"),"source-dsn");
         put(out,"dsn",get(source,"dsn"));
         if(eq(driver,"sqlserver")&&(*val(source,"user")||*val(source,"password"))){
-            J login=adm_login(source);
+            J login=credentials(source,"source-credentials");
             put(out,"user",get(login,"user"));put(out,"password",get(login,"password"));
         }
     }else{
@@ -75,7 +77,7 @@ static J source_config(J source){
         require(adm_match(adm_string(source,"host"),"[A-Za-z0-9._:-]{1,253}")&&
                 adm_match(adm_string(source,"database"),"[A-Za-z0-9._-]{1,64}"),"source-host");
         require(adm_num(get(source,"port"),1,65535),"source-port");
-        adm_login(source);
+        credentials(source,"source-credentials");
         check_ca(adm_string(source,"ca"),"source-ca");
         J names=adm_split("host database user password port ca"," ");
         each(names,i)put(out,str(at(names,i)),get(source,str(at(names,i))));

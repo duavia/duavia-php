@@ -54,7 +54,7 @@ def source_plan(db, plan):
     cfg = db.config.get("source")
     if not cfg:
         return
-    with source_connection(db) as source:
+    with source_connection(db, installing=True) as source:
         tables = inspect_source(source)
         prepare(db, source)
         plan["source"] = dict(driver=cfg["driver"], tables=list(tables))
@@ -70,6 +70,6 @@ def source_plan(db, plan):
 def install_source(db, plan):
     statement = plan.get("source", {}).get("ddl")
     if statement:
-        with source_connection(db, write=True) as source:
+        with source_connection(db, write=True, installing=True) as source:
             source.change(statement)
         db.save("source-installed", "1")

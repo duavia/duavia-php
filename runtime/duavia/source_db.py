@@ -9,32 +9,8 @@ import tempfile
 
 import pymysql
 from .db import Fault
-from .shape import name, require
-from .source_sqlserver import sqlserver_credentials, sqlserver_login
-
-
-def source_config(data):
-    require(type(data) is dict, "source-config")
-    driver = data.get("driver")
-    require(driver in ("mysql", "mysql-odbc", "mariadb", "postgresql", "sqlite", "oracle", "sqlserver"), "source-driver")
-    cfg = {"driver": driver, "writes": data.get("writes") is True}
-    if driver == "sqlite":
-        path = Path(data["database"])
-        require(path.is_absolute() and path.is_file(), "source-file")
-        return dict(cfg, database=str(path.resolve()))
-    if driver in ("mysql-odbc", "sqlserver"):
-        require(type(data.get("dsn")) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", data["dsn"]), "source-dsn")
-        credentials = sqlserver_credentials(data) if driver == "sqlserver" else {}
-        return dict(cfg, dsn=data["dsn"], **credentials)
-    for k in ("host", "database", "user", "password"):
-        require(isinstance(data.get(k), str) and data[k] and "\0" not in data[k], "source-config")
-        cfg[k] = data[k]
-    require(re.fullmatch(r"[a-zA-Z0-9._:-]{1,253}", cfg["host"])
-            and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", cfg["database"]), "source-host")
-    require(type(data["port"]) is int and 0 < data["port"] < 65536, "source-port")
-    ca = data.get("ca") or ""
-    require(type(ca) is str and (not ca or "BEGIN CERTIFICATE" in ca), "source-ca")
-    return dict(cfg, port=data["port"], ca=ca)
+from .shape import name
+from .source_sqlserver import sqlserver_login
 
 
 def connect(config):
@@ -164,7 +140,7 @@ class Source:
 
 
 @contextmanager
-def source_connection(db, *, write=False):
+def source_connection(db, *, write=False, installing=False):
     cfg = db.config["source"]
     if cfg.get("internal"):
         from .mysql_internal import internal_source
@@ -185,16 +161,24 @@ def source_connection(db, *, write=False):
             errors = (pymysql.MySQLError, sqlite3.Error)
     except ImportError as exc:
         raise Fault(503, "source-driver-missing") from exc
+    issue = "source-connect"
     try:
         with closing(connect(cfg)) as conn:
             source = Source(cfg, conn)
+            issue = "source-transaction"
             source.begin(write)
+            issue = "source-receipt" if write else "source-query"
             yield source
+            issue = "source-commit" if write else "source-transaction"
             conn.commit() if write else conn.rollback()
     except errors as exc:
         state = getattr(exc, "sqlstate", None) or str(exc.args[0] if exc.args else "")
+        if installing and (state.startswith("28") or state == "1045"):
+            raise Fault(422, "source-credentials") from exc
         if state.startswith("23") or isinstance(exc, (sqlite3.IntegrityError, pymysql.IntegrityError)):
             raise Fault(409, "source-constraint") from exc
-        raise Fault(503, "source-unavailable") from exc
+        raise Fault(503, issue if installing else "source-unavailable") from exc
+    except ssl.SSLError as exc:
+        raise Fault(503, "source-tls") from exc
     except OSError as exc:
-        raise Fault(503, "source-unavailable") from exc
+        raise Fault(503, issue if installing else "source-unavailable") from exc

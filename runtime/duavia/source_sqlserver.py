@@ -11,7 +11,7 @@ def sqlserver_credentials(data):
     pair = {key: data.get(key, "") for key in ("user", "password")}
     if all(value == "" for value in pair.values()):
         return {}
-    require(all(isinstance(value, str) and value and "\0" not in value for value in pair.values()), "invalid-credentials")
+    require(all(isinstance(value, str) and value and "\0" not in value for value in pair.values()), "source-credentials")
     return pair
 
 

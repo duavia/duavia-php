@@ -106,8 +106,18 @@ def dispatch(db, action, data):
     try:
         with _guard:
             return migrate(db, action, data)
-    except (pymysql.MySQLError, ssl.SSLError, OSError) as exc:
+    except ssl.SSLError as exc:
+        raise Fault(503, "mysql-tls") from exc
+    except pymysql.IntegrityError as exc:
+        raise Fault(409, "constraint") from exc
+    except pymysql.MySQLError as exc:
+        if exc.args and exc.args[0] == 1045:
+            raise Fault(422, "invalid-credentials") from exc
+        if exc.args and exc.args[0] in (1205, 1213):
+            raise Fault(409, "conflict") from exc
         raise Fault(503, "database-unavailable") from exc
+    except OSError as exc:
+        raise Fault(503, "file-open" if exc.filename else "database-unavailable") from exc
     except (KeyError, TypeError, ValueError) as malformed:
         raise Fault(422, "invalid-setup") from malformed
     finally:

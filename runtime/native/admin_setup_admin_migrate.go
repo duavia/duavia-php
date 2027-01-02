@@ -20,7 +20,7 @@ func (s *Server) adminMigrate(action string, body M, ready bool) (any, error) {
 	}
 	cfg = selected
 	if action!="uninstall" {
-		if err=s.checkBinlog(cfg);err!=nil{return nil,err}
+		if err=s.checkBinlog(cfg);err!=nil{return nil,setupFailure(err,"source-connect")}
 	}
 	pool, err := s.connect(cfg, installer)
 	if err != nil {

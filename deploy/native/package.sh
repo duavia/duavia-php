@@ -39,12 +39,28 @@ cat > "$output" <<'LAUNCHER'
 #!/bin/sh
 set -eu
 umask 077
+LAUNCHER
+cat "$core/deploy/native/help.sh" >> "$output"
+cat >> "$output" <<'LAUNCHER'
+
+issue=installer-archive
+dir=
+archive_exit(){
+    if [ -n "$dir" ]; then rm -rf "$dir" || :; fi
+    report_exit "$1"
+}
+trap 'archive_exit "$?"' EXIT
+require_tools mktemp awk tail tar gzip chmod rm dirname sh
 dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
 offset=$(awk '/^DUAVIA_ARCHIVE$/ {print NR+1; exit}' "$0")
+[ -n "$offset" ]
 tail -n +"$offset" "$0" | tar -xzf - -C "$dir"
 chmod -R a+rX "$dir"
 chmod 700 "$dir"
+[ -r "$dir/duavia" ]
+[ -x "$dir/dist/duavia" ]
+unset DUAVIA_PYTHON_CLI
+issue=
 sh "$dir/duavia" "$@"
 exit 0
 DUAVIA_ARCHIVE

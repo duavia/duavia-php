@@ -76,7 +76,13 @@ if (strlen($raw)>1048576) fail(413,'limit');
 if (strpos($path,'/setup/')===0) installation($path,$raw,$origin);
 if ($path==='/setup') {
     if (!in_array($origin,['https://localhost:8080','https://127.0.0.1:8080'],true) ||
-        is_file(getenv('DUAVIA_HOME').'/config')) fail(404,'not-found');
+        is_file(getenv('DUAVIA_HOME').'/config')) {
+        if ($method!=='GET') fail(404,'not-found');
+        http_response_code(404);
+        header('Content-Type: text/html; charset=utf-8');
+        echo str_replace('<body>', '<body data-setup-blocked>', file_get_contents(dirname(__DIR__).'/static/index.html'));
+        exit;
+    }
 } else {
     $settings = config();
     $api = strpos($path,'/api/')===0;

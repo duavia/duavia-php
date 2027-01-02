@@ -78,7 +78,7 @@ func (s *Server) checkBinlog(cfg M) error {
 	}
 	if err!=nil{return err}
 	defer db.Close()
-	version,err:=mysqlSourceVersion(db)
+	version,err:=mysqlSourceVersion(db,yes(source["internal"]))
 	if err!=nil{return err}
 	source["mysqlVersion"]=version.major*10000+version.minor*100+version.revision
 	cfg["source"]=source

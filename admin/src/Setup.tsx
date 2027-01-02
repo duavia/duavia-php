@@ -24,7 +24,8 @@ const icons=[ShieldCheck,FileKey,Database,Users,Cable,FileCode2]
 
 export function Setup(){
   const {lang,t}=useLocale()
-  const {alert,clear,report,invalid}=useInstallationError()
+  const blocked=document.body.hasAttribute('data-setup-blocked')
+  const {alert,clear,report,invalid}=useInstallationError(blocked?'not-found':undefined)
   const [step,go]=useState(0),[busy,wait]=useState(false)
   const [ddl,plan]=useState<string[]>([]),[enrollment,complete]=useState('')
   const [source,configure]=useState<Row>()
@@ -61,6 +62,7 @@ export function Setup(){
     }catch(e){report(e)}
     finally{wait(false)}
   }
+  if(blocked)return <Entry doc="bootstrap"><div className="form"><h1>{t('setup')}</h1>{alert}</div></Entry>
   const doc=enrollment?'enrollment':step===4&&source?sourceDoc(source.driver):steps[step]
   return <Entry doc={doc} steps={!enrollment&&<div className="progress" aria-label={t('setup')}>
     {steps.map((s,i)=><i key={s} className={i<=step?'done':''} aria-current={i===step?'step':undefined}/>)}

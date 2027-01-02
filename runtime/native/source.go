@@ -109,7 +109,7 @@ func caPool(cert string) *x509.CertPool {
 func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 	db, e := s.source(cfg)
 	if e != nil {
-		return nil, e
+		return nil, setupFailure(e, "source-connect")
 	}
 	defer db.Close()
 	driver := str(cfg["driver"])
@@ -123,7 +123,7 @@ func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 			driver = "mysql"
 			info, err := one(db, "SELECT VERSION() AS v")
 			if err != nil {
-				return nil, err
+				return nil, setupFailure(err, "source-query")
 			}
 			if strings.HasPrefix(str(info["v"]), "4.0.") {
 				suffix = " TYPE=InnoDB"
@@ -141,13 +141,13 @@ func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 		}
 	}
 	if e != nil {
-		return nil, e
+		return nil, setupFailure(e, "source-query")
 	}
 	result := metadata(tables, driver)
 	if yes(cfg["writes"]) && !yes(cfg["internal"]) && !s.exists("source-installed") && !s.exists("config") {
 		ddl := "CREATE TABLE ixl_receipts (request_id VARCHAR(96) PRIMARY KEY, payload " + kind + " NOT NULL)" + suffix
 		if install {
-			e = exec(db, ddl)
+			e = setupFailure(exec(db, ddl), "source-receipt")
 		} else {
 			result["ddl"] = ddl
 		}

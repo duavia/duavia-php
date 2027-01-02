@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/go-sql-driver/mysql"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -85,9 +87,38 @@ func (s *Server) setup(command, action string, body M) (any, error) {
 		}
 	}
 	value, err := s.adminMigrate(action, body, ready)
+	return value, setupFailure(err, "database-unavailable")
+}
+
+func setupFailure(err error, code string) error {
 	var known *Fault
-	if err != nil && !errors.As(err, &known) {
-		return nil, fault(503, "database-unavailable")
+	if err == nil || errors.As(err, &known) {
+		return err
 	}
-	return value, err
+	var sqlErr *mysql.MySQLError
+	if errors.As(err, &sqlErr) {
+		switch sqlErr.Number {
+		case 1062, 1451, 1452:
+			return fault(409, "constraint")
+		case 1205, 1213:
+			return fault(409, "conflict")
+		case 1045:
+			if code == "database-unavailable" {
+				return fault(422, "invalid-credentials")
+			}
+			return fault(422, "source-credentials")
+		}
+	}
+	var path *os.PathError
+	if errors.As(err, &path) {
+		switch path.Op {
+		case "open", "read":
+			code = "file-read"
+		case "remove", "unlink":
+			code = "file-remove"
+		default:
+			code = "file-write"
+		}
+	}
+	return fault(503, code)
 }

@@ -1,4 +1,5 @@
 export const auth = {
+  setupUnavailable: ["Setup is unavailable at this address.","Configurarea nu este disponibilă la această adresă.","Die Einrichtung ist unter dieser Adresse nicht verfügbar.","La configuration est indisponible à cette adresse.","La configuración no está disponible en esta dirección.","La configurazione non è disponibile a questo indirizzo."],
   enroll: ["Register a passkey","Înrolează o cheie de acces","Passkey registrieren","Enregistrer une clé d’accès","Registrar una clave de acceso","Registra una chiave di accesso"],
   signin: ["Sign in with a passkey","Intră cu cheia de acces","Mit Passkey anmelden","Connexion avec une clé d’accès","Entrar con clave de acceso","Accedi con chiave di accesso"],
   access: ["Access","Acces","Zugriff","Accès","Acceso","Accesso"],

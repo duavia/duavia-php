@@ -8,7 +8,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
-from host import BASE, CLI, DEPLOY, MASTER, ROOT, STATE, VENV, available, fail, store, wheel
+from host import BASE, CLI, DEPLOY, MASTER, ROOT, STATE, VENV, available, fail, package_entry, service_id, store, wheel
 
 UNIT = (Path("/etc/systemd/system") if ROOT else Path.home() / ".config/systemd/user") / "duavia.service"
 CONTROL = ["systemctl"] + ([] if ROOT else ["--user"])
@@ -25,7 +25,7 @@ def compose_command(*args):
 
 
 def compose(*args, **kwargs):
-    if args[0] == "up":
+    if args[0] in ("up", "pull"):
         result = run(*compose_command(*args), cwd=BASE, stderr=subprocess.PIPE, **kwargs)
         sys.stderr.buffer.write(result.stderr)
         return result
@@ -66,7 +66,7 @@ def prepare(mode, owner, upgrade=False):
                 fail("missing", "DUAVIA_NETWORK", issue="docker-network")
             store(BASE / ".env", "DUAVIA_NETWORK=" + network + "\nDUAVIA_EXTERNAL_NETWORK=true\n")
         with zipfile.ZipFile(CLI) as package:
-            compose_file = package.read("compose.yaml").decode()
+            compose_file = package_entry(package, "compose.yaml", text=True)
             if directory:
                 compose_file = compose_file.replace("    environment:\n",
                     "    environment:\n      DUAVIA_MYSQL_BINLOG_DIR: /run/duavia-binlog\n", 1)
@@ -91,7 +91,7 @@ def prepare(mode, owner, upgrade=False):
     if mode == "native" and systemd():
         UNIT.parent.mkdir(parents=True, exist_ok=True)
         if UNIT.exists() and ("WorkingDirectory=" + str(BASE) + "\n") not in UNIT.read_text():
-            fail("private", UNIT)
+            fail("private", UNIT, issue="service-start")
         user = f"User={owner[0]}\nGroup={owner[1]}" if ROOT else ""
         store(UNIT, f"""[Unit]
 Description=Duavia
@@ -120,12 +120,12 @@ WantedBy={'multi-user.target' if ROOT else 'default.target'}
 def portable_pid():
     if not PID.exists():
         return None
-    pid = int(PID.read_text())
+    pid = service_id(PID.read_text(), PID)
     path = Path("/proc") / str(pid) / "cmdline"
     if not path.exists():
         return None
     if path.read_bytes().split(b"\0")[:3] != [os.fsencode(PYTHON), b"-m", b"duavia"]:
-        fail("private", path)
+        fail("private", path, issue="installer-state")
     return pid
 
 
@@ -151,6 +151,7 @@ def start(mode, owner, recreate=False):
             process = subprocess.Popen([str(PYTHON), "-m", "duavia"], cwd=BASE, stdin=subprocess.DEVNULL,
                                        stdout=log, stderr=log, start_new_session=True, **native_options(owner))
         store(PID, str(process.pid))
+        return process
 
 
 def stop(mode, remove=False, disable=False):
@@ -173,7 +174,7 @@ def stop(mode, remove=False, disable=False):
                     break
                 time.sleep(1)
             else:
-                fail("busy", str(pid))
+                fail("busy", str(pid), issue="service-start")
         PID.unlink(missing_ok=True)
     if remove:
         DEPLOY.unlink()
@@ -185,7 +186,7 @@ def secrets_setup(owner):
             fail("missing", MASTER, issue="installer-key")
         store(MASTER, secrets.token_bytes(32), owner, 0o400)
     if MASTER.stat().st_size != 32:
-        fail("invalid", MASTER, issue="installer-key")
+        fail("invalid", MASTER, issue="installer-state")
     if not (STATE / "cli").is_file():
         store(STATE / "cli", secrets.token_urlsafe(48), owner)
     if not (STATE / "server.crt").is_file():
