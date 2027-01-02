@@ -73,8 +73,10 @@ static void restore(DB *db,J tables,int fd){
 void legacy_archive(J target,J login,J tables,int fd,bool importing){
     require(eq(val(target,"database"),val(config,"database"))&&exists("paused"),"backup-target");
     J cfg=clone(config);
-    put(cfg,"host",get(target,"host"));
-    put(cfg,"port",get(target,"port"));
+    if(!has(target,"mysqlSocket")){
+        put(cfg,"host",get(target,"host"));
+        put(cfg,"port",get(target,"port"));
+    }
     DB *db=connect_db(cfg,login);
     db->managed=false;
     J info=one(db,"SELECT DATABASE() AS db_name");

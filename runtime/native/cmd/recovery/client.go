@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"crypto/hmac"
 	"crypto/md5"
+	"encoding/csv"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -16,9 +17,10 @@ import (
 )
 
 type target struct {
-	Host     string `json:"host"`
-	Database string `json:"database"`
-	Port     int    `json:"port"`
+	Host        string `json:"host,omitempty"`
+	MySQLSocket string `json:"mysqlSocket,omitempty"`
+	Database    string `json:"database"`
+	Port        int    `json:"port,omitempty"`
 }
 
 type client struct {
@@ -30,31 +32,37 @@ type client struct {
 func newClient(cfg settings) client {
 	in := bufio.NewScanner(os.Stdin)
 	next := func() string { need(in.Scan()); return in.Text() }
-	host, database := next(), next()
-	valid := regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
-	need(valid.MatchString(host) && valid.MatchString(database))
-	port, err := strconv.Atoi(next())
-	check(err)
-	need(port > 0 && port <= 65535)
+	host, database, port := next(), next(), next()
 	user, password, ca := next(), next(), next()
-	need(user != "" && !strings.ContainsRune(user+password, 0))
-	if cfg.LegacyMysql {
-		need(cfg.Database==database)
-		cfg.Host,cfg.Port=host,json.Number(strconv.Itoa(port))
-		cfg.Runtime.User,cfg.Runtime.Password=user,password
-		if cfg.MySQLDsn!="" || ca=="" {
-			return client{target:target{host,database,port},legacy:&cfg}
+	valid := regexp.MustCompile("^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
+	need(valid.MatchString(database) && user != "" && !strings.ContainsRune(user+password, 0))
+	dest := target{Database: database, MySQLSocket: cfg.MySQLSocket}
+	if dest.MySQLSocket != "" {
+		need(host == dest.MySQLSocket && database == cfg.Database && port == "" && ca == "")
+		need(cfg.validSocket())
+	} else {
+		value, err := strconv.Atoi(port)
+		check(err)
+		need(valid.MatchString(host) && value > 0 && value <= 65535)
+		dest.Host, dest.Port = host, value
+		cfg.Host, cfg.Port = host, json.Number(strconv.Itoa(value))
+	}
+	var certificate []byte
+	if dest.MySQLSocket == "" && !(cfg.LegacyMysql && (cfg.MySQLDsn != "" || ca == "")) {
+		if strings.HasPrefix(ca, "~/") {
+			ca = filepath.Join(os.Getenv("HOME"), ca[2:])
 		}
+		path, err := filepath.EvalSymlinks(ca)
+		check(err)
+		certificate = read(path)
 	}
-	if strings.HasPrefix(ca, "~/") {
-		ca = filepath.Join(os.Getenv("HOME"), ca[2:])
-	}
-	ca, err = filepath.EvalSymlinks(ca)
-	check(err)
-	certificate := read(ca)
 	if cfg.LegacyMysql {
-		cfg.MySQLCa=string(certificate)
-		return client{target:target{host,database,port},legacy:&cfg}
+		need(cfg.Database == database)
+		cfg.Runtime.User, cfg.Runtime.Password = user, password
+		if certificate != nil {
+			cfg.MySQLCa = string(certificate)
+		}
+		return client{target: dest, legacy: &cfg}
 	}
 	dir, err := os.MkdirTemp(base, ".mysql-")
 	check(err)
@@ -68,19 +76,28 @@ func newClient(cfg settings) client {
 	if docker {
 		mount = "/run/client"
 	}
-	store(filepath.Join(dir, "ca.pem"), certificate, 0600, false)
+	options := map[string]string{"user": user, "password": password}
+	if dest.MySQLSocket != "" {
+		options["protocol"], options["socket"], options["ssl-mode"] = "SOCKET", dest.MySQLSocket, "DISABLED"
+		if docker {
+			options["socket"] = containerSocket
+		}
+	} else {
+		store(filepath.Join(dir, "ca.pem"), certificate, 0600, false)
+		options["host"], options["port"] = dest.Host, strconv.Itoa(dest.Port)
+		options["protocol"], options["ssl-mode"], options["ssl-ca"] = "TCP", "VERIFY_IDENTITY", filepath.Join(mount, "ca.pem")
+	}
 	escape := strings.NewReplacer("\\", "\\\\", "\"", "\\\"", "\n", "\\n", "\r", "\\r", "\t", "\\t")
 	config := "[client]\n"
-	for name, value := range map[string]string{
-		"host": host, "port": strconv.Itoa(port), "user": user, "password": password,
-		"protocol": "TCP", "ssl-mode": "VERIFY_IDENTITY", "ssl-ca": filepath.Join(mount, "ca.pem"),
-	} {
+	for name, value := range options {
 		config += name + "=\"" + escape.Replace(value) + "\"\n"
 	}
 	store(filepath.Join(dir, "client.cnf"), []byte(config), 0600, false)
 	ready = true
-	return client{target:target{host, database, port},dir:dir,mount:mount}
+	return client{target: dest, dir: dir, mount: mount}
 }
+
+const containerSocket = "/run/duavia-mysql.sock"
 
 func (c client) command(program string, options ...string) *exec.Cmd {
 	args := []string{"--defaults-file=" + filepath.Join(c.mount, "client.cnf")}
@@ -97,8 +114,15 @@ func (c client) command(program string, options ...string) *exec.Cmd {
 				}
 			}
 		}
-		args = append([]string{"run", "--rm", "-i", "--network", network, "--add-host", "host.docker.internal:host-gateway",
-			"-v", c.dir + ":/run/client:ro,Z", "--entrypoint", program, "mysql:8.4"}, args...)
+		transport := []string{"--network", network, "--add-host", "host.docker.internal:host-gateway"}
+		if c.MySQLSocket != "" {
+			var value strings.Builder
+			mount := csv.NewWriter(&value)
+			check(mount.WriteAll([][]string{{"type=bind", "src=" + c.MySQLSocket, "dst=" + containerSocket, "readonly"}}))
+			transport = []string{"--network", "none", "--mount", strings.TrimSuffix(value.String(), "\n")}
+		}
+		baseArgs := append([]string{"run", "--rm", "-i"}, transport...)
+		args = append(append(baseArgs, "-v", c.dir + ":/run/client:ro,Z", "--entrypoint", program, "mysql:8.4"), args...)
 		program = "docker"
 	}
 	cmd := exec.Command(program, append(args, options...)...)

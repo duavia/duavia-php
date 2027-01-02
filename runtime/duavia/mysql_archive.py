@@ -69,6 +69,11 @@ def archive():
         cfg = db.config
         target = request["target"]
         require(cfg.get("legacyMysql") and db.exists("paused") and cfg["database"] == target["database"], "backup-target")
+        if "mysqlSocket" in target:
+            for field in ("host", "port", "mysqlCa", "mysqlDsn"):
+                cfg.pop(field, None)
+        else:
+            cfg.pop("mysqlSocket", None)
         cfg.update(target)
         if request.get("ca") and not cfg.get("mysqlDsn"):
             cfg["mysqlCa"] = request["ca"]

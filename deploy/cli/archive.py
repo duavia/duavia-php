@@ -46,27 +46,35 @@ def client(mode, restore=None, legacy=False):
     target = {}
     for field in ("host", "database"):
         target[field] = input(msg(field) + " > ")
-        if not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", target[field]):
+        if field == "host" and target[field].startswith("/"):
+            path = target.pop(field)
+            if not Path(path).is_socket():
+                fail("missing", path, issue="mysql-connection")
+            target["mysqlSocket"] = path
+        elif not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*", target[field]):
             fail("missing", field, issue="mysql-connection")
-    try:
-        target["port"] = int(input("Port [3306] > ") or "3306")
-    except ValueError as error:
-        raise SystemExit(guided(str(error), "mysql-connection")) from error
+    socket = target.get("mysqlSocket")
+    if not socket:
+        try:
+            target["port"] = int(input("Port [3306] > ") or "3306")
+        except ValueError as error:
+            raise SystemExit(guided(str(error), "mysql-connection")) from error
     if restore and target != restore["target"]:
         fail("invalid", target["database"])
     auth = credentials()
-    certificate = input(msg("ca") + " > ")
+    certificate = "" if socket else input(msg("ca") + " > ")
     if legacy:
         ca = Path(certificate).expanduser().read_text() if certificate else None
         yield dict(auth=auth, ca=ca, target=target, restore=bool(restore)), target
         return
     ca = Path(certificate).expanduser().resolve()
-    if not ca.is_file():
+    if not socket and not ca.is_file():
         fail("missing", ca, issue="setup-ca")
     program = "mysql" if restore else "mysqldump"
     with tempfile.TemporaryDirectory(dir=BASE) as folder:
         private = Path(folder)
-        shutil.copyfile(ca, private / "ca.pem")
+        if not socket:
+            shutil.copyfile(ca, private / "ca.pem")
         prefix = []
         mount = private
         if mode == "docker":
@@ -76,14 +84,20 @@ def client(mode, restore=None, legacy=False):
                     if line.startswith("DUAVIA_NETWORK="):
                         network = line.partition("=")[2]
             mount = Path("/run/client")
-            prefix = ["docker", "run", "--rm", "-i", "--network", network, "--add-host", "host.docker.internal:host-gateway",
-                      "-v", str(private) + ":/run/client:ro,Z", "--entrypoint", program, "mysql:8.4"]
+            transport = (["--network", "none", "-v", socket + ":/run/mysql.sock:ro"] if socket else
+                         ["--network", network, "--add-host", "host.docker.internal:host-gateway"])
+            prefix = ["docker", "run", "--rm", "-i", *transport, "-v", str(private) + ":/run/client:ro,Z",
+                      "--entrypoint", program, "mysql:8.4"]
         elif not available(program):
             fail("missing", program + " 8.4", issue="host-tools")
         else:
             prefix = [program]
-        values = {**auth, "host": target["host"], "port": str(target["port"]), "protocol": "TCP",
-                  "ssl-mode": "VERIFY_IDENTITY", "ssl-ca": str(mount / "ca.pem")}
+        if socket:
+            values = {**auth, "socket": "/run/mysql.sock" if mode == "docker" else socket,
+                      "protocol": "SOCKET", "ssl-mode": "DISABLED"}
+        else:
+            values = {**auth, "host": target["host"], "port": str(target["port"]), "protocol": "TCP",
+                      "ssl-mode": "VERIFY_IDENTITY", "ssl-ca": str(mount / "ca.pem")}
         options = "[client]\n" + "".join(k + "=" + json.dumps(v, ensure_ascii=False) + "\n" for k, v in values.items())
         store(private / "client.cnf", options)
         yield prefix + ["--defaults-file=" + str(mount / "client.cnf")], target

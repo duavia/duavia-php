@@ -1,6 +1,8 @@
 #include "worker.h"
 #include <signal.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 _Noreturn void fail(const char *error) {
@@ -29,12 +31,28 @@ static int ca_bundle(MYSQL *db, const char *pem) {
     return fd;
 }
 
+static const char *socket_path(Json *cfg) {
+    Json *value;
+    if (!json_object_object_get_ex(cfg, "mysqlSocket", &value)) return NULL;
+    if (!json_object_is_type(value, json_type_string)) fail("mysql-socket");
+    const char *path = json_object_get_string(value);
+    struct stat status;
+    if (!path || *path != '/' || strlen(path) != (size_t)json_object_get_string_len(value) ||
+        strlen(path) >= sizeof(((struct sockaddr_un *)0)->sun_path) || strpbrk(path, "\r\n;") ||
+        json_object_object_get_ex(cfg, "host", &value) || json_object_object_get_ex(cfg, "port", &value) ||
+        json_object_object_get_ex(cfg, "mysqlCa", &value) || json_object_object_get_ex(cfg, "mysqlDsn", &value) ||
+        json_object_object_get_ex(cfg, "ca", &value) || stat(path, &status) || !S_ISSOCK(status.st_mode))
+        fail("mysql-socket");
+    return path;
+}
+
 static MYSQL *connect_source(struct json_object *cfg) {
+    const char *socket = socket_path(cfg);
     MYSQL *db = mysql_init(NULL);
     if (!db) fail("client initialization failed");
-    unsigned protocol = MYSQL_PROTOCOL_TCP, timeout = 5, read_timeout = 20;
+    unsigned protocol = socket ? MYSQL_PROTOCOL_SOCKET : MYSQL_PROTOCOL_TCP, timeout = 5, read_timeout = 20;
     unsigned long packet = 1024UL * 1024 * 1024;
-    my_bool yes = 1, no = 0;
+    my_bool tls = !socket, no = 0;
     option(db, MYSQL_OPT_PROTOCOL, &protocol);
     option(db, MYSQL_OPT_CONNECT_TIMEOUT, &timeout);
     option(db, MYSQL_OPT_WRITE_TIMEOUT, &timeout);
@@ -42,16 +60,19 @@ static MYSQL *connect_source(struct json_object *cfg) {
     option(db, MYSQL_OPT_MAX_ALLOWED_PACKET, &packet);
     option(db, MYSQL_OPT_RECONNECT, &no);
     option(db, MYSQL_SET_CHARSET_NAME, "utf8mb4");
-    option(db, MYSQL_OPT_SSL_ENFORCE, &yes);
-    option(db, MYSQL_OPT_SSL_VERIFY_SERVER_CERT, &yes);
-    int fd = ca_bundle(db, setting(cfg, "ca"));
-    if (!mysql_real_connect(db, setting(cfg, "host"), setting(cfg, "user"),
-                            setting(cfg, "password"), NULL, integer(cfg, "port", 1, 65535),
-                            NULL, CLIENT_SSL))
-        fail("TLS connection failed");
+    option(db, MYSQL_OPT_SSL_ENFORCE, &tls);
+    option(db, MYSQL_OPT_SSL_VERIFY_SERVER_CERT, &tls);
+    int fd = socket ? -1 : ca_bundle(db, setting(cfg, "ca"));
+    if (!mysql_real_connect(db, socket ? "localhost" : setting(cfg, "host"), setting(cfg, "user"),
+                            setting(cfg, "password"), NULL, socket ? 0 : integer(cfg, "port", 1, 65535),
+                            socket, socket ? 0 : CLIENT_SSL)) {
+        if (!socket) fail("TLS connection failed");
+        if (mysql_errno(db) == 1045) fail("invalid-credentials");
+        fail(mysql_errno(db) == 2002 ? "mysql-socket" : "database-unavailable");
+    }
     if (fd >= 0) close(fd);
     const char *cipher = mysql_get_ssl_cipher(db);
-    if (!cipher || !*cipher) fail("TLS required");
+    if (!socket && (!cipher || !*cipher)) fail("TLS required");
     return db;
 }
 

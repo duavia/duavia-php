@@ -86,15 +86,17 @@ static J source_config(J source){
 }
 
 J adm_config(J body){
-    J cfg=adm_clean(body,"language database port host serverId mysqlCa adminOrigin apiOrigin");
+    const char *socket_path=mysql_socket_path(body);
+    J cfg=adm_clean(body,socket_path?"language database mysqlSocket serverId adminOrigin apiOrigin":
+        "language database port host serverId mysqlCa adminOrigin apiOrigin");
     require(adm_in(adm_string(cfg,"language"),"en ro de fr it es"),"language");
     const char *adminHost=origin(cfg,"adminOrigin"),*apiHost=origin(cfg,"apiOrigin");
     require(!eq(adminHost,apiHost),"separate-origins");
     check_certificate(body,adminHost);
-    require(adm_num(get(body,"port"),1,65535)&&adm_num(get(body,"serverId"),1,UINT32_MAX),"invalid-port-or-id");
-    require(adm_match(adm_string(body,"host"),"[A-Za-z0-9._:-]{1,253}")&&
+    require((socket_path||adm_num(get(body,"port"),1,65535))&&adm_num(get(body,"serverId"),1,UINT32_MAX),"invalid-port-or-id");
+    require((socket_path||adm_match(adm_string(body,"host"),"[A-Za-z0-9._:-]{1,253}"))&&
             adm_match(adm_string(body,"database"),"[A-Za-z0-9._-]{1,57}"),"mysql-host");
-    check_ca(adm_string(cfg,"mysqlCa"),"mysql-ca");
+    if(!socket_path)check_ca(adm_string(cfg,"mysqlCa"),"mysql-ca");
     if(*val(body,"mysqlDsn")){
         require(adm_match(adm_string(body,"mysqlDsn"),"[A-Za-z0-9._-]{1,64}"),"mysql-dsn");
         put(cfg,"mysqlDsn",get(body,"mysqlDsn"));

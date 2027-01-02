@@ -88,6 +88,7 @@ bool running(void);
 void reload_config(void);
 
 DB *connect_db(J cfg,J login);
+const char *mysql_socket_path(J cfg);
 const char *mysql_status(J cfg);
 const char *mysql_identity(J cfg);
 char *mysql_schema(const char *data,int version);

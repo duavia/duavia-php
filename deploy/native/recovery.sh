@@ -77,9 +77,12 @@ recovery() (
     fi
     if [ "$command" = restore ]; then invoke_recovery verify "$archive_path"; fi
     before=$(request status '{}' | invoke_recovery status)
-    printf 'MySQL host > '; IFS= read -r db_host
+    printf 'MySQL host / Unix socket > '; IFS= read -r db_host
     printf 'Database > '; IFS= read -r db_name
-    printf 'Port [3306] > '; IFS= read -r db_port
+    case "$db_host" in
+        /*) db_port= ; [ -S "$db_host" ] || exit 2 ;;
+        *) printf 'Port [3306] > '; IFS= read -r db_port; db_port=${db_port:-3306} ;;
+    esac
     printf 'User > '; IFS= read -r db_user
     printf 'Password > '
     trap 'stty echo; exit 1' INT TERM HUP
@@ -87,12 +90,14 @@ recovery() (
     if ! IFS= read -r db_password; then stty echo; exit 1; fi
     stty echo
     trap - INT TERM HUP
-    printf '\nMySQL CA > '; IFS= read -r db_ca
+    printf '\n'
+    db_ca=
+    if [ -n "$db_port" ]; then printf 'MySQL CA > '; IFS= read -r db_ca; fi
     request pause '{}' >/dev/null
     if [ "$command" = restore ]; then
         if [ "$mode" = docker ]; then compose stop duavia; else stop_service; fi
     fi
-    printf '%s\n' "$db_host" "$db_name" "${db_port:-3306}" "$db_user" "$db_password" "$db_ca" |
+    printf '%s\n' "$db_host" "$db_name" "$db_port" "$db_user" "$db_password" "$db_ca" |
         invoke_recovery "$command" "$archive_path"
     unset db_password
     if [ "$command" = restore ]; then

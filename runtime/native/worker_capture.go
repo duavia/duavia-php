@@ -90,9 +90,14 @@ func (s *Server) workerCapture(ctx context.Context) (err error) {
 	}
 	cfg := s.Config
 	credentials := obj(cfg["cdc"])
-	channel, err := s.workerStart(run, M{"mode": "capture", "host": cfg["host"], "port": cfg["port"],
-		"database": cfg["database"], "user": credentials["user"], "password": credentials["password"],
-		"ca": str(cfg["mysqlCa"]), "serverId": cfg["serverId"], "file": point["binlog_file"], "pos": num(point["binlog_pos"])})
+	request := M{"mode": "capture", "database": cfg["database"], "user": credentials["user"],
+		"password": credentials["password"], "serverId": cfg["serverId"], "file": point["binlog_file"], "pos": num(point["binlog_pos"])}
+	if socket := str(cfg["mysqlSocket"]); socket != "" {
+		request["mysqlSocket"] = socket
+	} else {
+		request["host"], request["port"], request["ca"] = cfg["host"], cfg["port"], str(cfg["mysqlCa"])
+	}
+	channel, err := s.workerStart(run, request)
 	if err != nil {
 		return err
 	}

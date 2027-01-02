@@ -139,24 +139,31 @@ function database(array $config): PDO
         return $db;
     }
     $mysql = PHP_VERSION_ID >= 80400 ? 'Pdo\Mysql::ATTR_' : 'PDO::MYSQL_ATTR_';
-    $ca = empty($config['mysqlCa']) ? (ini_get('openssl.cafile') ?: openssl_get_cert_locations()['default_cert_file'])
-                                   : $home.'/mysql-ca.pem';
-    if (!is_readable($ca)) fail(503);
     $options = [PDO::ATTR_EMULATE_PREPARES=>$version < 40103,PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
-        constant($mysql.'FOUND_ROWS')=>true,constant($mysql.'SSL_CA')=>$ca];
+        constant($mysql.'FOUND_ROWS')=>true];
     if ($version >= 40103) $options[constant($mysql.'INIT_COMMAND')] = "SET time_zone='+00:00'";
-    if (defined($mysql.'SSL_VERIFY_SERVER_CERT')) {
-        $options[constant($mysql.'SSL_VERIFY_SERVER_CERT')] = true;
-    } elseif (defined($mysql.'READ_DEFAULT_FILE') && is_readable($home.'/mysql-verify.cnf')) {
-        $options[constant($mysql.'READ_DEFAULT_FILE')] = $home.'/mysql-verify.cnf';
+    $socket = $config['mysqlSocket'] ?? null;
+    if ($socket !== null) {
+        $endpoint = "unix_socket=$socket";
     } else {
-        fail(503);
+        $endpoint = "host={$config['host']};port={$config['port']}";
+        $ca = empty($config['mysqlCa']) ? (ini_get('openssl.cafile') ?: openssl_get_cert_locations()['default_cert_file'])
+                                       : $home.'/mysql-ca.pem';
+        if (!is_readable($ca)) fail(503);
+        $options[constant($mysql.'SSL_CA')] = $ca;
+        if (defined($mysql.'SSL_VERIFY_SERVER_CERT')) {
+            $options[constant($mysql.'SSL_VERIFY_SERVER_CERT')] = true;
+        } elseif (defined($mysql.'READ_DEFAULT_FILE') && is_readable($home.'/mysql-verify.cnf')) {
+            $options[constant($mysql.'READ_DEFAULT_FILE')] = $home.'/mysql-verify.cnf';
+        } else {
+            fail(503);
+        }
     }
-    $db = new DuaviaDatabase("mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset=$charset",
+    $db = new DuaviaDatabase("mysql:$endpoint;dbname={$config['database']};charset=$charset",
         $login['user'],$login['password'],$options);
     $db->version = $version;
     $db->legacy = !empty($config['legacyMysql']);
     $status = $version < 50002 ? "SHOW STATUS LIKE 'Ssl_cipher'" : "SHOW SESSION STATUS LIKE 'Ssl_cipher'";
-    if (!$db->query($status)->fetchColumn(1)) fail(503);
+    if ($socket === null && !$db->query($status)->fetchColumn(1)) fail(503);
     return $db;
 }

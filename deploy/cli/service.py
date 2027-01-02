@@ -8,6 +8,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
+from mysql_mounts import binlog_dir, configure_binlog, mount_socket
 from host import BASE, CLI, DEPLOY, MASTER, ROOT, STATE, VENV, available, fail, package_entry, service_id, store, wheel
 
 UNIT = (Path("/etc/systemd/system") if ROOT else Path.home() / ".config/systemd/user") / "duavia.service"
@@ -39,24 +40,6 @@ def systemd():
                           stderr=subprocess.DEVNULL).returncode == 0
 
 
-def binlog_dir():
-    location = BASE / "mysql-binlog-dir"
-    if location.exists():
-        return location.read_text()
-    return ""
-
-
-def configure_binlog():
-    value = os.getenv("DUAVIA_MYSQL_BINLOG_DIR") or binlog_dir()
-    if not value:
-        return ""
-    directory = Path(value).resolve()
-    if not directory.is_dir() or directory == Path("/") or not re.fullmatch(r"/[A-Za-z0-9._/-]+", str(directory)):
-        fail("missing", "DUAVIA_MYSQL_BINLOG_DIR", issue="local-binlog")
-    store(BASE / "mysql-binlog-dir", str(directory))
-    return str(directory)
-
-
 def prepare(mode, owner, upgrade=False):
     directory = configure_binlog()
     if mode == "docker":
@@ -72,7 +55,7 @@ def prepare(mode, owner, upgrade=False):
                     "    environment:\n      DUAVIA_MYSQL_BINLOG_DIR: /run/duavia-binlog\n", 1)
                 compose_file = compose_file.replace("    volumes:\n",
                     f"    volumes:\n      - {directory}:/run/duavia-binlog:ro\n", 1)
-            store(BASE / "compose.yaml", compose_file)
+            store(BASE / "compose.yaml", mount_socket(compose_file))
         if (upgrade or not DEPLOY.exists()) and "pull_policy: never" not in (BASE / "compose.yaml").read_text():
             compose("pull")
     elif not DEPLOY.exists() or upgrade:

@@ -111,6 +111,9 @@ func Charset(version int) string {
 func Open(cfg *mysql.Config, dsn string, version int) (*sql.DB,error) {
 	var raw driver.Connector
 	if dsn != "" {
+		if cfg.Net == "unix" {
+			return nil, errors.New("mysql-socket")
+		}
 		if version>=80000 {return nil,errors.New("source-dsn")}
 		escape := func(value string)string{return "{"+strings.ReplaceAll(value,"}","}}")+"}"}
 		name := "DSN="+dsn+";UID="+escape(cfg.User)+";PWD="+escape(cfg.Passwd)

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/duavia/duavia-core/runtime/native/mysqlcompat"
 )
 
 func admCheck(ok bool, code string) {
@@ -114,13 +116,29 @@ func admSource(value any) M {
 	return output
 }
 
+func validMySQLSocket(config M) bool {
+	for _, name := range []string{"host", "port", "mysqlCa", "mysqlDsn"} {
+		if _, present := config[name]; present {
+			return false
+		}
+	}
+	return mysqlcompat.ValidSocket(admText(config["mysqlSocket"]))
+}
+
 func admConfig(body M) M {
 	config := M{}
-	if body["mysqlDsn"] != nil && body["mysqlDsn"] != "" {
-		admCheck(admMatches("[a-zA-Z0-9._-]{1,64}",body["mysqlDsn"]), "source-dsn")
-		config["mysqlDsn"] = body["mysqlDsn"]
+	socket, local := body["mysqlSocket"]
+	if local {
+		admCheck(validMySQLSocket(body), "mysql-socket")
+		config["mysqlSocket"] = socket
+	} else {
+		if body["mysqlDsn"] != nil && body["mysqlDsn"] != "" {
+			admCheck(admMatches("[a-zA-Z0-9._-]{1,64}", body["mysqlDsn"]), "source-dsn")
+			config["mysqlDsn"] = body["mysqlDsn"]
+		}
+		config["host"], config["port"], config["mysqlCa"] = body["host"], body["port"], body["mysqlCa"]
 	}
-	for _, name := range []string{"language", "database", "port", "host", "serverId", "mysqlCa"} {
+	for _, name := range []string{"language", "database", "serverId"} {
 		config[name] = body[name]
 	}
 	admCheck(slices.Contains([]string{"en", "ro", "de", "fr", "it", "es"}, admText(body["language"])), "language")
@@ -133,8 +151,8 @@ func admConfig(body M) M {
 	leaf, err := x509.ParseCertificate(cert.Certificate[0])
 	admCheck(err == nil && leaf.VerifyHostname(admin) == nil, "certificate-host")
 	admCheck(!time.Now().Before(leaf.NotBefore) && time.Now().Before(leaf.NotAfter), "certificate-expired")
-	admCheck(admNumber(body["port"], 1, 65535) && admNumber(body["serverId"], 1, 4294967295), "invalid-port-or-id")
-	admCheck(admMatches("[A-Za-z0-9._:-]{1,253}", body["host"]) &&
+	admCheck((local || admNumber(body["port"], 1, 65535)) && admNumber(body["serverId"], 1, 4294967295), "invalid-port-or-id")
+	admCheck((local || admMatches("[A-Za-z0-9._:-]{1,253}", body["host"])) &&
 		admMatches("[A-Za-z0-9._-]{1,57}", body["database"]), "mysql-host")
 	if body["mysqlCa"] != nil && body["mysqlCa"] != "" {
 		admCheck(x509.NewCertPool().AppendCertsFromPEM([]byte(admText(body["mysqlCa"]))), "mysql-ca")

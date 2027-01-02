@@ -33,10 +33,13 @@ func binaryLogStatus(cfg M) string {
 }
 
 func mysqlOrigin(cfg M) string {
-	return digest(str(cfg["host"])+":"+str(cfg["port"])+"/"+str(cfg["database"]))
+	return digest(mysqlcompat.Origin(str(cfg["host"]), str(cfg["port"]), str(cfg["mysqlSocket"]), str(cfg["database"])))
 }
 
 func (s *Server) selectMysql(config,login M,ready bool) (M,error) {
+	if _, local := config["mysqlSocket"]; ready && local && !validMySQLSocket(config) {
+		return nil, fault(422, "mysql-socket")
+	}
 	cfg:=maps.Clone(config)
 	probe:=maps.Clone(cfg)
 	probe["probe"]=true
@@ -58,8 +61,12 @@ func (s *Server) selectMysql(config,login M,ready bool) (M,error) {
 	if legacy && (cfg["source"]==nil || yes(obj(cfg["source"])["internal"])) {
 		account:=obj(cfg["runtime"])
 		source:=M{"internal":true,"driver":"mysql","writes":true,"legacyMysql":true,"mysqlVersion":version,
-			"database":cfg["database"],"host":cfg["host"],"port":cfg["port"],"ca":cfg["mysqlCa"],
-			"user":account["user"],"password":account["password"]}
+			"database":cfg["database"], "user":account["user"],"password":account["password"]}
+		if socket := str(cfg["mysqlSocket"]); socket != "" {
+			source["mysqlSocket"] = socket
+		} else {
+			source["host"], source["port"], source["ca"] = cfg["host"], cfg["port"], cfg["mysqlCa"]
+		}
 		if str(cfg["mysqlDsn"])!="" {
 			source["driver"],source["dsn"]="mysql-odbc",cfg["mysqlDsn"]
 		}

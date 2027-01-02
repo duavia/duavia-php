@@ -55,9 +55,6 @@ func (s *Server) start() error {
 		return e
 	}
 	s.state = M{"connector": s.Connector, "exclusive": false, "mysql": false, "cdc": "stopped", "cdc_lag_ms": 0}
-	if e = s.save("mysql-verify.cnf", "[client]\nprotocol=TCP\nssl-mode=VERIFY_IDENTITY\n"); e != nil {
-		return e
-	}
 	web, e := s.web()
 	if e != nil {
 		return e

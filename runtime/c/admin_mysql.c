@@ -5,7 +5,7 @@ static void internal_source(J cfg,int version){
     if(get(cfg,"source")&&!yes(get(get(cfg,"source"),"internal")))return;
     bool dsn=*val(cfg,"mysqlDsn")!=0;
     J login=get(cfg,"runtime");
-    J source=adm_clean(cfg,"host port database mysqlCa mysqlDsn");
+    J source=adm_clean(cfg,has(cfg,"mysqlSocket")?"mysqlSocket database":"host port database mysqlCa mysqlDsn");
     put(source,"driver",txt(dsn?"mysql-odbc":"mysql"));
     put(source,"user",get(login,"user"));
     put(source,"password",get(login,"password"));

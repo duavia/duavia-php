@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -22,6 +24,7 @@ type config struct {
 	dispatchRequest
 	Mode     string `json:"mode"`
 	Host     string `json:"host"`
+	MySQLSocket *string `json:"mysqlSocket"`
 	Port     uint16 `json:"port"`
 	User     string `json:"user"`
 	Password string `json:"password"`
@@ -40,7 +43,20 @@ func run() error {
 	}
 	switch c.Mode {
 	case "capture":
-		if c.Host == "" || c.Port == 0 || c.User == "" || c.Database == "" ||
+		if c.MySQLSocket != nil {
+			socket := *c.MySQLSocket
+			if c.Host != "" || c.Port != 0 || c.CA != "" || !filepath.IsAbs(socket) ||
+				len(socket) > 107 || strings.ContainsAny(socket, "\x00\r\n;") {
+				return errors.New("mysql-socket")
+			}
+			info, err := os.Stat(socket)
+			if err != nil || info.Mode()&os.ModeSocket == 0 {
+				return errors.New("mysql-socket")
+			}
+		} else if c.Host == "" || c.Port == 0 {
+			return errors.New("invalid connector configuration")
+		}
+		if c.User == "" || c.Database == "" ||
 			c.ServerID == 0 || c.Pos < 4 || !validFilename(c.File) {
 			return errors.New("invalid connector configuration")
 		}
@@ -57,25 +73,35 @@ func run() error {
 }
 
 func subscribe(c config, wire *protocol) error {
-	security := &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}
-	if c.CA != "" {
-		security.RootCAs = x509.NewCertPool()
-		if !security.RootCAs.AppendCertsFromPEM([]byte(c.CA)) {
-			return errors.New("invalid certificate authority")
+	dialer := net.Dialer{Timeout: 5 * time.Second}
+	dial := dialer.DialContext
+	host := c.Host
+	var security *tls.Config
+	if c.MySQLSocket != nil {
+		host = *c.MySQLSocket
+		dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", host)
+		}
+	} else {
+		security = &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}
+		if c.CA != "" {
+			security.RootCAs = x509.NewCertPool()
+			if !security.RootCAs.AppendCertsFromPEM([]byte(c.CA)) {
+				return errors.New("invalid certificate authority")
+			}
 		}
 	}
-	dialer := net.Dialer{Timeout: 5 * time.Second}
 	output := newOutput(c, wire)
 	syncer := replication.NewBinlogSyncer(replication.BinlogSyncerConfig{
 		Flavor:              "mysql",
 		ServerID:            c.ServerID,
-		Host:                c.Host,
+		Host:                host,
 		Port:                c.Port,
 		User:                c.User,
 		Password:            c.Password,
 		Charset:             "utf8mb4",
 		TLSConfig:           security,
-		Dialer:              dialer.DialContext,
+		Dialer:              dial,
 		HeartbeatPeriod:     2 * time.Second,
 		ReadTimeout:         20 * time.Second,
 		VerifyChecksum:      true,

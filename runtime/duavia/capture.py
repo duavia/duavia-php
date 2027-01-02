@@ -21,7 +21,7 @@ class Capture:
 
     def connection(self):
         cfg = self.db.config
-        return dict(host=cfg["host"], port=int(cfg["port"]), ssl=self.db.tls(), charset="utf8mb4",
+        return dict(**self.db.mysql_transport(), charset="utf8mb4",
                     user=cfg["cdc"]["user"], password=cfg["cdc"]["password"], connect_timeout=5, read_timeout=20)
 
     def initialize(self):

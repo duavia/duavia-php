@@ -110,14 +110,18 @@ func mysqlClient(config, login M) *mysql.Config {
 	if !yes(config["probe"]) {
 		cfg.Apply(mysql.Charset(mysqlcompat.Charset(num(config["mysqlVersion"])), ""))
 	}
-	cfg.Net = "tcp"
-	cfg.Addr = net.JoinHostPort(str(config["host"]), str(config["port"]))
 	cfg.User = str(login["user"])
 	cfg.Passwd = str(login["password"])
 	cfg.DBName = str(config["database"])
 	cfg.Timeout = 6 * time.Second
 	cfg.ReadTimeout = 270 * time.Second
 	cfg.WriteTimeout = 30 * time.Second
+	if socket := str(config["mysqlSocket"]); socket != "" {
+		cfg.Net, cfg.Addr = "unix", socket
+		return cfg
+	}
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(str(config["host"]), str(config["port"]))
 	cfg.TLS = &tls.Config{ServerName: str(config["host"]), MinVersion: tls.VersionTLS12}
 	if ca := str(config["mysqlCa"]); ca != "" {
 		cfg.TLS.RootCAs = x509.NewCertPool()
@@ -158,6 +162,16 @@ var activeVersion atomic.Int64
 
 func apiExternalSource() bool { return independent.Load() }
 func (s *Server) configure(config M) error {
+	if _, local := config["mysqlSocket"]; local {
+		if !validMySQLSocket(config) {
+			return fault(422, "mysql-socket")
+		}
+		if err := s.remove("mysql-verify.cnf"); err != nil {
+			return err
+		}
+	} else if err := s.save("mysql-verify.cnf", "[client]\nprotocol=TCP\nssl-mode=VERIFY_IDENTITY\n"); err != nil {
+		return err
+	}
 	sqlDB, e := s.connect(config, obj(config["runtime"]))
 	if e != nil {
 		return e

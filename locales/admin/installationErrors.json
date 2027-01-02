@@ -7,7 +7,7 @@
   "setup-passkey": ["passkey","login","busy","scope"],
   "setup-request": ["invalid-setup","invalid-body","language","invalid-cli","not-found","http-error","unsupported-encoding","invalid-request","invalid-json","invalid-input","invalid-field","invalid-kind","invalid","duplicate-key"],
   "setup-ca": ["mysql-ca","source-ca","source-tls","mysql-tls"],
-  "mysql-connection": ["database-unavailable","mysql-host","mysql-source","mysql-cdc","mysql"],
+  "mysql-connection": ["database-unavailable","mysql-host","mysql-socket","mysql-source","mysql-cdc","mysql"],
   "mysql-grants": ["invalid-credentials","distinct-logins","trigger-creation-disabled","migration-credential-required","grant-"],
   "mysql-version": ["mysql-version"],
   "mysql-binlog": ["binlog-settings","binlog-disabled"],

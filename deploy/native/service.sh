@@ -62,6 +62,16 @@ prepare_service(){
             sed -i -e '/^    environment:$/a\      DUAVIA_MYSQL_BINLOG_DIR: /run/duavia-binlog' \
                 -e "/^    volumes:$/a\\      - $binlog_dir:/run/duavia-binlog:ro" "$base/compose.yaml"
         fi
+        issue=mysql-connection
+        mysql_socket=${DUAVIA_MYSQL_SOCKET:-}
+        if [ -z "$mysql_socket" ] && [ -f "$base/mysql-socket" ]; then mysql_socket=$(cat "$base/mysql-socket"); fi
+        if [ -n "$mysql_socket" ]; then
+            case "$mysql_socket" in *[!A-Za-z0-9._/-]*) exit 2 ;; /*) ;; *) exit 2 ;; esac
+            [ -S "$mysql_socket" ] && [ "${#mysql_socket}" -le 107 ] || { printf 'DUAVIA_MYSQL_SOCKET\n' >&2; exit 2; }
+            printf '%s' "$mysql_socket" >"$base/mysql-socket"
+            sed -i -e "/^    volumes:$/a\\      - $mysql_socket:$mysql_socket:ro" "$base/compose.yaml"
+        fi
+        issue=installer-directory
         printf 'DUAVIA_UID=%s\nDUAVIA_GID=%s\n' "$uid" "$gid" >"$base/.env"
         if [ -n "${DUAVIA_NETWORK:-}" ]; then
             issue=docker-network

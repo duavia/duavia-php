@@ -68,11 +68,11 @@ void w_capture(void){
     J point=worker_point(1);
     w_require(!B(point,"blocked"),409,"reconciliation-required");
     if(mysql_legacy(sql)){capture_outbox();return;}
-    J cfg=apiSelect(config,"host port database serverId");
+    J cfg=apiSelect(config,"host port mysqlSocket database serverId");
     put(cfg,"mode",txt("capture"));
     put(cfg,"user",get(get(config,"cdc"),"user"));
     put(cfg,"password",get(get(config,"cdc"),"password"));
-    put(cfg,"ca",txt(V(config,"mysqlCa")));
+    if(!has(cfg,"mysqlSocket"))put(cfg,"ca",txt(V(config,"mysqlCa")));
     put(cfg,"file",get(point,"binlog_file"));
     put(cfg,"pos",integer(num(get(point,"binlog_pos"))));
     Channel *pipe=w_open(cfg);

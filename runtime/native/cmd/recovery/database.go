@@ -27,28 +27,38 @@ type rotation struct {
 
 type settings struct {
 	Host, Database, MySQLCa string
-	MySQLDsn string
+	MySQLDsn, MySQLSocket string
 	MySQLVersion int
 	LegacyMysql bool
 	Port                    json.Number
 	Runtime                 struct{ User, Password string }
 }
 
+func (cfg settings) validSocket() bool {
+	return cfg.Host == "" && cfg.Port == "" && cfg.MySQLCa == "" && cfg.MySQLDsn == "" &&
+		mysqlcompat.ValidSocket(cfg.MySQLSocket)
+}
+
 func (cfg settings) connect() *sql.DB {
 	c := mysql.NewConfig()
-	c.Net = "tcp"
-	c.Addr = net.JoinHostPort(cfg.Host, cfg.Port.String())
+	if cfg.MySQLSocket != "" {
+		need(cfg.validSocket())
+		c.Net, c.Addr = "unix", cfg.MySQLSocket
+	} else {
+		c.Net = "tcp"
+		c.Addr = net.JoinHostPort(cfg.Host, cfg.Port.String())
+		c.TLS = &tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12}
+		if cfg.MySQLCa != "" {
+			c.TLS.RootCAs = x509.NewCertPool()
+			need(c.TLS.RootCAs.AppendCertsFromPEM([]byte(cfg.MySQLCa)))
+		}
+	}
 	c.User = cfg.Runtime.User
 	c.Passwd = cfg.Runtime.Password
 	c.DBName = cfg.Database
 	c.Timeout = 8 * time.Second
 	c.ReadTimeout = 90 * time.Second
 	c.WriteTimeout = 30 * time.Second
-	c.TLS = &tls.Config{ServerName: cfg.Host, MinVersion: tls.VersionTLS12}
-	if cfg.MySQLCa != "" {
-		c.TLS.RootCAs = x509.NewCertPool()
-		need(c.TLS.RootCAs.AppendCertsFromPEM([]byte(cfg.MySQLCa)))
-	}
 	if cfg.MySQLVersion==0 {cfg.MySQLVersion=80400}
 	c.Apply(mysql.Charset(mysqlcompat.Charset(cfg.MySQLVersion), ""))
 	db,err:=mysqlcompat.Open(c,cfg.MySQLDsn,cfg.MySQLVersion)
@@ -86,7 +96,7 @@ func (r *rotation) acquire() {
 	var uuid, database string
 	if r.cfg.LegacyMysql {
 		check(r.conn.QueryRowContext(context.Background(),"SELECT GET_LOCK(?,0),CONNECTION_ID(),DATABASE()",r.lock).Scan(&held,&r.connectionID,&database))
-		uuid=identifier([]byte(r.cfg.Host+":"+r.cfg.Port.String()+"/"+r.cfg.Database))
+		uuid = identifier([]byte(mysqlcompat.Origin(r.cfg.Host, r.cfg.Port.String(), r.cfg.MySQLSocket, r.cfg.Database)))
 	} else {
 		check(r.conn.QueryRowContext(context.Background(), "SELECT GET_LOCK(?,0),@@server_uuid,DATABASE()", r.lock).Scan(&held, &uuid, &database))
 	}

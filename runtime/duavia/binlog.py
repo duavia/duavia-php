@@ -42,6 +42,6 @@ def events(db, stream):
 
 def configuration(db, file, pos):
     cfg = db.config
-    return dict(mode="capture", host=cfg["host"], port=int(cfg["port"]), database=cfg["database"],
+    return dict(mode="capture", **db.mysql_endpoint(), database=cfg["database"],
                 user=cfg["cdc"]["user"], password=cfg["cdc"]["password"],
-                ca=cfg.get("mysqlCa") or "", serverId=int(cfg["serverId"]), file=file, pos=pos)
+                serverId=int(cfg["serverId"]), file=file, pos=pos)

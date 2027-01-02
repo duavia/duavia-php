@@ -6,7 +6,8 @@ from .shape import require
 
 
 def source_uuid(cfg):
-    name = f"{cfg['host']}:{cfg['port']}/{cfg['database']}"
+    endpoint = "unix:" + cfg["mysqlSocket"] if "mysqlSocket" in cfg else f"{cfg['host']}:{cfg['port']}"
+    name = endpoint + "/" + cfg["database"]
     return hashlib.md5(name.encode()).hexdigest()
 
 

@@ -18,6 +18,11 @@ static bool valid(const char *text){
 
 J client_target(void){
     const char *host=line(),*database=line(),*raw=line();
+    if(has(config,"mysqlSocket")){
+        require(!*raw&&eq(host,mysql_socket_path(config)),"mysql-socket");
+        require(valid(database)&&eq(database,val(config,"database")),"backup-target");
+        return O("mysqlSocket",txt(host),"database",txt(database));
+    }
     char *end=NULL;
     long port=strtol(raw,&end,10);
     require(valid(host)&&valid(database)&&!*end&&port>0&&port<=65535,"client-input");
@@ -56,20 +61,39 @@ static void cleanup(void *arg){
     unlink(client->file);unlink(client->ca);rmdir(client->dir);
 }
 
+static const char *docker_socket="/run/duavia-mysql.sock";
+
+static const char *socket_mount(const char *path){
+    char *escaped=alloc(strlen(path)*2+1),*p=escaped;
+    for(;*path;path++){
+        if(*path=='"')*p++='"';
+        *p++=*path;
+    }
+    *p=0;
+    return fmt("type=bind,\"source=%s\",target=%s,readonly",escaped,docker_socket);
+}
+
 static const char *options(J target,const char *dir){
     const char *user=line(),*password=line(),*ca=line();
-    require(*user&&*ca,"client-input");
-    if(!strncmp(ca,"~/",2))ca=fmt("%s/%s",variable("HOME"),ca+2);
-    char *path=realpath(ca,NULL);
-    require(path!=NULL,"client-ca");defer(free,path);
-    size_t n=0;
-    const char *pem=read_file(path,&n);
-    require(n>0,"client-ca");
-    store(dir,"ca.pem",pem,n,0600,false);
-    const char *mount=docker?"/run/client":dir;
-    const char *config=fmt("[client]\nhost=%s\nport=%s\nuser=%s\npassword=%s\nprotocol=TCP\n"
-        "ssl-mode=VERIFY_IDENTITY\nssl-ca=%s\n",quote_value(val(target,"host")),val(target,"port"),
-        quote_value(user),quote_value(password),quote_value(fmt("%s/ca.pem",mount)));
+    const char *mount=docker?"/run/client":dir,*config;
+    require(*user,"client-input");
+    if(has(target,"mysqlSocket")){
+        require(!*ca,"mysql-socket");
+        config=fmt("[client]\nprotocol=SOCKET\nsocket=%s\nuser=%s\npassword=%s\nssl-mode=DISABLED\n",
+            quote_value(docker?docker_socket:val(target,"mysqlSocket")),quote_value(user),quote_value(password));
+    }else{
+        require(*ca,"client-input");
+        if(!strncmp(ca,"~/",2))ca=fmt("%s/%s",variable("HOME"),ca+2);
+        char *path=realpath(ca,NULL);
+        require(path!=NULL,"client-ca");defer(free,path);
+        size_t n=0;
+        const char *pem=read_file(path,&n);
+        require(n>0,"client-ca");
+        store(dir,"ca.pem",pem,n,0600,false);
+        config=fmt("[client]\nhost=%s\nport=%s\nuser=%s\npassword=%s\nprotocol=TCP\n"
+            "ssl-mode=VERIFY_IDENTITY\nssl-ca=%s\n",quote_value(val(target,"host")),val(target,"port"),
+            quote_value(user),quote_value(password),quote_value(fmt("%s/ca.pem",mount)));
+    }
     store(dir,"client.cnf",config,strlen(config),0600,false);
     return fmt("--defaults-file=%s/client.cnf",mount);
 }
@@ -78,6 +102,7 @@ void client_sql(J target,J tables,int fd,bool importing){
     if(yes(get(config,"legacyMysql"))){
         const char *user=line(),*password=line(),*ca=line();
         require(*user&&*password,"client-input");
+        if(has(target,"mysqlSocket"))require(!*ca,"mysql-socket");
         if(*ca&&!*val(config,"mysqlDsn")){
             if(!strncmp(ca,"~/",2))ca=fmt("%s/%s",variable("HOME"),ca+2);
             char *path=realpath(ca,NULL);
@@ -98,8 +123,14 @@ void client_sql(J target,J tables,int fd,bool importing){
     size_t i=0;
     if(docker){
         args[i++]="docker";args[i++]="run";args[i++]="--rm";args[i++]="-i";
-        args[i++]="--network";args[i++]=network();
-        args[i++]="--add-host";args[i++]="host.docker.internal:host-gateway";
+        args[i++]="--network";
+        if(has(target,"mysqlSocket")){
+            args[i++]="none";
+            args[i++]="--mount";args[i++]=socket_mount(val(target,"mysqlSocket"));
+        }else{
+            args[i++]=network();
+            args[i++]="--add-host";args[i++]="host.docker.internal:host-gateway";
+        }
         args[i++]="-v";args[i++]=fmt("%s:/run/client:ro,Z",client->dir);
         args[i++]="--entrypoint";args[i++]=program;args[i++]="mysql:8.4";
     }else args[i++]=program;

@@ -70,8 +70,16 @@ class Db:
         except (ValueError, InvalidTag) as err:
             raise Fault(400, 'invalid-seal') from err
 
-    def tls(self):
-        return ssl.create_default_context(cadata=self.config.get('mysqlCa') or None)
+    def mysql_transport(self):
+        if 'mysqlSocket' in self.config:
+            return dict(unix_socket=self.config['mysqlSocket'], ssl_disabled=True)
+        return dict(host=self.config['host'], port=self.config['port'],
+                    ssl=ssl.create_default_context(cadata=self.config.get('mysqlCa') or None))
+
+    def mysql_endpoint(self):
+        if 'mysqlSocket' in self.config:
+            return dict(mysqlSocket=self.config['mysqlSocket'])
+        return dict(host=self.config['host'], port=self.config['port'], ca=self.config.get('mysqlCa') or '')
 
     def _connect(self, role, credentials=None):
         if role not in self._pool:

@@ -39,8 +39,13 @@ func sourceBind(driver, q string) string {
 }
 func (s *Server) source(cfg M) (*sql.DB, error) {
 	if yes(cfg["internal"]) {
-		options:=M{"host":cfg["host"],"port":cfg["port"],"database":cfg["database"],
-			"mysqlCa":cfg["ca"],"mysqlDsn":cfg["dsn"],"mysqlVersion":cfg["mysqlVersion"]}
+		options := M{"database": cfg["database"], "mysqlVersion": cfg["mysqlVersion"]}
+		if socket := str(cfg["mysqlSocket"]); socket != "" {
+			options["mysqlSocket"] = socket
+		} else {
+			options["host"], options["port"] = cfg["host"], cfg["port"]
+			options["mysqlCa"], options["mysqlDsn"] = cfg["ca"], cfg["dsn"]
+		}
 		return s.connect(options,cfg)
 	}
 	driver := str(cfg["driver"])

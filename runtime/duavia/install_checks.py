@@ -75,22 +75,34 @@ def certificate(payload, host):
 
 
 def configuration(payload):
-    options = {k: payload.get(k) for k in ("language", "adminOrigin", "apiOrigin", "host", "database", "port", "serverId", "mysqlCa")}
+    options = {k: payload.get(k) for k in ("language", "adminOrigin", "apiOrigin", "database", "serverId")}
     require(options["language"] in ("en", "ro", "de", "fr", "it", "es"), "language")
     admin, options["adminOrigin"] = origin(options["adminOrigin"])
     api, options["apiOrigin"] = origin(options["apiOrigin"])
     require(admin != api, "separate-origins")
     certificate(payload, admin)
-    require(type(options["port"]) is int and 0 < options["port"] < 65536
-            and type(options["serverId"]) is int and 0 < options["serverId"] < 2**32, "invalid-port-or-id")
-    require(type(options["host"]) is str and re.fullmatch(r"[a-zA-Z0-9._:-]{1,253}", options["host"])
-            and type(options["database"]) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,57}", options["database"]), "mysql-host")
-    if options["mysqlCa"]:
-        require(isinstance(options["mysqlCa"], str), "mysql-ca")
-    if payload.get("mysqlDsn"):
-        dsn = payload["mysqlDsn"]
-        require(type(dsn) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", dsn), "mysql-dsn")
-        options["mysqlDsn"] = dsn
+    require(type(options["serverId"]) is int and 0 < options["serverId"] < 2**32, "invalid-port-or-id")
+    require(type(options["database"]) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,57}", options["database"]), "mysql-host")
+    if "mysqlSocket" in payload:
+        require(not any(k in payload for k in ("host", "port", "mysqlCa", "mysqlDsn")), "mysql-socket")
+        path = payload["mysqlSocket"]
+        require(type(path) is str and path.startswith("/") and path.split("/")[-1] not in ("", ".", "..")
+                and not any(c in path for c in "\0\r\n;") and len(path.encode()) <= 107, "mysql-socket")
+        try:
+            require(Path(path).is_socket(), "mysql-socket")
+        except OSError as exc:
+            raise Fault(422, "mysql-socket") from exc
+        options["mysqlSocket"] = path
+    else:
+        options.update({k: payload.get(k) for k in ("host", "port", "mysqlCa")})
+        require(type(options["port"]) is int and 0 < options["port"] < 65536, "invalid-port-or-id")
+        require(type(options["host"]) is str and re.fullmatch(r"[a-zA-Z0-9._:-]{1,253}", options["host"]), "mysql-host")
+        if options["mysqlCa"]:
+            require(isinstance(options["mysqlCa"], str), "mysql-ca")
+        if payload.get("mysqlDsn"):
+            dsn = payload["mysqlDsn"]
+            require(type(dsn) is str and re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", dsn), "mysql-dsn")
+            options["mysqlDsn"] = dsn
     accounts = {role: credentials(payload.get(role)) for role in ("install", "runtime", "dml", "cdc")}
     require(len({c["user"] for c in accounts.values()}) == 4, "distinct-logins")
     accounts.pop("install")

@@ -17,6 +17,7 @@ static void db_error(MYSQL *db,const char *reason){
 }
 DB *connect_db(J cfg,J login){
     int version=(int)num(get(cfg,"mysqlVersion"));
+    const char *socket_path=mysql_socket_path(cfg);
     if(*val(cfg,"mysqlDsn")){
         J input=O("dsn",get(cfg,"mysqlDsn"),
             "user",get(login,"user"),"password",get(login,"password"));
@@ -37,21 +38,22 @@ DB *connect_db(J cfg,J login){
     defer(disconnect,conn);
     const char *ca=val(cfg,"mysqlCa");
     if(!*ca)ca=val(cfg,"ca");
-    if(*ca){
+    if(!socket_path&&*ca){
         char *name=fmt("ca-%s.pem",md5hex(ca,strlen(ca)));
         if(!exists(name))save(name,ca);
         if(mysql_options(conn,MYSQL_OPT_SSL_CA,fmt("%s/%s",home,name)))db_error(conn,reason);
     }
-    unsigned timeout=8,wait=270,protocol=MYSQL_PROTOCOL_TCP;
-    my_bool enabled=1;
+    unsigned timeout=8,wait=270,protocol=socket_path?MYSQL_PROTOCOL_SOCKET:MYSQL_PROTOCOL_TCP;
+    my_bool enabled=!socket_path;
     if(mysql_options(conn,MYSQL_OPT_PROTOCOL,&protocol)||mysql_options(conn,MYSQL_OPT_CONNECT_TIMEOUT,&timeout)||
        mysql_options(conn,MYSQL_OPT_READ_TIMEOUT,&wait)||
        mysql_options(conn,MYSQL_OPT_SSL_ENFORCE,&enabled)||
        mysql_options(conn,MYSQL_OPT_SSL_VERIFY_SERVER_CERT,&enabled)||
        mysql_options(conn,MYSQL_SET_CHARSET_NAME,version>=50503?"utf8mb4":"utf8"))db_error(conn,reason);
-    if(!mysql_real_connect(conn,val(cfg,"host"),val(login,"user"),val(login,"password"),
-        login==get(cfg,"cdc")?NULL:val(cfg,"database"),(unsigned)num(get(cfg,"port")),NULL,CLIENT_SSL))db_error(conn,reason);
-    if(!mysql_get_ssl_cipher(conn))fail(503,db->managed?"mysql-tls":"source-tls");
+    if(!mysql_real_connect(conn,socket_path?"localhost":val(cfg,"host"),val(login,"user"),val(login,"password"),
+        login==get(cfg,"cdc")?NULL:val(cfg,"database"),socket_path?0:(unsigned)num(get(cfg,"port")),
+        socket_path,socket_path?0:CLIENT_SSL))db_error(conn,socket_path&&mysql_errno(conn)==2002?"mysql-socket":reason);
+    if(!socket_path&&!mysql_get_ssl_cipher(conn))fail(503,db->managed?"mysql-tls":"source-tls");
     db->driver=eq(val(cfg,"driver"),"mariadb")?"mariadb":"mysql";
     db->conn=conn;
     mysql_session(db,version?version:(int)mysql_get_server_version(conn));

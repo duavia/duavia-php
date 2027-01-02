@@ -157,8 +157,8 @@ def connect(db, login, install=False, select_schema=True):
     version, odbc = cfg.get("mysqlVersion", 80400), bool(cfg.get("mysqlDsn"))
     charset = "utf8" if version < 50503 or install else "utf8mb4"
     raw = odbc_login(cfg, login, select_schema) if odbc else pymysql.connect(
-        host=cfg["host"], port=cfg["port"], database=cfg["database"] if select_schema else None, **login, charset=charset,
-        ssl=db.tls(), autocommit=True, connect_timeout=6)
+        **db.mysql_transport(), database=cfg["database"] if select_schema else None, **login, charset=charset,
+        autocommit=True, connect_timeout=6)
     try:
         with closing(raw.cursor()) as cur, database_errors(odbc):
             if install:
@@ -180,8 +180,8 @@ def connect(db, login, install=False, select_schema=True):
                     raw.set_character_set("utf8mb4")
                 if cfg["legacyMysql"] and (not cfg.get("source") or cfg["source"].get("internal")):
                     cfg["source"] = dict(driver="mysql-odbc" if odbc else "mysql", internal=True, writes=True,
-                                         ca=cfg.get("mysqlCa"), mysqlVersion=version, legacyMysql=True,
-                                         host=cfg["host"], port=cfg["port"], database=database, **cfg["runtime"])
+                                         mysqlVersion=version, legacyMysql=True, **db.mysql_endpoint(),
+                                         database=database, **cfg["runtime"])
                     if odbc:
                         cfg["source"]["dsn"] = cfg["mysqlDsn"]
             if version >= 40103:
