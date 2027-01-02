@@ -33,6 +33,7 @@ def collect(source, target, patterns, exclude=()):
 
 def installer(core, cli, mode):
     collect(core / "deploy/cli", cli, ("*.py",), exclude=("web_runtime.py",))
+    collect(core / "locales/admin", cli, ("installationErrors.json",))
     collect(ROOT, cli, ("web_runtime.py",))
     compose = (core / "deploy/compose.yaml").read_text(encoding="utf-8")
     image = "    image: ghcr.io/duavia/duavia:main\n"

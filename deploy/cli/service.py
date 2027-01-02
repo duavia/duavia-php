@@ -25,6 +25,10 @@ def compose_command(*args):
 
 
 def compose(*args, **kwargs):
+    if args[0] == "up":
+        result = run(*compose_command(*args), cwd=BASE, stderr=subprocess.PIPE, **kwargs)
+        sys.stderr.buffer.write(result.stderr)
+        return result
     return run(*compose_command(*args), cwd=BASE, **kwargs)
 
 
@@ -48,7 +52,7 @@ def configure_binlog():
         return ""
     directory = Path(value).resolve()
     if not directory.is_dir() or directory == Path("/") or not re.fullmatch(r"/[A-Za-z0-9._/-]+", str(directory)):
-        fail("missing", "DUAVIA_MYSQL_BINLOG_DIR")
+        fail("missing", "DUAVIA_MYSQL_BINLOG_DIR", issue="local-binlog")
     store(BASE / "mysql-binlog-dir", str(directory))
     return str(directory)
 
@@ -59,7 +63,7 @@ def prepare(mode, owner, upgrade=False):
         network = os.getenv("DUAVIA_NETWORK")
         if network:
             if not re.fullmatch(r"[a-zA-Z0-9._-]+", network):
-                fail("missing", "DUAVIA_NETWORK")
+                fail("missing", "DUAVIA_NETWORK", issue="docker-network")
             store(BASE / ".env", "DUAVIA_NETWORK=" + network + "\nDUAVIA_EXTERNAL_NETWORK=true\n")
         with zipfile.ZipFile(CLI) as package:
             compose_file = package.read("compose.yaml").decode()
@@ -178,10 +182,10 @@ def stop(mode, remove=False, disable=False):
 def secrets_setup(owner):
     if not MASTER.is_file():
         if (STATE / "config").exists():
-            fail("missing", MASTER)
+            fail("missing", MASTER, issue="installer-key")
         store(MASTER, secrets.token_bytes(32), owner, 0o400)
     if MASTER.stat().st_size != 32:
-        fail("invalid", MASTER)
+        fail("invalid", MASTER, issue="installer-key")
     if not (STATE / "cli").is_file():
         store(STATE / "cli", secrets.token_urlsafe(48), owner)
     if not (STATE / "server.crt").is_file():

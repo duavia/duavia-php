@@ -14,7 +14,9 @@ compose(){
     docker compose --project-directory "$base" -f "$base/compose.yaml" "$@"
 }
 prepare_service(){
+    issue=installer-directory
     mkdir -p "$state"
+    issue=local-binlog
     binlog_dir=${DUAVIA_MYSQL_BINLOG_DIR:-}
     if [ -z "$binlog_dir" ] && [ -f "$base/mysql-binlog-dir" ]; then
         binlog_dir=$(cat "$base/mysql-binlog-dir")
@@ -25,21 +27,25 @@ prepare_service(){
         [ -d "$binlog_dir" ] || { printf 'DUAVIA_MYSQL_BINLOG_DIR\n' >&2; exit 2; }
         printf '%s' "$binlog_dir" >"$base/mysql-binlog-dir"
     fi
+    issue=installer-key
     if [ -f "$state/config" ]; then [ -f "$base/master" ]; fi
     if [ ! -f "$base/master" ]; then openssl rand -out "$base/master" 32; fi
     if [ ! -f "$state/cli" ]; then openssl rand -hex 48 >"$state/cli"; fi
     printf 'X-Duavia-CLI: %s\n' "$(cat "$state/cli")" >"$base/cli-header"
+    issue=host-tools
     if [ ! -f "$state/server.crt" ]; then
         openssl req -new -x509 -nodes -days 3650 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
             -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
             -keyout "$state/server.key" -out "$state/server.crt"
     fi
     if [ "$mode" = docker ]; then
+        issue=docker-build
         if [ "$edition" = php ]; then
             docker build --target native-php -f deploy/Dockerfile --build-arg "CONNECTOR=$worker" -t "duavia-php:$worker" .
         else
             CONNECTOR=$worker docker buildx bake "native-$edition"
         fi
+        issue=installer-directory
         sed -e "s#image: ghcr.io/duavia/duavia:main#image: duavia-$edition:$worker\n    pull_policy: never#" \
             -e '/PYTHONDONTWRITEBYTECODE/d' "$core/deploy/compose.yaml" >"$base/compose.yaml"
         if [ -n "$binlog_dir" ]; then
@@ -48,12 +54,15 @@ prepare_service(){
         fi
         printf 'DUAVIA_UID=%s\nDUAVIA_GID=%s\n' "$uid" "$gid" >"$base/.env"
         if [ -n "${DUAVIA_NETWORK:-}" ]; then
+            issue=docker-network
             case "$DUAVIA_NETWORK" in *[!A-Za-z0-9._-]*) exit 2 ;; esac
             printf 'DUAVIA_NETWORK=%s\nDUAVIA_EXTERNAL_NETWORK=true\n' "$DUAVIA_NETWORK" >>"$base/.env"
         fi
     else
+        issue=native-build
         (umask 022; build_native)
     fi
+    issue=installer-directory
     printf '%s\n' "$worker" >"$state/connector"
     printf '%s' "$mode" >"$base/deployment"
     if [ ! -f "$state/config" ]; then openssl rand -hex 32 >"$state/token"; fi
@@ -121,7 +130,8 @@ EOF
     fi
 }
 start_service(){
-    if [ "$mode" = docker ]; then compose up -d
+    issue=setup-offline
+    if [ "$mode" = docker ]; then start_compose
     elif [ "$systemd" ]; then $manager enable --now "$unit"
     else
         if [ "$(id -u)" = 0 ]; then set -- setpriv --reuid "$uid" --regid "$gid" --clear-groups; fi

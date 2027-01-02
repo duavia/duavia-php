@@ -1,4 +1,3 @@
-import argparse
 import fcntl
 import hashlib
 import http.client
@@ -13,9 +12,10 @@ from pathlib import Path
 from archive import backup, credentials, restore
 from connector import OPTIONS, choose
 from host import BASE, STATE, DEPLOY, fail, requirements, secure_base, store
-from messages import LANGUAGES, language, msg
+from messages import LANGUAGES, msg
 from rotation import PENDING, rotate
 from service import prepare, secrets_setup, start, stop
+from troubleshooting import CommandParser, configure, exception_issue, guided, response_error
 
 
 def cli(action, payload=None, wait=False):
@@ -33,7 +33,8 @@ def cli(action, payload=None, wait=False):
                 if wait and response.status in (502, 503) and time.monotonic() < deadline:
                     time.sleep(1)
                     continue
-                raise SystemExit(body.decode(errors="replace") or str(response.status))
+                message = body.decode(errors="replace") or str(response.status)
+                raise SystemExit(response_error(message, response.status))
             return json.loads(body or b"{}")
         except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected):
             if time.monotonic() >= deadline:
@@ -140,7 +141,7 @@ def operation(args, mode, owner):
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(prog="duavia")
+    parser = CommandParser(prog="duavia")
     actions = ("install", "doctor", "plan", "apply", "status", "pause", "resume",
                "backup", "restore", "upgrade", "uninstall", "rotate-key")
     parser.add_argument("action", choices=actions)
@@ -151,7 +152,7 @@ def main():
     for mode in ("native", "docker"):
         modes.add_argument("--" + mode, action="store_const", const=mode, dest="mode")
     args = parser.parse_args()
-    language(args.lang)
+    configure(args.action, args.lang)
     if args.connector and args.action != "install":
         parser.error("--connector: duavia install")
     if args.path and args.action != "restore":
@@ -161,7 +162,7 @@ def main():
         print("127.0.0.1:8080", BASE, "duavia install")
         return
     if args.action != "install" and not DEPLOY.exists():
-        fail("missing", "duavia install")
+        fail("missing", "duavia install", issue="installer-options")
     mode, rootless = requirements(args.mode, args.action == "install")
     owner = secure_base(mode, rootless)
     with (BASE / "lock").open("a") as lock:
@@ -172,4 +173,4 @@ def main():
 try:
     main()
 except (OSError, ValueError, subprocess.CalledProcessError, http.client.HTTPException) as error:
-    raise SystemExit(str(error)) from error
+    raise SystemExit(guided(str(error), exception_issue(error))) from error

@@ -12,6 +12,7 @@ import sys
 import zipfile
 from pathlib import Path
 from messages import msg
+from troubleshooting import GUIDES, guided, server_issue
 
 ROOT = os.geteuid() == 0
 DATA = Path(os.getenv("XDG_DATA_HOME", str(Path.home() / ".local/share")))
@@ -23,8 +24,9 @@ VENV = BASE / "venv"
 CLI = Path(sys.argv[0]).resolve()
 
 
-def fail(key, details=""):
-    raise SystemExit(msg(key) + (" · " + str(details) if details else ""))
+def fail(key, details="", *, issue=None):
+    message = msg(key) + (" · " + str(details) if details else "")
+    raise SystemExit(guided(message, issue or GUIDES.get(key)))
 
 
 def available(command):
@@ -59,38 +61,39 @@ def identify():
     else:
         docker = compose = ""
     if not sys.platform.startswith("linux") or sys.version_info < (3, 8):
-        fail("unsupported", "Linux · Python ≥ 3.8")
-    return arch, free, bool(docker and compose), "rootless" in docker
+        fail("unsupported", "Linux · Python ≥ 3.8", issue="python-host")
+    docker_issue = "docker-plugins" if not compose else "docker-daemon" if not docker else None
+    return arch, free, docker_issue, "rootless" in docker
 
 
 def requirements(requested, create=False):
-    arch, free, docker, rootless = identify()
+    arch, free, docker_issue, rootless = identify()
     previous = DEPLOY.read_text().strip() if DEPLOY.is_file() else None
     if previous and requested and requested != previous:
         fail("mode", previous)
-    mode = previous or requested or ("docker" if docker and not rootless and arch in ("amd64", "arm64") else "native")
+    mode = previous or requested or ("docker" if not docker_issue and not rootless and arch in ("amd64", "arm64") else "native")
     print(msg("mode"), mode)
     if mode not in ("docker", "native") or mode == "docker" and arch not in ("amd64", "arm64"):
-        fail("unsupported", arch)
-    if mode == "docker" and not docker:
-        fail("missing", "Docker + Docker Compose v2")
+        fail("unsupported", arch, issue="native-architecture" if mode == "docker" else "installer-options")
+    if mode == "docker" and docker_issue:
+        fail("missing", "Docker + Docker Compose v2", issue=docker_issue)
     if mode == "docker" and rootless:
-        fail("unsupported", "rootless Docker · duavia install --native")
+        fail("unsupported", "rootless Docker · duavia install --native", issue="docker-rootless")
     if mode == "native":
         python = os.getenv("DUAVIA_PYTHON", sys.executable)
         if not available(python) or not output([python, "-c", "import venv,ensurepip,sys; print(1) if sys.version_info >= (3,11) else None"]):
-            fail("missing", "Python ≥ 3.11 · venv · ensurepip · DUAVIA_PYTHON")
+            fail("missing", "Python ≥ 3.11 · venv · ensurepip · DUAVIA_PYTHON", issue="python-venv")
         os.environ["PATH"] = os.environ.get("PATH", "") + ":/usr/sbin:/usr/local/sbin"
         if not available("nginx"):
-            fail("missing", "nginx")
+            fail("missing", "nginx", issue="host-tools")
         from web_runtime import server_command
         try:
             server_command(os.environ["PATH"], VENV, STATE)
         except RuntimeError as error:
-            fail("missing", error)
+            fail("missing", error, issue=server_issue(error))
     if create:
         if not available("openssl"):
-            fail("missing", "OpenSSL ≥ 1.1.1")
+            fail("missing", "OpenSSL ≥ 1.1.1", issue="host-tools")
         if free < 1024**3:
             fail("space", "1 GiB")
         if not previous:
@@ -98,7 +101,7 @@ def requirements(requested, create=False):
                 try:
                     sock.bind(("127.0.0.1", 8080))
                 except OSError:
-                    fail("busy", "127.0.0.1:8080")
+                    fail("busy", "127.0.0.1:8080", issue="setup-port")
     return mode, rootless
 
 
@@ -152,7 +155,7 @@ def wheel():
     with zipfile.ZipFile(CLI) as bundle:
         matches = [f for f in bundle.namelist() if re.fullmatch(r"duavia-[\w.+-]+\.whl", f)]
         if len(matches) != 1:
-            fail("missing", "duavia.whl")
+            fail("missing", "duavia.whl", issue="python-package")
         return matches[0], bundle.read(matches[0])
 
 

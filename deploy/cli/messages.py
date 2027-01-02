@@ -17,6 +17,9 @@ def msg(key):
 
 
 MESSAGES = {
+    "troubleshooting": ("en/getting-started/troubleshooting", "ro/instalare/erori-frecvente",
+                        "de/installation/fehlerbehebung", "fr/installation/depannage",
+                        "es/instalacion/errores-frecuentes", "it/installazione/errori-frequenti"),
     "connector": ("Event processing, retries and delivery", "Procesare, reluări și livrare",
                   "Ereignisverarbeitung, Wiederholungen und Zustellung", "Traitement, reprises et livraison",
                   "Procesamiento, reintentos y entrega", "Elaborazione, nuovi tentativi e consegna"),

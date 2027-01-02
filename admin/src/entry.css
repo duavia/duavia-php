@@ -20,6 +20,7 @@
 .entry header .brand{display:none}
 .entryBody{width:min(100%,465px);margin:auto;padding:28px 0}
 .entryBody>.form{gap:22px}
+.entryBody .solution{display:flex;align-items:center;gap:6px;width:fit-content;margin-top:6px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .entryBody h1{font-size:clamp(2rem,2.8vw,3rem);margin-bottom:6px}
 .entryBody .primary{min-height:47px;font-size:1rem}
 .entryBody .actions .primary{flex:1}

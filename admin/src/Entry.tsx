@@ -4,6 +4,7 @@ import {create,get} from "@github/webauthn-json"
 import {Languages,useLocale} from "./language"
 import {client} from "./api"
 import {Documentation,type DocKey} from './Documentation'
+import {useInstallationError} from './InstallationError'
 import "./entry.css"
 
 export function Logo({word=true}:{word?:boolean}){
@@ -66,10 +67,11 @@ export function Secret({value,title,onClose}:{value:string,title:string,onClose?
 
 export function Login({onLogin}:{onLogin:()=>void}){
   const {t,error}=useLocale()
+  const {alert,clear,report,invalid}=useInstallationError()
   const [enroll,toggle]=useState(false),[busy,wait]=useState(false)
   const [recovery,show]=useState(''),[issue,warn]=useState('')
   async function submit(data:FormData){
-    wait(true);warn('')
+    wait(true);warn('');clear()
     try{
       const payload:Record<string,FormDataEntryValue>=enroll?Object.fromEntries(data):{}
       const {ticket,options}=await client()('start',payload)
@@ -77,19 +79,22 @@ export function Login({onLogin}:{onLogin:()=>void}){
       const result=await client()('finish',{ticket,credential,key:payload.key})
       if(result.recovery) show(result.recovery)
       else onLogin()
-    }catch(e){warn(e instanceof DOMException?t('passkey'):error(e))}
+    }catch(e){
+      if(enroll)report(e)
+      else warn(e instanceof DOMException?t('passkey'):error(e))
+    }
     finally{wait(false)}
   }
   return <Entry doc={enroll||recovery?'access':'login'}>{recovery?<Secret title="recovery" value={recovery} onClose={onLogin}/>:
-    <form className="form" onSubmit={e=>{e.preventDefault();submit(new FormData(e.currentTarget))}}>
+    <form className="form" onInvalid={enroll?invalid:undefined} onInput={clear} onSubmit={e=>{e.preventDefault();submit(new FormData(e.currentTarget))}}>
       <Fingerprint className="badgeIcon"/><h1>{t(enroll?'enroll':'adminCenter')}</h1>
       {enroll&&<>
-        <label>{t('login')}<input autoFocus required name="login" autoComplete="username" pattern="[a-zA-Z0-9._@+\-]{1,128}"/></label>
-        <label>{t('key')}<input required type="password" autoComplete="off" name="key"/></label>
+        <label>{t('login')}<input autoFocus required name="login" data-help="setup-passkey" autoComplete="username" pattern="[a-zA-Z0-9._@+\-]{1,128}"/></label>
+        <label>{t('key')}<input required type="password" autoComplete="off" name="key" data-help="setup-enrollment"/></label>
       </>}
-      {issue&&<p role="alert">{issue}</p>}
+      {enroll?alert:issue&&<p role="alert">{issue}</p>}
       <button disabled={busy} className="primary">{busy?<LoaderCircle className="spin"/>:null}{t(enroll?'enroll':'signin')}<ArrowRight/></button>
-      <button disabled={busy} type="button" className="plain" onClick={()=>{toggle(!enroll);warn('')}}>
+      <button disabled={busy} type="button" className="plain" onClick={()=>{toggle(!enroll);warn('');clear()}}>
         {enroll&&<ArrowLeft/>}{t(enroll?'back':'restore')}</button>
     </form>}</Entry>
 }
