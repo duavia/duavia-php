@@ -76,17 +76,18 @@ func (s *Server) checkBinlog(cfg M) error {
 	} else {
 		db,err=s.source(source)
 	}
-	if err!=nil{return err}
+	if err != nil {return sourceFailure(err, source, "source-connect")}
 	defer db.Close()
 	version,err:=mysqlSourceVersion(db,yes(source["internal"]))
-	if err!=nil{return err}
+	if err != nil {return sourceFailure(err, source, "source-query")}
 	source["mysqlVersion"]=version.major*10000+version.minor*100+version.revision
 	cfg["source"]=source
 	if !requiresBinlog(source) {return nil}
 	dir,err:=binlogDirectory()
 	if err!=nil{return err}
 	current,err:=one(db,binaryLogStatus(source))
-	if err!=nil || current==nil{return fault(422,"binlog-disabled")}
+	if err != nil {return sourceFailure(err, source, "source-query")}
+	if current==nil{return fault(422,"binlog-disabled")}
 	name:=str(lowerKeys(current)["file"])
 	file,err:=openBinlog(dir,name)
 	if err!=nil{return err}

@@ -5,7 +5,6 @@
 
 J w_odbc_query(DB *,const char *,J,int64_t *);
 void w_odbc_transaction(DB *,const char *);
-void w_odbc_open(DB *,J);
 void w_odbc_close(DB *);
 
 static void pg_open(DB *db,J cfg){

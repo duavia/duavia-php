@@ -8,6 +8,13 @@ const solution={
   fr:'Voir la solution',es:'Ver solución',it:'Vedi soluzione'
 }
 
+const grantTables=new Set([
+  'ixl_scopes','ixl_connection_networks','ixl_ip_limits','ixl_cdc_offsets','ixl_inbox','ixl_outbox',
+  'ixl_initial_exports','ixl_rest_mappings','ixl_connector_ids','ixl_business_routes','ixl_business_reviews',
+  'ixl_reconciliations','ixl_reconciliation_rows','ixl_source_cdc','ixl_write_context','ixl_identity_map',
+  'ixl_causality','ixl_deliveries','ixl_source_rows'
+])
+
 type Problem={issue:InstallationIssue,reason?:unknown,validation?:string}
 
 export function useInstallationError(initial?:string){
@@ -25,9 +32,21 @@ export function useInstallationError(initial?:string){
     const issue=field.dataset.help as InstallationIssue
     set({issue,validation:field.validationMessage})
   }
+  function message(reason:unknown){
+    if(reason instanceof DOMException)return t('passkey')
+    const code=reason instanceof Error?reason.message:''
+    if(code==='not-found')return t('setupUnavailable')
+    if(!code.startsWith('grant-'))return error(reason)
+    const [,table,...parts]=code.split('-')
+    const privilege=parts.join('-')
+    const grants=table==='*'?['CREATE','CREATE VIEW','SHOW VIEW','TRIGGER','DROP','REPLICATION CLIENT','REPLICATION SLAVE']:
+      /^ixl_evt_[a-z][a-z0-9_]{0,37}$/.test(table)?['CREATE VIEW','SHOW VIEW','DROP']:
+      grantTables.has(table)?['SELECT','INSERT','UPDATE','DELETE']:[]
+    const known=grants.some(name=>name===privilege||name.toLowerCase()===privilege||name.toLowerCase().replace(' ','-')===privilege)
+    return known?t('error')+' · '+code:t('error')
+  }
   const alert=problem&&<p role="alert">
-    {problem.validation||(problem.reason instanceof DOMException?t('passkey'):
-      problem.reason instanceof Error&&problem.reason.message==='not-found'?t('setupUnavailable'):error(problem.reason))}
+    {problem.validation||message(problem.reason)}
     <a className="solution" href={'https://duavia.eu'+installationHelpPath(lang,problem.issue)}
       target="_blank" rel="noopener noreferrer">{solution[lang]} <ExternalLink size={15} aria-hidden="true"/></a>
   </p>

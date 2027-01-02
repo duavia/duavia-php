@@ -13,6 +13,18 @@ request(){
     printf '\n'
 }
 
+response_issue(){
+    reply=${1%???}
+    http=${1#"$reply"}
+    case "$http" in
+        413) issue=setup-size ;;
+        4??) issue=setup-request ;;
+        000) return 0 ;;
+    esac
+    code=$(printf '%s' "$reply" | awk -F'"' '{for(i=2;i<NF;i+=2)if($i=="code"){print $(i+2);exit}}')
+    if [ -n "$code" ]; then catalog_issue "$code"; fi
+}
+
 setup_request(){
     issue=host-tools
     require_tools curl awk
@@ -30,16 +42,9 @@ setup_request(){
         '; then guide mysql-connection; fi
         return 0
     fi
-    reply=${response%???}
-    http=${response#"$reply"}
+    response_issue "$response"
     if [ -n "$reply" ]; then printf '%s\n' "$reply"; fi
-    case "$http" in
-        413) issue=setup-size; return 1 ;;
-        4??) issue=setup-request ;;
-        000) if [ "$1" = doctor ]; then startup_error; fi; return 1 ;;
-    esac
-    code=$(printf '%s' "$reply" | awk -F'"' '{for(i=2;i<NF;i+=2)if($i=="code"){print $(i+2);exit}}')
-    if [ -n "$code" ]; then catalog_issue "$code"; fi
+    if [ "$1" = doctor ] && [ "$issue" = setup-offline ]; then startup_error; fi
     return 1
 }
 

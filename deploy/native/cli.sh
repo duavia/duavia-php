@@ -12,8 +12,12 @@ if [ "$action" = restore ]; then backup_path=${1:?backup}; shift; fi
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --connector) [ "$#" -gt 1 ] || { printf '%s\n' 'duavia install --connector c|go' >&2; exit 2; }; worker=$2; shift ;;
-        --native) mode=native ;;
-        --docker) mode=docker ;;
+        --native|--docker)
+            if [ -n "$mode" ] && [ "$mode" != "${1#--}" ]; then
+                printf '%s\n' '--native / --docker' >&2
+                exit 2
+            fi
+            mode=${1#--} ;;
         *) printf 'Unknown option %s\n' "$1" >&2; exit 2 ;;
     esac
     shift
@@ -59,8 +63,9 @@ if [ "$worker" = python ]; then
     case "$interpreter" in '#!'*python3*) ;; *) printf 'Python installer: %s\n' "$legacy" >&2; exit 2 ;; esac
     python3 -B -c 'import sys,zipfile
 with zipfile.ZipFile(sys.argv[1]) as package:
-    package.getinfo("__main__.py")
-    package.getinfo("installationErrors.json")' "$legacy"
+    for name in ("__main__.py", "messages.py", "troubleshooting.py", "installationErrors.json"):
+        if name not in package.namelist() or not package.read(name):
+            raise SystemExit(name)' "$legacy"
     if [ "$action" = install ]; then set -- --connector python; fi
     exec "$legacy" "$action" ${mode:+--$mode} "$@"
 fi

@@ -4,9 +4,7 @@ import pymysql
 from .db import Fault
 from .mysql_compat import adapt, placeholders
 
-
 _BINARY = {"local_key", "first_ip", "last_ip", "address", "verifier", "invite", "public_key", "recovery"}
-
 
 def as_text(value):
     return value.decode("utf8") if isinstance(value, bytes) else value
@@ -22,10 +20,12 @@ def database_errors(odbc):
         yield
     except pyodbc.Error as exc:
         state = str(exc.args[0]) if exc.args else ""
+        if state in ("IM002", "IM003"):
+            raise Fault(503, "mysql-dsn") from exc
         if state.startswith("23") or isinstance(exc, pyodbc.IntegrityError):
             code = 1062 if "1062" in str(exc) else 0
             raise pymysql.IntegrityError(code, "mysql-constraint") from exc
-        raise pymysql.OperationalError(0, "mysql-odbc") from exc
+        raise pymysql.OperationalError(1045 if state.startswith("28") else 0, "mysql-odbc") from exc
 
 
 class Cursor:
@@ -154,8 +154,7 @@ def odbc_login(cfg, login, select_schema=True):
 
 def connect(db, login, install=False, select_schema=True):
     cfg = db.config
-    version = cfg.get("mysqlVersion", 80400)
-    odbc = bool(cfg.get("mysqlDsn"))
+    version, odbc = cfg.get("mysqlVersion", 80400), bool(cfg.get("mysqlDsn"))
     charset = "utf8" if version < 50503 or install else "utf8mb4"
     raw = odbc_login(cfg, login, select_schema) if odbc else pymysql.connect(
         host=cfg["host"], port=cfg["port"], database=cfg["database"] if select_schema else None, **login, charset=charset,

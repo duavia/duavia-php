@@ -75,7 +75,13 @@ export function Login({onLogin}:{onLogin:()=>void}){
     try{
       const payload:Record<string,FormDataEntryValue>=enroll?Object.fromEntries(data):{}
       const {ticket,options}=await client()('start',payload)
-      const credential=await (enroll?create:get)(JSON.parse(options))
+      let credential
+      try{credential=await (enroll?create:get)(JSON.parse(options))}
+      catch(e){
+        if(!enroll)throw e
+        report(new Error('passkey'))
+        return
+      }
       const result=await client()('finish',{ticket,credential,key:payload.key})
       if(result.recovery) show(result.recovery)
       else onLogin()

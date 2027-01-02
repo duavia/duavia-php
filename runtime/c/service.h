@@ -96,6 +96,7 @@ const char *mysql_replace(const char *text,const char *old,const char *replaceme
 void mysql_session(DB *db,int version);
 bool mysql_legacy(DB *db);
 DB *source_db(J cfg);
+void w_odbc_open(DB *db,J cfg);
 const char *dialect(DB *db);
 const char *quote(DB *db,const char *name);
 bool valid_name(const char *name);

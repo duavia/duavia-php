@@ -57,7 +57,8 @@ function installation(string $path, string $raw, string $origin)
             !hash_equals(trim(file_get_contents($home.'/cli')),$_SERVER['HTTP_X_DUAVIA_CLI'] ?? '')) fail(403,'invalid-cli');
         sendJson(work('maintenance',[$parts[2],$data]));
     }
-    if (is_file($home.'/config') || !is_file($home.'/token')) fail(404,'not-found');
+    if (is_file($home.'/config')) fail(404,'not-found');
+    if (!is_file($home.'/token')) fail(404,'missing-token');
     if (($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin) fail(403,'invalid-origin');
     if (!isset($data->token) || !is_string($data->token) ||
         !hash_equals(trim(file_get_contents($home.'/token')),$data->token)) fail(403,'invalid-token');
@@ -70,6 +71,7 @@ function installation(string $path, string $raw, string $origin)
 $origin = 'https://'.($_SERVER['HTTP_HOST'] ?? '');
 $path = $_SERVER['DOCUMENT_URI'];
 $method = $_SERVER['REQUEST_METHOD'];
+if ($method==='GET' && $path==='/setup/') $path='/setup';
 if (isset($_SERVER['HTTP_CONTENT_ENCODING'])) fail(415,'unsupported-encoding');
 $raw = file_get_contents('php://input');
 if (strlen($raw)>1048576) fail(413,'limit');

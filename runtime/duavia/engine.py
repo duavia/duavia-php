@@ -18,7 +18,7 @@ from .source_sync import initialize_rows, write_source
 
 
 class DatabaseAdapter(Protocol):
-    def discover(self) -> dict: ...
+    def discover(self, *, installing=False) -> dict: ...
     def plan(self, definition: dict, resolve_filter=None) -> dict: ...
     def apply(self, definition: dict, activation=None, resolve_filter=None) -> None: ...
     def uninstall(self) -> None: ...
@@ -34,11 +34,11 @@ class Engine(DatabaseAdapter):
         self.access = access
         self.external = "source" in db.config
 
-    def catalog(self):
-        return ExternalCatalog(self.db) if self.external else Catalog(self.db.install())
+    def catalog(self, *, installing=False):
+        return ExternalCatalog(self.db, installing=installing) if self.external else Catalog(self.db.install())
 
-    def discover(self):
-        catalog = self.catalog()
+    def discover(self, *, installing=False):
+        catalog = self.catalog(installing=installing)
         return {"tables": list(catalog.tables.values()), "dialect": catalog.dialect if self.external else "mysql",
                 "repeatableRead": catalog.repeatable}
 

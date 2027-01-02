@@ -165,16 +165,18 @@ def source_connection(db, *, write=False, installing=False):
     try:
         with closing(connect(cfg)) as conn:
             source = Source(cfg, conn)
-            issue = "source-transaction"
+            issue = "source-transaction" if write else "source-read-transaction"
             source.begin(write)
             issue = "source-receipt" if write else "source-query"
             yield source
-            issue = "source-commit" if write else "source-transaction"
+            issue = "source-commit" if write else "source-read-transaction"
             conn.commit() if write else conn.rollback()
     except errors as exc:
         state = getattr(exc, "sqlstate", None) or str(exc.args[0] if exc.args else "")
         if installing and (state.startswith("28") or state == "1045"):
             raise Fault(422, "source-credentials") from exc
+        if installing and state in ("IM002", "IM003"):
+            raise Fault(503, "source-odbc") from exc
         if state.startswith("23") or isinstance(exc, (sqlite3.IntegrityError, pymysql.IntegrityError)):
             raise Fault(409, "source-constraint") from exc
         raise Fault(503, issue if installing else "source-unavailable") from exc

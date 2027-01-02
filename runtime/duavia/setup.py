@@ -52,7 +52,7 @@ def initialize(db, data):
     access_after_install(db)
     capture = Capture(db)
     capture.initialize()
-    db.set_metadata(Engine(db, Access(db)).discover())
+    db.set_metadata(Engine(db, Access(db)).discover(installing=True))
     if db.ready():
         db.save("config", db.seal(json.dumps(db.config)))
         SOURCE.send()

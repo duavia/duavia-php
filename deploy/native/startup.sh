@@ -45,6 +45,15 @@ startup_logs(){
 
 startup_error(){
     detail=$(startup_logs 2>/dev/null) || detail=
+    startup_code=$(printf '%s\n' "$detail" | awk '
+        $1=="Duavia" && $2~/^[a-z0-9-]+$/ {code=$2}
+        NF==3 && $1~/^[0-9][0-9][0-9][0-9]\// && $2~/^[0-9]+:/ {code=$3}
+        END {print code}
+    ')
+    if [ -n "$startup_code" ]; then
+        catalog_issue "$startup_code"
+        if [ -n "${mapped:-}" ]; then return 0; fi
+    fi
     case "$detail" in
         *'Address already in use'*|*'address already in use'*) issue=setup-port ;;
         *'Duavia php-fpm'*|*'exec: "php-fpm'*|*'PHP-FPM'*) issue=php-fpm ;;
@@ -52,13 +61,6 @@ startup_error(){
         *'exec: "java"'*) issue=java-jdk-maven ;;
         *'No space left on device'*) issue=installer-space ;;
         *'Permission denied'*|*'permission denied'*) issue=installer-directory ;;
-        *)
-            startup_code=$(printf '%s\n' "$detail" | awk '
-                $1=="Duavia" {code=$2}
-                NF==3 && $1~/^[0-9][0-9][0-9][0-9]\// && $2~/^[0-9]+:/ {code=$3}
-                END {print code}
-            ')
-            if [ -n "$startup_code" ]; then catalog_issue "$startup_code"; fi ;;
     esac
 }
 
@@ -77,15 +79,17 @@ start_compose(){
 } 3>&1
 
 startup_ready(){
+    response=
     deadline=$(($(date +%s)+90))
     while [ "$(date +%s)" -lt "$deadline" ]; do
         if [ -n "$service_pid" ] && ! kill -0 "$service_pid" 2>/dev/null; then
             wait "$service_pid" || :
             break
         fi
-        if cli_post status '{}' '' --max-time 4 >/dev/null 2>&1; then return 0; fi
+        if response=$(cli_post status '{}' '%{http_code}' --max-time 4 2>/dev/null); then return 0; fi
         sleep 1
     done
-    startup_error
+    if [ -n "$response" ]; then response_issue "$response"; fi
+    if [ "$issue" = service-start ] || [ "$issue" = setup-offline ]; then startup_error; fi
     return 1
 }

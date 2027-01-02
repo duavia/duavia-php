@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/alexbrainman/odbc"
 	"github.com/go-sql-driver/mysql"
 	"os"
 	"slices"
@@ -90,6 +91,13 @@ func (s *Server) setup(command, action string, body M) (any, error) {
 	return value, setupFailure(err, "database-unavailable")
 }
 
+func setupLoginError(code string) error {
+	if code == "database-unavailable" {
+		return fault(422, "invalid-credentials")
+	}
+	return fault(422, "source-credentials")
+}
+
 func setupFailure(err error, code string) error {
 	var known *Fault
 	if err == nil || errors.As(err, &known) {
@@ -103,10 +111,21 @@ func setupFailure(err error, code string) error {
 		case 1205, 1213:
 			return fault(409, "conflict")
 		case 1045:
-			if code == "database-unavailable" {
-				return fault(422, "invalid-credentials")
+			return setupLoginError(code)
+		}
+	}
+	var odbcErr *odbc.Error
+	if errors.As(err, &odbcErr) {
+		for _, record := range odbcErr.Diag {
+			if record.State == "28000" || record.NativeError == 1045 {
+				return setupLoginError(code)
 			}
-			return fault(422, "source-credentials")
+			if record.State == "IM002" || record.State == "IM003" {
+				if code == "database-unavailable" {
+					return fault(503, "mysql-dsn")
+				}
+				return fault(503, "source-odbc")
+			}
 		}
 	}
 	var path *os.PathError

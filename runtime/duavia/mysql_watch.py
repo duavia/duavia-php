@@ -70,6 +70,8 @@ def status(db, source=None):
         name = row["file"]
         return name.decode() if isinstance(name, bytes) else str(name), int(row["position"])
     except (pymysql.MySQLError, KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, pymysql.MySQLError) and exc.args and exc.args[0] == 1045:
+            raise Fault(422, "invalid-credentials" if cfg.get("internal") else "source-credentials") from exc
         raise Fault(422, "binlog-disabled") from exc
 
 

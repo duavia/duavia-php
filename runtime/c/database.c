@@ -18,10 +18,11 @@ static void db_error(MYSQL *db,const char *reason){
 DB *connect_db(J cfg,J login){
     int version=(int)num(get(cfg,"mysqlVersion"));
     if(*val(cfg,"mysqlDsn")){
-        J input=O("driver",txt("mysql-odbc"),"dsn",get(cfg,"mysqlDsn"),
+        J input=O("dsn",get(cfg,"mysqlDsn"),
             "user",get(login,"user"),"password",get(login,"password"));
-        DB *link=source_db(input);
-        link->managed=true;
+        DB *link=alloc(sizeof *link);
+        *link=(DB){.driver="mysql-odbc",.managed=true};
+        w_odbc_open(link,input);
         const char *name=val(cfg,"database");
         require(*name&&strlen(name)<=57&&strspn(name,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")==strlen(name),"mysql-host");
         if(login!=get(cfg,"cdc"))execute(link,fmt("USE `%s`",name));

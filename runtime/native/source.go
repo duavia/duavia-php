@@ -106,10 +106,16 @@ func caPool(cert string) *x509.CertPool {
 	pool.AppendCertsFromPEM([]byte(cert))
 	return pool
 }
+func sourceFailure(err error, cfg M, code string) error {
+	if yes(cfg["internal"]) {
+		code = "database-unavailable"
+	}
+	return setupFailure(err, code)
+}
 func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 	db, e := s.source(cfg)
 	if e != nil {
-		return nil, setupFailure(e, "source-connect")
+		return nil, sourceFailure(e, cfg, "source-connect")
 	}
 	defer db.Close()
 	driver := str(cfg["driver"])
@@ -119,11 +125,11 @@ func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 	case "mysql", "mariadb", "mysql-odbc":
 		tables, e = mysqlSourceTables(db,yes(cfg["internal"]))
 		kind, suffix = "LONGTEXT", " ENGINE=InnoDB"
-		if driver == "mysql-odbc" {
+		if e == nil && driver == "mysql-odbc" {
 			driver = "mysql"
 			info, err := one(db, "SELECT VERSION() AS v")
 			if err != nil {
-				return nil, setupFailure(err, "source-query")
+				return nil, sourceFailure(err, cfg, "source-query")
 			}
 			if strings.HasPrefix(str(info["v"]), "4.0.") {
 				suffix = " TYPE=InnoDB"
@@ -141,7 +147,7 @@ func (s *Server) sourceCatalog(cfg M, install bool) (M, error) {
 		}
 	}
 	if e != nil {
-		return nil, setupFailure(e, "source-query")
+		return nil, sourceFailure(e, cfg, "source-query")
 	}
 	result := metadata(tables, driver)
 	if yes(cfg["writes"]) && !yes(cfg["internal"]) && !s.exists("source-installed") && !s.exists("config") {

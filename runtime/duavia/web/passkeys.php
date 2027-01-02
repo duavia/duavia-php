@@ -3,16 +3,29 @@ declare(strict_types=1);
 
 require_once __DIR__.'/webauthn.php';
 
+function readPasskeyFile(string $path, bool $sealed = false): array
+{
+    $raw = file_get_contents($path);
+    if ($raw === false) fail(503,'passkey-read');
+    if ($sealed) $raw = unseal($raw);
+    if (!is_string($raw)) fail(503,'passkey-state');
+    $items = json_decode($raw,true,64);
+    if (!is_array($items)) fail(503,'passkey-state');
+    if ($sealed && (!is_string($items['token'] ?? null) || !is_int($items['expires'] ?? null))) fail(503,'passkey-state');
+    return $items;
+}
+
 function adminTicket(string $ticket, array $new = []): array
 {
     if (!preg_match('/^[A-Za-z0-9_-]{43}$/D',$ticket)) fail(401,'passkey');
     $home = getenv('DUAVIA_HOME');
     $lock = fopen($home.'/passkeys.lock','c');
-    if (!$lock || !flock($lock,LOCK_EX)) fail(503);
+    if (!$lock || !flock($lock,LOCK_EX)) fail(503,'passkey-lock');
     $path = $home.'/passkeys';
-    $items = is_file($path) ? decodeData(file_get_contents($path)) : [];
+    $items = file_exists($path) ? readPasskeyFile($path) : [];
     $now = time();
     foreach ($items as $id=>$item) {
+        if (!is_int($item['expires'] ?? null)) fail(503,'passkey-state');
         if ($item['expires'] <= $now) unset($items[$id]);
     }
     $id = md5($ticket);
@@ -26,7 +39,7 @@ function adminTicket(string $ticket, array $new = []): array
     }
     $data = json_encode($items);
     if ($data === false || file_put_contents($path.'.new',$data) !== strlen($data)
-        || !rename($path.'.new',$path)) fail(503);
+        || !rename($path.'.new',$path)) fail(503,'passkey-write');
     fclose($lock);
     return $new;
 }
@@ -78,7 +91,7 @@ function adminRegister(PDO $db, array $ceremony, $key, array $proof): array
         if (adminRun($db,'SELECT admin_id FROM ixl_admins LIMIT 1 FOR UPDATE')->fetchColumn()) fail(409,'account');
         $path = getenv('DUAVIA_HOME').'/enrollment';
         if (!is_string($key) || !is_file($path)) fail(403,'invalid-enrollment');
-        $enrollment = decodeData(decrypt(file_get_contents($path)));
+        $enrollment = readPasskeyFile($path,true);
         if ($enrollment['expires'] < time() || !hash_equals($enrollment['token'],$key)) fail(403,'invalid-enrollment');
         adminRun($db,"INSERT INTO ixl_admins(admin_id,login,credential_id,public_key,signature_count,status,recovery,created_at)
             VALUES(?,?,?,?,?,'active',?,UTC_TIMESTAMP(6))",array_merge([$admin,$login],$params));

@@ -1,5 +1,5 @@
 {
-  "setup-token": ["invalid-token","expired-token"],
+  "setup-token": ["invalid-token","expired-token","missing-token"],
   "setup-origins": ["invalid-origin","separate-origins"],
   "setup-cert-key": ["invalid-certificate","certificate-key"],
   "setup-cert-host": ["certificate-host","certificate-expired"],
@@ -34,6 +34,12 @@
   "source-resources": ["source-memory","source-size","source-bytes"],
   "source-read": ["source-query","source-statement"],
   "source-login": ["source-credentials"],
-  "service-start": ["invalid-path","invalid-connector","unprivileged-user-required","service-path","connector","path","socket-path","listen","nginx","entropy","clock","invalid-proxies"],
-  "installer-archive": ["installer-archive"]
+  "service-start": ["invalid-path","invalid-connector","unprivileged-user-required","service-path","connector","path","socket-path","listen","nginx","entropy","clock"],
+  "installer-archive": ["installer-archive"],
+  "service-address": ["invalid-address","invalid-bind","invalid-proxy","invalid-proxies"],
+  "service-runtime": ["web-runtime"],
+  "php-fpm": ["php-fpm"],
+  "setup-admin-origin": ["origin"],
+  "setup-access-files": ["passkey-read","passkey-write","passkey-lock","passkey-state"],
+  "source-inspection": ["source-read-transaction"]
 }

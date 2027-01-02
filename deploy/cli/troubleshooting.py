@@ -61,8 +61,6 @@ class CommandParser(argparse.ArgumentParser):
 def response_error(message, status):
     if not ENABLED:
         return message
-    if status == 413:
-        return guided(message, "setup-size")
     try:
         body = json.loads(message)
     except json.JSONDecodeError:
@@ -81,7 +79,39 @@ def response_error(message, status):
                     return guided(message, issue)
         except (KeyError, OSError, ValueError, zipfile.BadZipFile, zlib.error):
             return guided(f"{message}\n{msg('missing')} · installationErrors.json", "python-package")
+    if status == 413:
+        return guided(message, "setup-size")
     return guided(message, "setup-request" if status < 500 else "setup-offline")
+
+
+def offline_issue(wait):
+    default = "service-start" if wait else "setup-offline"
+    if not ENABLED:
+        return default
+    from host import BASE, DEPLOY
+    from service import CONTROL, UNIT, compose_command, systemd
+    try:
+        if DEPLOY.read_text().strip() == "docker":
+            command = compose_command("logs", "--no-color", "--no-log-prefix", "--tail", "32", "duavia")
+        elif systemd():
+            command = ["journalctl", *CONTROL[1:], "-u", UNIT.name, "-o", "cat", "--no-pager", "-n", "32"]
+        else:
+            command = None
+        if command:
+            result = subprocess.run(command, cwd=BASE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5)
+            if result.returncode:
+                return default
+            detail = result.stdout
+        else:
+            with (BASE / "service.log").open("rb") as log:
+                log.seek(max(0, log.seek(0, 2) - 16384))
+                detail = log.read()
+    except (OSError, subprocess.TimeoutExpired):
+        return default
+    trace = detail.rpartition(b"Traceback (most recent call last):")[2]
+    if b", in trusted_proxies" in trace and b"\nValueError:" in trace:
+        return "service-address"
+    return default
 
 
 def server_issue(error):

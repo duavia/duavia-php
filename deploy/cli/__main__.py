@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from messages import LANGUAGES, msg
 from troubleshooting import (PACKAGE_ERRORS, CommandParser, configure, configure_arguments, exception_issue,
-                             guide_url, guided, response_error)
+                             guide_url, guided, offline_issue, response_error)
 
 configure_arguments()
 try:
@@ -31,7 +31,7 @@ def cli(action, payload=None, wait=False, process=None):
     deadline = time.monotonic() + (90 if wait else 0)
     while True:
         if process is not None and process.poll() is not None:
-            fail("offline", issue="service-start")
+            fail("offline", issue=offline_issue(wait))
         conn = http.client.HTTPSConnection("127.0.0.1", 8080, context=context, timeout=180)
         try:
             conn.request("POST", "/setup/cli/" + action, json.dumps(payload or {}), headers)
@@ -46,7 +46,7 @@ def cli(action, payload=None, wait=False, process=None):
             return json.loads(body or b"{}")
         except (ConnectionRefusedError, ConnectionResetError, http.client.RemoteDisconnected):
             if time.monotonic() >= deadline:
-                fail("offline", issue="service-start" if wait else "setup-offline")
+                fail("offline", issue=offline_issue(wait) if wait or action == "doctor" else "setup-offline")
             time.sleep(1)
         finally:
             conn.close()

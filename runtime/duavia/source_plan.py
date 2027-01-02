@@ -6,11 +6,11 @@ from .source_db import source_connection
 
 
 class ExternalCatalog(Catalog):
-    def __init__(self, db):
+    def __init__(self, db, *, installing=False):
         self.db = db.install()
         self.legacy = db.config.get("legacyMysql")
         self.writes = db.config["source"]["writes"]
-        with source_connection(db) as source:
+        with source_connection(db, installing=installing) as source:
             self.tables = inspect_source(source)
             prepare(db, source)
             self.dialect = source.dialect

@@ -1,4 +1,5 @@
 import re
+from .shape import require
 from .source_catalog import column, foreign_key, index, supported, table, trigger, type_parts
 
 
@@ -72,7 +73,9 @@ def _legacy_keys(source, item, identifier, database):
         name, left, schema, target, right, actions = match.groups()
         rules = dict(_RULE.findall(actions.upper()))
         local = not schema or schema.strip('"\x60') == database
-        for col, ref in zip(left.split(","), right.split(","), strict=True):
+        columns, references = left.split(","), right.split(",")
+        require(len(columns) == len(references), "invalid-reference")
+        for col, ref in zip(columns, references):
             foreign_key(item, (name or f"fk_{n}").strip('"\x60'), col.strip(' "\x60'), target.strip('"\x60'),
                         ref.strip(' "\x60'), rules.get("UPDATE", "RESTRICT"), rules.get("DELETE", "RESTRICT"), local)
 
